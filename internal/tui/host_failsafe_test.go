@@ -63,9 +63,14 @@ func waitInputError(t *testing.T, s *term.Session) string {
 func TestCtrlCStopsAPendingPasteAndIsUsedUp(t *testing.T) {
 	old := readHostImage
 	t.Cleanup(func() { readHostImage = old })
-	for _, mode := range []string{"image", "legacy"} {
-		t.Run(mode, func(t *testing.T) {
-			m, s, path, _ := hostIntegrationView(t, mode)
+	for _, tc := range []struct{ mode, view string }{
+		{"image", "pane"}, {"legacy", "pane"},
+		{"image", "standalone"}, {"legacy", "standalone"},
+		{"image", "standalone-missing-release"}, {"legacy", "standalone-missing-release"},
+	} {
+		t.Run(tc.mode+"/"+tc.view, func(t *testing.T) {
+			m, s, path, _ := hostIntegrationView(t, tc.mode)
+			m.standalone = tc.view != "pane"
 			reading := make(chan struct{})
 			canceled := make(chan struct{})
 			release := make(chan struct{})
@@ -84,7 +89,7 @@ func TestCtrlCStopsAPendingPasteAndIsUsedUp(t *testing.T) {
 				return hostintegration.ClipboardImage{}, hostintegration.ErrNoImage
 			}
 			paste := tea.Key{Code: 'v', Mod: tea.ModCtrl}
-			m.sendKey(s, paste, false)
+			_, _ = m.Update(tea.KeyPressMsg(paste))
 			_, _ = m.Update(tea.KeyReleaseMsg(paste))
 			select {
 			case <-reading:
@@ -96,7 +101,12 @@ func TestCtrlCStopsAPendingPasteAndIsUsedUp(t *testing.T) {
 			}
 			interrupt := tea.Key{Code: 'c', Mod: tea.ModCtrl}
 			_, _ = m.Update(tea.KeyPressMsg(interrupt))
-			_, _ = m.Update(tea.KeyReleaseMsg(interrupt))
+			repeat := interrupt
+			repeat.IsRepeat = true
+			_, _ = m.Update(tea.KeyPressMsg(repeat))
+			if tc.view != "standalone-missing-release" {
+				_, _ = m.Update(tea.KeyReleaseMsg(interrupt))
+			}
 			select {
 			case <-canceled:
 			case <-time.After(5 * time.Second):
@@ -122,7 +132,7 @@ func TestCtrlCStopsAPendingPasteAndIsUsedUp(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := "x\x1b[99;5u\x1b[99;5:3uEND"
-			if mode == "legacy" {
+			if tc.mode == "legacy" {
 				want = "x\x03END"
 			}
 			if string(got) != want {

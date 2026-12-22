@@ -420,8 +420,9 @@ func (k *imagePasteKey) finish(data []byte, err error) ([]byte, error) {
 // still waiting in its input. The key is used up, like the Ctrl+V that started
 // the paste; the next Ctrl+C reaches the program.
 func (m *model) cancelPendingPaste(k tea.Key) bool {
+	id := keyIdentity(k)
 	mod := k.Mod & ^(tea.ModCapsLock | tea.ModNumLock)
-	if k.IsRepeat || (k.Code != 'c' || mod != tea.ModCtrl) && (k.Code != 0x03 || mod != 0) {
+	if m.keyOwners[id] != nil || k.IsRepeat || (k.Code != 'c' || mod != tea.ModCtrl) && (k.Code != 0x03 || mod != 0) {
 		return false
 	}
 	p := m.tabs.Focused()
@@ -432,6 +433,12 @@ func (m *model) cancelPendingPaste(k tea.Key) bool {
 	canceled := false
 	for _, paste := range pending {
 		canceled = paste.cancel() || canceled
+	}
+	if canceled {
+		if m.consumedKeys == nil {
+			m.consumedKeys = make(map[rune]bool)
+		}
+		m.consumedKeys[id] = true
 	}
 	return canceled
 }

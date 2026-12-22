@@ -123,7 +123,8 @@ There is no guest clipboard-read request. A successful image consumes its
 press/release and inserts a guest path, quoted where necessary, bracketed when
 requested, without Enter. Preparation reserves ordered input so later keys
 cannot overtake it. Tool runs, their output waits and the upload's reply have
-2-minute fail-safes. The first Ctrl+C cancels a waiting paste. The next
+2-minute fail-safes. In panes and standalone attachments, the first Ctrl+C
+cancels a waiting paste and consumes its repeats and release. The next fresh
 interrupt reaches the guest in order, even while the clipboard tool unwinds.
 [25](#source-25) Text paste preserves PNG paths literally; Ctrl+Shift+V does
 not trigger image import. [3](#source-3) [6](#source-6) [8](#source-8)

@@ -84,6 +84,12 @@ func (m *model) chromeRows() int {
 }
 
 func (m *model) attachedKey(k tea.Key) (tea.Model, tea.Cmd) {
+	id := keyIdentity(k)
+	if !k.IsRepeat {
+		delete(m.consumedKeys, id)
+	} else if m.consumedKeys[id] {
+		return m, nil
+	}
 	t := m.tabs.Focused()
 	if t == nil {
 		return m, nil
@@ -93,9 +99,6 @@ func (m *model) attachedKey(k tea.Key) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.sendKey(t.Session, k, false)
-		return m, nil
-	}
-	if k.IsRepeat && m.consumedKeys[keyIdentity(k)] {
 		return m, nil
 	}
 	prefix := isPaletteKey(tea.KeyPressMsg(k), m.cfg.GetPaletteKey())
@@ -122,6 +125,8 @@ func (m *model) attachedKey(k tea.Key) (tea.Model, tea.Cmd) {
 		}
 	} else if !prefix && (m.toastEscape(k) || m.toastActionKey(k)) {
 		m.consumeToastKey(k)
+		return m, nil
+	} else if m.cancelPendingPaste(k) {
 		return m, nil
 	} else if prefix {
 		m.attachPrefix = &k
