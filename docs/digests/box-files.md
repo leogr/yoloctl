@@ -16,7 +16,10 @@ uses host file completion. [1](#source-1) [2](#source-2)
 [FACT] The public command stays local; the typed `box.files.export` read has
 no operator grant. Both the frontend and server refuse box/operator callers,
 even with explicit `--space`. Only box/source metadata crosses the RPC; the
-host destination and overwrite policy do not. Selection checks full CID,
+host destination and overwrite policy do not. The private `source_bytes`
+field carries the original path bytes as base64. The host before encoding
+and the worker after decoding require a nonempty, NUL-free path of at most
+4,096 bytes. Selection checks full CID,
 name/space/kind labels and explicit runtime state. Native records retain
 no-follow/owner/mode checks, current/generation byte equality, disk/box/
 incarnation and actual binds, without current helper protocol, launcher or
@@ -76,8 +79,8 @@ retry occurs. [1](#source-1) [6](#source-6)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI and typed request](../../cmd/yoloctl/agentbox_cp.go#L21-L204) — `newAgentboxCPCmd`, `boxCPHostAllowed`, `decodeBoxFilesRequest`, `completeBoxCP`.
-2. <a id="source-2"></a> [Exact container selection](../../cmd/yoloctl/agentbox_cp_worker.go#L19-L104) — `runControllerBoxFiles`, `checkBoxFileContainer`, `exportRetainedBox`.
+1. <a id="source-1"></a> [CLI and typed request](../../cmd/yoloctl/agentbox_cp.go#L22-L215) — `boxFilesRequest.MarshalJSON`, `decodeBoxFilesRequest`, `boxCPHostAllowed`, `boxCPStream`, `newAgentboxCPCmd` and `completeBoxCP`. Source bytes verified at `65fa5b3a84ef` and accompanying changes.
+2. <a id="source-2"></a> [Exact container selection](../../cmd/yoloctl/agentbox_cp_worker.go#L19-L105) — `runControllerBoxFiles`, `checkBoxFileContainer`, `exportRetainedBox`.
 3. <a id="source-3"></a> [Retained native ownership](../../internal/agentbox/file_export_linux.go#L20-L119) — `VerifyFileExportRuntime`, `verifyFileExportRecords`, `validateFileExportRecord`; reuses `openshell_native_linux.go` `readRuntimeMetadata`.
 4. <a id="source-4"></a> [Producer](../../internal/container/copy.go#L12-L26) — `CopyArchive`.
 5. <a id="source-5"></a> [nerdctl v2.4.2 stopped snapshot and tar arguments](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/containerutil/cp_linux.go#L254-L300) — container-to-stdout tar and its source directory.

@@ -30,7 +30,7 @@ func TestBoxCPParsingAndTypedHostOnlyAdmission(t *testing.T) {
 			t.Errorf("source filtered %q: %v", s, err)
 		}
 	}
-	payload := []byte(`{"box":"work","source":"/tmp"}`)
+	payload := []byte(`{"box":"work","source_bytes":"L3RtcA=="}`)
 	req := controller.Request{ID: "0123456789abcdef0123456789abcdef", Method: "box.files.export", Space: "test", Payload: payload}
 	if _, err := decodeBoxFilesRequest(req); err != nil {
 		t.Fatal(err)
@@ -48,7 +48,18 @@ func TestBoxCPParsingAndTypedHostOnlyAdmission(t *testing.T) {
 	if err := controller.Authorize(controller.Principal{Box: "operator", Incarnation: strings.Repeat("a", 32)}, req, "test", controllerOperations); err == nil {
 		t.Fatal("operator RPC authorized")
 	}
-	for name, edit := range map[string]func(*controller.Request){"args": func(r *controller.Request) { r.Args = []string{"sh"} }, "flags": func(r *controller.Request) { r.Flags = map[string][]string{"overwrite": {"true"}} }, "destination": func(r *controller.Request) { r.Payload = []byte(`{"box":"work","source":"/tmp","dest":"/tmp"}`) }, "view": func(r *controller.Request) { r.View = true }, "cwd": func(r *controller.Request) { r.Cwd = "/tmp" }, "shell": func(r *controller.Request) { r.Payload = []byte(`{"box":"work","source":""}`) }} {
+	for name, edit := range map[string]func(*controller.Request){
+		"args":  func(r *controller.Request) { r.Args = []string{"sh"} },
+		"flags": func(r *controller.Request) { r.Flags = map[string][]string{"overwrite": {"true"}} },
+		"destination": func(r *controller.Request) {
+			r.Payload = []byte(`{"box":"work","source_bytes":"L3RtcA==","dest":"/tmp"}`)
+		},
+		"view":       func(r *controller.Request) { r.View = true },
+		"cwd":        func(r *controller.Request) { r.Cwd = "/tmp" },
+		"shell":      func(r *controller.Request) { r.Payload = []byte(`{"box":"work","source_bytes":""}`) },
+		"old source": func(r *controller.Request) { r.Payload = []byte(`{"box":"work","source":"L3RtcA=="}`) },
+		"malformed":  func(r *controller.Request) { r.Payload = []byte(`{"box":"work","source_bytes":"!"}`) },
+	} {
 		bad := req
 		edit(&bad)
 		if _, err := decodeBoxFilesRequest(bad); err == nil {
@@ -133,6 +144,73 @@ func (f *fileContainerFixture) CopyArchive(_ context.Context, cid, source string
 func retainedFixture() *container.Details {
 	return &container.Details{ID: strings.Repeat("a", 64), Name: "work", Status: "exited", InactiveTaskFieldsObserved: true, Labels: map[string]string{agentbox.LabelSpace: "test", agentbox.LabelAgentbox: "work", agentbox.LabelKind: agentbox.KindAgentbox}}
 }
+
+// Neither an invalid UTF-8 byte in a Unix filename nor the literal
+// replacement character may select the other name in the worker.
+func TestBoxCPSourceBytesReachProducer(t *testing.T) {
+	for _, path := range []string{"/tmp/x\xff", "/tmp/x\ufffd"} {
+		source, err := parseBoxFilesSource("work:" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := json.Marshal(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := controller.Request{ID: "0123456789abcdef", Method: "box.files.export", Space: "test", Payload: payload}
+		if err := req.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = r.Close() })
+		done := make(chan error, 1)
+		go func() {
+			defer func() { _ = w.Close() }()
+			done <- controller.NewWire(nil, w).Write(controller.Frame{Type: "request", Request: &req})
+		}()
+		frame, err := controller.NewWire(r, nil).Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if frame.Request == nil {
+			t.Fatal("wire dropped the export request")
+		}
+		got, err := decodeBoxFilesRequest(*frame.Request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := &fileContainerFixture{d: retainedFixture()}
+		verify := func(context.Context, *container.Details) error { return nil }
+		if err := exportRetainedBox(t.Context(), "test", got, f, verify, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if f.copied != f.d.ID+":"+path {
+			t.Errorf("source %q reached producer as %q", path, f.copied)
+		}
+	}
+}
+
+func TestBoxCPRejectsInvalidSourceBytes(t *testing.T) {
+	for _, path := range []string{"", "/bad\x00name", strings.Repeat("x", 4097)} {
+		if _, err := parseBoxFilesSource("work:" + path); err == nil {
+			t.Errorf("host accepted invalid path of length %d", len(path))
+		}
+		payload, err := json.Marshal(boxFilesRequest{"work", path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := decodeBoxFilesRequest(controller.Request{Method: "box.files.export", Payload: payload}); err == nil {
+			t.Errorf("worker accepted invalid path of length %d", len(path))
+		}
+	}
+}
+
 func TestBoxCPRetainsCIDAcrossReplacementAndNeverStarts(t *testing.T) {
 	for _, running := range []bool{false, true} {
 		d := retainedFixture()
@@ -215,7 +293,7 @@ func TestBoxCPFilesystemReceivesValidTarBeforeLateFailure(t *testing.T) {
 }
 func TestBoxCPRequestHasNoHostDestination(t *testing.T) {
 	b, _ := json.Marshal(boxFilesRequest{"work", "relative"})
-	if string(b) != `{"box":"work","source":"relative"}` {
+	if string(b) != `{"box":"work","source_bytes":"cmVsYXRpdmU="}` {
 		t.Fatal(string(b))
 	}
 }

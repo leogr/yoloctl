@@ -20,8 +20,18 @@ import (
 )
 
 type boxFilesRequest struct {
+	Box, Source string
+}
+
+// Unix paths need not be UTF-8. Use a distinct field for the base64
+// encoding so even a path that looks like base64 cannot be misread.
+type boxFilesPayload struct {
 	Box    string `json:"box"`
-	Source string `json:"source"`
+	Source []byte `json:"source_bytes"`
+}
+
+func (r boxFilesRequest) MarshalJSON() ([]byte, error) {
+	return json.Marshal(boxFilesPayload{Box: r.Box, Source: []byte(r.Source)})
 }
 
 func (r boxFilesRequest) validate() error {
@@ -42,13 +52,14 @@ func parseBoxFilesSource(value string) (boxFilesRequest, error) {
 	return r, r.validate()
 }
 func decodeBoxFilesRequest(req controller.Request) (boxFilesRequest, error) {
-	var r boxFilesRequest
+	var payload boxFilesPayload
 	if req.Method != "box.files.export" || len(req.Args) != 0 || len(req.Flags) != 0 || req.Terminal || req.View || req.Session != nil || req.Cwd != "" || req.Term != "" || req.Rows != 0 || req.Cols != 0 || req.Dash > 0 || len(req.Payload) > 8192 {
-		return r, errors.New("box file export accepts only typed box/source metadata")
+		return boxFilesRequest{}, errors.New("box file export accepts only typed box/source metadata")
 	}
-	if err := decodeBoundedJSON(bytes.NewReader(req.Payload), &r, 8192); err != nil {
-		return r, errors.New("invalid box file export metadata")
+	if err := decodeBoundedJSON(bytes.NewReader(req.Payload), &payload, 8192); err != nil {
+		return boxFilesRequest{}, errors.New("invalid box file export metadata")
 	}
+	r := boxFilesRequest{Box: payload.Box, Source: string(payload.Source)}
 	return r, r.validate()
 }
 func boxCPHostAllowed() error {
