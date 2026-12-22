@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"path"
 	"path/filepath"
 
@@ -73,7 +74,7 @@ type auditArchiveReader struct {
 }
 
 func (reader *auditArchiveReader) consume(h *tar.Header, in io.Reader) ([]byte, error) {
-	if reader.selected == nil || reader.selected.RulesGeneration == "" || reader.selected.Enabled || h.Name != path.Clean(h.Name) || h.Size < 0 || h.Size > MaxState || h.Typeflag != tar.TypeReg || h.Mode != 0600 || h.Linkname != "" {
+	if reader.selected == nil || reader.selected.RulesGeneration == "" || reader.selected.Enabled || h.Name != path.Clean(h.Name) || h.Size < 0 || h.Typeflag != tar.TypeReg || h.Mode != 0600 || h.Linkname != "" {
 		return nil, errors.New("audit rule archive entry is undeclared, unsafe or not disabled")
 	}
 	name := path.Base(h.Name)
@@ -143,7 +144,7 @@ func restoreAuditRuleState(ctx context.Context, stage, disk string, settings *sp
 	if settings == nil || settings.RulesGeneration == "" {
 		return nil
 	}
-	raw, err := safepath.ReadFile(stage, filepath.Join("audit-rules", "manifest.json"), MaxState)
+	raw, err := safepath.ReadFile(stage, filepath.Join("audit-rules", "manifest.json"), math.MaxInt64-1)
 	if err != nil {
 		return err
 	}

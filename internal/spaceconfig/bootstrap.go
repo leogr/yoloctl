@@ -159,7 +159,7 @@ func (b *Bootstrap) Validate() error {
 	}
 	if b.Import != nil {
 		sum, err := hex.DecodeString(b.Import.SHA256)
-		if err != nil || len(sum) != 32 || b.Import.Size <= 0 || b.Import.Size > 16<<30 {
+		if err != nil || len(sum) != 32 || b.Import.Size <= 0 {
 			return errors.New("invalid pending space import")
 		}
 	}

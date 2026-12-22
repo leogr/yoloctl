@@ -97,7 +97,7 @@ func boxDataArchiveLink(disk string) func(string, string) (string, error) {
 }
 
 func validateBoxDataEntry(h *tar.Header, boxes map[string][]byte) error {
-	if h.Name != path.Clean(h.Name) || strings.ContainsAny(h.Name, "\\\x00") || h.Size < 0 || h.Size > MaxState {
+	if h.Name != path.Clean(h.Name) || strings.ContainsAny(h.Name, "\\\x00") || h.Size < 0 {
 		return errors.New("unsafe native box data path or size")
 	}
 	parts := strings.Split(h.Name, "/")

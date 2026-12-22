@@ -134,6 +134,26 @@ func TestVMImageUpdateCheckpointValidation(t *testing.T) {
 	}
 }
 
+func TestPendingImportHasNoSizeLimit(t *testing.T) {
+	c, err := New("work", "/projects", "personal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.AccountDiskUUID = "uuid"
+	b, _, err := Split(c, 1000, 1000, "generation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Import = &ImportState{SHA256: strings.Repeat("0", 64), Size: 17 << 30}
+	if err := b.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	b.Import.Size = 0
+	if err := b.Validate(); err == nil {
+		t.Fatal("accepted an empty import")
+	}
+}
+
 func TestNativeWorkerCannotReadHostBootstrap(t *testing.T) {
 	// Configure is deliberately process-global and immutable. Run the
 	// controller-side read in a child process.

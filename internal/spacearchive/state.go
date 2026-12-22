@@ -261,7 +261,7 @@ func writeTreeWithPolicy(ctx context.Context, tw *tar.Writer, dir, prefix string
 }
 
 func validateEntry(h *tar.Header, accounts map[string][]byte) error {
-	if h.Name != path.Clean(h.Name) || strings.ContainsAny(h.Name, "\\\x00") || strings.HasPrefix(h.Name, "/") || h.Size < 0 || h.Size > MaxState {
+	if h.Name != path.Clean(h.Name) || strings.ContainsAny(h.Name, "\\\x00") || strings.HasPrefix(h.Name, "/") || h.Size < 0 {
 		return errors.New("unsafe native archive path or size")
 	}
 	parts := strings.Split(h.Name, "/")
@@ -349,7 +349,6 @@ func inspectState(ctx context.Context, r io.Reader, boot *spaceconfig.Bootstrap,
 	}
 	seen := map[string]byte{"accounts": tar.TypeDir, "chat": tar.TypeDir, "audit-rules": tar.TypeDir, layout.BoxDataRoot: tar.TypeDir}
 	auditRules := auditArchiveReader{selected: b.Settings.Audit}
-	var total int64
 	for {
 		h, err = tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -389,10 +388,6 @@ func inspectState(ctx context.Context, r io.Reader, boot *spaceconfig.Bootstrap,
 			return nil, errors.New("native hardlink target must be an earlier regular file")
 		}
 		seen[h.Name] = h.Typeflag
-		total += h.Size
-		if total > MaxState {
-			return nil, errors.New("native archive inventory exceeds limit")
-		}
 		if extract != nil {
 			if err := extract(h, data); err != nil {
 				return nil, err
@@ -435,7 +430,7 @@ func dataDigest(ctx context.Context, dir string, skip func(string, os.FileInfo) 
 // bytes. A retried interrupted import accepts only identical previously moved
 // directories. A durable completion marker makes a lost reply inspectable.
 func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconfig.Bootstrap, sum string, size int64) error {
-	if size <= 0 || size > MaxState {
+	if size <= 0 {
 		return errors.New("invalid import size")
 	}
 	meta, err := controller.PrivateDir(disk, ".controller")

@@ -43,7 +43,7 @@ archive. Redirected stderr receives plain progress milestones.
 [20](#source-20) [21](#source-21)
 
 [FACT] `space import SPACE ARCHIVE.tar.gz` refuses an existing destination.
-It validates the complete compressed stream, bounded inventory, declarations,
+It validates the complete compressed stream, inventory, declarations,
 size and checksum before allocating a VM. Backend selection defaults to Firecracker on Linux amd64 and Lima elsewhere;
 `--backend` explicitly selects the destination adapter. Import creates fresh disk, space
 and generation identities. Box declarations are renamed to the destination;
@@ -85,8 +85,7 @@ links to the leaf root), and hardlinks are retained. Files/directories use the
 importing developer's UID/GID; account roots stay private to root. Import still
 rejects absolute/escaping hardlinks, relative symlinks escaping the leaf, unclean
 absolute symlinks, special files, duplicate entries, missing/link
-parents and unknown accounts. It limits the total size, not the number of
-entries. Export rejects non-socket special files too.
+parents and unknown accounts. Export rejects non-socket special files too.
 Extraction stages beneath a verified native disk, validates all payload bytes,
 then publishes complete account directories. Extended attributes/ACLs are not
 stored. [5](#source-5)
@@ -186,11 +185,11 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L21-L114) — `writeChatState` (the pending-lifecycle refusal outside the backup), `validateChatEntry`, `restoreChatState`, `WriteChatBackup`; the old room's refusal in `exportNativeSpace` (cmd/yoloctl/space_archive_internal.go).
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories; `TestPendingLifecycleIsExportedOnlyInThePrivateBackup` in chat_fence_test.go.
 17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L133-L135) — the `DataDiskGrow` refusal in `exportSpace`.
-18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
+18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L19) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
 19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L27-L110) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
 20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L204-L294) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
-21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
+21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L98-L159) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L74) — writer, link validation and restore; `TestImportNeverFollowsAnArchivedLink`.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.
 24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L151-L163) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.

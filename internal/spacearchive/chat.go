@@ -87,7 +87,7 @@ func writeChatState(ctx context.Context, tw *tar.Writer, disk string, boot *spac
 }
 
 func validateChatEntry(h *tar.Header, room *managedchat.Room) error {
-	if room == nil || h.Name != path.Clean(h.Name) || strings.ContainsAny(h.Name, "\\\x00") || h.Size < 0 || h.Size > MaxState {
+	if room == nil || h.Name != path.Clean(h.Name) || strings.ContainsAny(h.Name, "\\\x00") || h.Size < 0 {
 		return errors.New("unsafe managed chat archive entry")
 	}
 	base := path.Join("chat", room.ID)

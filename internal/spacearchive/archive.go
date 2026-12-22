@@ -21,7 +21,6 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 )
 
-const MaxState = int64(16 << 30)
 const maxDeclarations = 64 << 20
 const boxDataArchiveVersion = 3
 
@@ -44,7 +43,7 @@ func (m Manifest) Validate() error {
 	if m.Version < 1 || m.Version > boxDataArchiveVersion {
 		return fmt.Errorf("unsupported space archive version %d; use yoloctl with support for that archive version", m.Version)
 	}
-	if m.StateSize <= 0 || m.StateSize > MaxState {
+	if m.StateSize <= 0 {
 		return errors.New("unsupported space archive size")
 	}
 	sum, err := hex.DecodeString(m.StateSHA256)
@@ -56,7 +55,7 @@ func (m Manifest) Validate() error {
 	}
 	if p := m.HostDefinitions; p != nil {
 		sum, err := hex.DecodeString(p.SHA256)
-		if p.Size <= 0 || p.Size > MaxState || err != nil || len(sum) != sha256.Size {
+		if p.Size <= 0 || err != nil || len(sum) != sha256.Size {
 			return errors.New("invalid space archive host definitions size or checksum")
 		}
 	}
@@ -284,9 +283,6 @@ func stateDigest(ctx context.Context, f *os.File, count func(int64)) (string, in
 		return "", 0, err
 	}
 	h := sha256.New()
-	n, err := io.Copy(CountWrites(h, count), contextReader{ctx, io.LimitReader(f, MaxState+1)})
-	if err == nil && n > MaxState {
-		err = fmt.Errorf("space state exceeds %d bytes", MaxState)
-	}
+	n, err := io.Copy(CountWrites(h, count), contextReader{ctx, f})
 	return hex.EncodeToString(h.Sum(nil)), n, err
 }

@@ -56,7 +56,7 @@ abandon commands leave the native disk and VM alone. [7](#source-7) [8](#source-
 
 ## Sources
 
-1. <a id="source-1"></a> [Outer archive and compatibility](../../internal/spacearchive/archive.go#L27-L61) — manifest fields and validation.
+1. <a id="source-1"></a> [Outer archive and compatibility](../../internal/spacearchive/archive.go#L26-L60) — manifest fields and validation.
 2. <a id="source-2"></a> [Host part](../../internal/hostdefinitions/archive.go#L71-L122) — file and item metadata with canonical keys.
 3. <a id="source-3"></a> [Registered inventory](../../internal/hostdefinitions/catalog.go#L86) — explicit config root and catalog-owned paths.
 4. <a id="source-4"></a> [CLI review](../../cmd/yoloctl/space_host_import.go#L123) — read-only comparison and interactive/unattended input.
