@@ -72,7 +72,10 @@ grant roots. Only explicit host mode uses host enumeration. [1](#source-1) [2](#
 [FACT] Files through 2 MiB are read completely. Above that, only one active
 1 MiB window is kept and shown as plain text, even for forced Markdown; the
 footer names its byte range and omitted bytes. Page keys browse earlier/later
-windows. UTF-8 edges are trimmed without scanning for a newline. Returning
+windows. If a paused file grows past 2 MiB, the first window includes
+the current reading position, including a scroll during the first poll. Later
+polls refresh that window, also after a large-file replacement clamps it. UTF-8 edges
+are trimmed without scanning for a newline. Returning
 below the threshold restores the selected format. Every refresh hashes the
 complete small file or active window, even with unchanged size/mtime. Unchanged
 VM bytes return metadata only; a changed response carries the same hashed
@@ -89,8 +92,9 @@ if its source origin and laid-out text and ranges still match at that position.
 This preserves overlapping table subrows and rows adjacent to separators across
 refreshes. Other renders restore the source-byte anchor. Line starts use file bytes,
 so a window overlap counts both bytes of CRLF even when the display
-uses one newline. A display-only
-picture failure note leaves the anchor's byte offsets unchanged. A byte at
+uses one newline. Wrapped rows map through the Markdown or tab expansion
+back to the file, including skipped controls and replaced invalid bytes.
+A picture failure note adds no file bytes. A byte at
 a shared wrap boundary selects the row starting there. Positions remain best-effort and clamp
 after rewrites. Rename-save follows the pinned name. Failures keep the last
 display marked unavailable until an actual successful read. A confirmed
@@ -143,18 +147,18 @@ and light themes. [7](#source-7) [8](#source-8)
 1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L76) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
 2. <a id="source-2"></a> [Sources and transport](../../internal/followview/source.go#L26) — limits, `HostReader.Read`, `VMReader.readOnce`, `VMReader.call`, `Within`.
 3. <a id="source-3"></a> [VM descriptor reader](../../internal/followview/guest.go#L1) — `IsGuestReader`, `guestBudget`, `watchdog`, `serveGuest`, `guestAnswer`, `guestOpen`, `guestList`, `guestProbe`; `snapshotOpen` in source.go is shared with `HostReader.Read`; dispatch in cmd/yoloctl/main.go; guest_test.go.
-4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L174) — `renderFile`, `jobs`, `Model.Update`, `scroll`, `sameTopRow`, `fileLineStarts`, `captureAnchor`, `placeAnchor`, window_anchor_test.go, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
+4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L182) — `renderFile`, `jobs`, `Model.work`, `Model.Update`, paused_growth_test.go, `scroll`, `sameTopRow`, `fileLineStarts`, `anchorOffset`, `captureAnchor`, `placeAnchor`, window_anchor_test.go, wrapped_anchor_test.go, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
 5. <a id="source-5"></a> [Source regressions](../../internal/followview/source_test.go#L44) — temporary-file and fixed-reader transport tests; model_test.go covers rendering/input/state and cmd/yoloctl/follow_test.go covers selection/completion.
 6. <a id="source-6"></a> [Shared layout option](../../internal/markdownview/document.go#L1) — `LayoutOptions.UnlimitedRows`; internal/tui/confirm_close.go `closeEffect` and tui.go `opensLiveSurface` own pane routing/closing.
-7. <a id="source-7"></a> [Body row painting](../../internal/followview/model.go#L1281) — `View`, body `Paint` fill.
+7. <a id="source-7"></a> [Body row painting](../../internal/followview/model.go#L1422) — `View`, body `Paint` fill.
 8. <a id="source-8"></a> [Background regression](../../internal/followview/background_test.go#L18) — `TestBodyRowsKeepTerminalBackground`.
 9. <a id="source-9"></a> [Reopen classification](../../internal/tui/reopen_args.go#L29) — `parseReopenView` `follow` case, `pinReopenArgs`; `viewEndAction` in reattach.go; follow cases in reopen_args_test.go, reopen_test.go and reopen_launch_test.go.
-10. <a id="source-10"></a> [Copy on release](../../internal/followview/model.go#L1155) — `copyText`, `clearSelection`, `mouse`; `TestDragCopiesOnReleaseAndControlsStayInert`, `TestReleaseCopyFollowsChatPolicy`, `TestClearingMidDragEndsTheGesture` in model_test.go; host callback in cmd/yoloctl/follow.go applies `seams.clipboard` and OSC 52 evaluation.
+10. <a id="source-10"></a> [Copy on release](../../internal/followview/model.go#L1295) — `copyText`, `clearSelection`, `mouse`; `TestDragCopiesOnReleaseAndControlsStayInert`, `TestReleaseCopyFollowsChatPolicy`, `TestClearingMidDragEndsTheGesture` in model_test.go; host callback in cmd/yoloctl/follow.go applies `seams.clipboard` and OSC 52 evaluation.
 
 11. <a id="source-11"></a> [Compact follow rows](../../internal/followview/table_compact.go#L1) — `toggleTableRows`, `followKey`; table_compact_test.go.
 
-12. <a id="source-12"></a> [Path title](../../internal/followview/model.go#L1281) — `Options.Workdir`, `Model.View`, `Within`; cmd/yoloctl/follow.go `newFollowCmd` pins the title base. Header-free viewport/scroll/copy/footer cases in row_layout_test.go; title cases in internal/followview/title_test.go and CLI base/path checks in cmd/yoloctl/follow_test.go.
-13. <a id="source-13"></a> [Link admission](../../internal/followview/model.go#L594) — `acceptLinkBatch`, `recordLinkAdmissions` and snapshot checks in `Update`; overlapping refresh, resize and rewrite in publish_test.go.
+12. <a id="source-12"></a> [Path title](../../internal/followview/model.go#L1422) — `Options.Workdir`, `Model.View`, `Within`; cmd/yoloctl/follow.go `newFollowCmd` pins the title base. Header-free viewport/scroll/copy/footer cases in row_layout_test.go; title cases in internal/followview/title_test.go and CLI base/path checks in cmd/yoloctl/follow_test.go.
+13. <a id="source-13"></a> [Link admission](../../internal/followview/model.go#L674) — `acceptLinkBatch`, `recordLinkAdmissions` and snapshot checks in `Update`; overlapping refresh, resize and rewrite in publish_test.go.
 14. <a id="source-14"></a> [Firecracker reader lifetime](../../internal/followview/session.go#L15) — `ForView`, `exchange`, `stop`.
 15. <a id="source-15"></a> [Connection regressions](../../internal/followview/session_test.go#L19) — reselection, retry, reply framing and cleanup.
 16. <a id="source-16"></a> [Build remedy](../../cmd/yoloctl/follow.go#L342) — `currentFollowGrants` captures a known selected bundle for the lazy `VMAccess.Remedy`; `withRemedy` and `VMReader.call` in internal/followview/source.go; `TestReaderRemedyOnlyWithoutAValidReply` and `TestReaderRemedyForRejectedPayload` in guest_test.go.

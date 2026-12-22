@@ -115,7 +115,9 @@ func TestFollowFailureNoteKeepsPausedReadingPosition(t *testing.T) {
 	}
 	update(wheel) // capture a fresh anchor from a row after the note
 	before = leadingWord()
-	want := m.snapshot.Start + int64(m.view.rows[m.top].Start-len(failedPicture))
+	// The anchor is in file bytes. The caption replaces Markdown and the
+	// failure note has no source bytes of its own.
+	want := int64(strings.Index(text.String(), before))
 	if m.anchor != want {
 		t.Fatalf("saved offset %d includes the note, want %d", m.anchor, want)
 	}

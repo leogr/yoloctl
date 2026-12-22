@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -135,8 +137,9 @@ type rendered struct {
 	drawn      drawResult
 	doc        markdownview.Document
 	rows       []markdownview.BodyRow
-	starts     []int // line starts in the cleaned text
-	fileStarts []int // same lines in the bytes read from the file
+	starts     []int       // line starts in the cleaned text
+	fileStarts []int       // same lines in the bytes read from the file
+	shifts     []fileShift // changes of byte offset within cleaned lines
 	text       string
 	markdown   bool
 	records    []markdownview.TableRecord
@@ -183,11 +186,13 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 	text := markdownview.Plain(string(raw))
 	isMarkdown := format == Markdown && !large
 	options := markdownview.ParseOptions{Method: method, Theme: theme, Source: source || !isMarkdown}
+	// Plain rows already have source offsets unless a tab expands.
+	options.MapSource = !options.Source || strings.Contains(text, "\t")
 	// Each fence is decided on the raw bytes: cleaning for display must not
 	// turn a fence with hidden characters into a command. Card rows change
 	// the line count, so the source is mapped.
 	if commands != nil && !options.Source {
-		options.Commands, options.CommandSource, options.MapSource = commands, string(raw), true
+		options.Commands, options.CommandSource = commands, string(raw)
 	}
 	if !isMarkdown {
 		options.Decorate = func(_ string, pieces []markdownview.Piece, _ spaceview.Theme, _ bool) []markdownview.Piece {
@@ -242,7 +247,6 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 			next++
 			return result.diagrams[next-1], true
 		}
-		options.MapSource = true
 		pictureParse()
 		doc = markdownview.Parse(text, options)
 	}
@@ -279,7 +283,7 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 	view := &rendered{drawn: result, doc: doc, rows: placePictures(layout.Rows, doc, pics, theme, max(1, width), method), pictureTotals: maps.Clone(totals), starts: starts, text: text, markdown: isMarkdown, records: records, refused: layout.RefusedTableRows, compact: compact, controls: controls}
 	view.fileStarts = starts
 	if string(raw) != text {
-		view.fileStarts = fileLineStarts(raw, len(starts))
+		view.fileStarts, view.shifts = fileLineStarts(raw, starts)
 	}
 	if len(pics.shown) != 0 && options.Links != nil {
 		view.pictureChecks = map[string]bool{}
@@ -299,21 +303,44 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 	return view
 }
 
-// fileLineStarts counts CRLF as one line break, and a lone CR or LF as
-// one, as markdownview.Plain does. Keep the original byte offsets so a
-// different window can find a line even after display cleaning.
-func fileLineStarts(raw []byte, count int) []int {
-	starts := make([]int, 1, count)
-	for i := 0; i < len(raw); i++ {
-		if raw[i] != '\r' && raw[i] != '\n' {
+type fileShift struct{ clean, raw int }
+
+// Match markdownview.Plain. Line starts account for CRLF. Within a line
+// only removed controls and runs of invalid UTF-8 change the byte count.
+func fileLineStarts(raw []byte, cleaned []int) ([]int, []fileShift) {
+	starts := make([]int, 1, len(cleaned))
+	var shifts []fileShift
+	for i, at := 0, 0; i < len(raw); {
+		r, n := utf8.DecodeRune(raw[i:])
+		i += n
+		switch {
+		case r == '\r' || r == '\n':
+			if r == '\r' && i < len(raw) && raw[i] == '\n' {
+				i++
+			}
+			at = cleaned[len(starts)]
+			starts = append(starts, i)
+			continue
+		case r == utf8.RuneError && n == 1:
+			// strings.ToValidUTF8 replaces a whole run with one rune.
+			for i < len(raw) {
+				if r, n := utf8.DecodeRune(raw[i:]); r != utf8.RuneError || n != 1 {
+					break
+				}
+				i++
+			}
+			at += len("�")
+		case r == '\t' || !unicode.IsControl(r):
+			at += n
 			continue
 		}
-		if raw[i] == '\r' && i+1 < len(raw) && raw[i+1] == '\n' {
-			i++
+		if last := len(shifts) - 1; last >= 0 && shifts[last].clean == at {
+			shifts[last].raw = i
+		} else {
+			shifts = append(shifts, fileShift{at, i})
 		}
-		starts = append(starts, i+1)
 	}
-	return starts
+	return starts, shifts
 }
 
 // jobs joins owned reads/renders on exit. A queued Bubble Tea command that
@@ -363,15 +390,16 @@ func (j *jobs) close()      { j.cancelWork(); j.wg.Wait() }
 
 type pollMsg struct{}
 type resultMsg struct {
-	read         bool
-	gen          uint64
-	snapshot     Snapshot
-	raw          []byte
-	view         *rendered
-	admissions   filelink.Admissions
-	linkBatch    []string
-	linkEpoch    uint64
-	linksPending bool
+	read            bool
+	gen             uint64
+	requestedOffset int64
+	snapshot        Snapshot
+	raw             []byte
+	view            *rendered
+	admissions      filelink.Admissions
+	linkBatch       []string
+	linkEpoch       uint64
+	linksPending    bool
 	// admitting delivers the visible links' admissions that the refresh did
 	// not wait for: it showed them inert at its publish point.
 	admitting <-chan filelink.Admissions
@@ -510,6 +538,11 @@ func (m *Model) work(read, render bool) tea.Cmd {
 	draw.images, draw.dark = m.diagramImages.Snapshot(), m.dark
 	path := m.opts.Path
 	q.Previous = snapshot.Key
+	// A whole file may grow into windows on this read. Ask for the
+	// paused row instead of byte zero. Whole-file reads ignore the offset.
+	if !following && !snapshot.Large {
+		q.Offset = m.anchor
+	}
 	width, method, theme, source, format := m.width, m.method, m.theme, m.source, m.opts.Format
 	opened := map[followTableKey]bool{}
 	for key, value := range m.openTables {
@@ -518,7 +551,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 	pics := m.pics.view()
 	return func() tea.Msg {
 		return m.jobs.run(func(ctx context.Context) tea.Msg {
-			result := resultMsg{gen: gen, read: read, snapshot: snapshot, raw: raw, linkEpoch: epoch}
+			result := resultMsg{gen: gen, read: read, requestedOffset: q.Offset, snapshot: snapshot, raw: raw, linkEpoch: epoch}
 			if read {
 				next, err := m.opts.Reader.Read(ctx, q)
 				result.err = err
@@ -778,6 +811,14 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen != m.gen {
 			return m, m.acceptLinkBatch(msg)
 		}
+		// A reader can move while a whole-file poll is in flight. If the
+		// first window misses that new position, retain the visible file
+		// and read once for the current anchor. An unchanged request may
+		// legitimately be clamped after a rewrite.
+		if msg.read && msg.err == nil && !m.following && !m.snapshot.Large && msg.snapshot.Large &&
+			m.anchor != msg.requestedOffset && (m.anchor < msg.snapshot.Start || m.anchor >= msg.snapshot.End) {
+			return m, m.work(true, false)
+		}
 		keepTop := msg.view != nil && m.sameTopRow(msg.view, msg.snapshot.Start)
 		bodyHeight := m.bodyHeight()
 		// Cached rerendering says nothing about source availability. Only an
@@ -792,6 +833,12 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 				if msg.snapshot.Key != m.snapshot.Key {
 					m.resetLinkAdmissions()
 					msg.linkEpoch = m.linkEpoch
+				}
+				if !m.following && msg.snapshot.Large &&
+					(!m.snapshot.Large || msg.requestedOffset > msg.snapshot.Size-WindowBytes) {
+					// Keep the window actually read, including a large-file
+					// rewrite that clamped the request to its last window.
+					m.query.Offset = msg.snapshot.Start
 				}
 				m.snapshot = msg.snapshot
 				m.raw = msg.raw
@@ -1020,8 +1067,8 @@ func (m *Model) sameTopRow(next *rendered, start int64) bool {
 		})
 }
 
-// anchorOffset measures the display line before failure notes were inserted.
-// Layout and hit tests still use the original (decorated) row offsets.
+// anchorOffset maps a display boundary to a byte in the file window.
+// Undo failure notes before consulting the pre-decoration source map.
 func (v *rendered) anchorOffset(line, offset int) int {
 	original := offset
 	for _, sub := range v.doc.Lines[line].Subs {
@@ -1032,7 +1079,28 @@ func (v *rendered) anchorOffset(line, offset int) int {
 			original -= min(offset, sub.End) - sub.Start
 		}
 	}
-	return original
+	source := v.sourceLine(line)
+	start := v.starts[source]
+	at := start + original
+	if v.lines != nil {
+		dl := v.doc.Lines[line]
+		if dl.Diagram > 0 || dl.Decor {
+			return v.fileStarts[source]
+		}
+		if src := v.doc.Sources[line].Src; src != nil {
+			at = src.After(min(original, len(src.At)))
+		}
+		end := len(v.text)
+		if source+1 < len(v.starts) {
+			end = v.starts[source+1] - 1
+		}
+		at = min(max(at, start), end)
+	}
+	i := sort.Search(len(v.shifts), func(i int) bool { return v.shifts[i].clean > at }) - 1
+	if i >= 0 && v.shifts[i].clean >= start {
+		return v.shifts[i].raw + (at - v.shifts[i].clean)
+	}
+	return v.fileStarts[source] + (at - start)
 }
 
 func (m *Model) captureAnchor() {
@@ -1043,18 +1111,7 @@ func (m *Model) captureAnchor() {
 	r := v.rows[min(m.top, len(v.rows)-1)]
 	line := v.sourceLine(r.Line)
 	if r.Line >= 0 && line < len(v.starts) {
-		offset := v.anchorOffset(r.Line, r.Start)
-		if v.lines != nil {
-			if v.doc.Lines[r.Line].Diagram > 0 || v.doc.Lines[r.Line].Decor {
-				offset = 0 // a drawing or note row: its fence's line
-			}
-			end := len(v.text)
-			if line+1 < len(v.starts) {
-				end = v.starts[line+1] - 1
-			}
-			offset = min(offset, end-v.starts[line])
-		}
-		m.anchor = m.snapshot.Start + int64(v.fileStarts[line]+offset)
+		m.anchor = m.snapshot.Start + int64(v.anchorOffset(r.Line, r.Start))
 	}
 }
 func (m *Model) placeAnchor() {
@@ -1072,16 +1129,18 @@ func (m *Model) placeAnchor() {
 	exact := v.sourceLine(display) == line && (v.lines == nil || v.doc.Lines[display].Diagram == 0)
 	target := 0
 	for i, row := range v.rows {
-		if row.Line > display {
+		// Markup such as <br> can split one source line into several
+		// display lines. Search all of them for the saved byte.
+		if row.Line > display && (!exact || v.sourceLine(row.Line) != line) {
 			break
 		}
 		target = i
-		if row.Line != display {
+		if row.Line < display {
 			continue
 		}
 		if exact {
 			offset := v.anchorOffset(row.Line, row.End)
-			end := int64(v.fileStarts[line] + offset)
+			end := int64(offset)
 			if end < relative {
 				continue
 			}
@@ -1089,7 +1148,7 @@ func (m *Model) placeAnchor() {
 			// boundary the byte belongs to the next row, not this row's end.
 			if end == relative && row.Start < row.End && i+1 < len(v.rows) {
 				next := v.rows[i+1]
-				if next.Line == display && next.Start < next.End && v.anchorOffset(next.Line, next.Start) == offset {
+				if v.sourceLine(next.Line) == line && next.Start < next.End && v.anchorOffset(next.Line, next.Start) == offset {
 					continue
 				}
 			}
@@ -1305,6 +1364,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 		m.pause()
+		m.captureAnchor()
 		m.drag = true
 		m.pressed = act
 		m.pressKey, m.pressGen = m.snapshot.Key, m.gen
