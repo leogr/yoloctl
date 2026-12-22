@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/manifestio"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -258,6 +260,9 @@ func TestCorrectiveDocumentEditRejectsStaleRevisionAndPreservesCurrentRole(t *te
 		t.Fatal(err)
 	}
 	raw := append(upgradeFixtureBytes(t, "release/released.yaml"), []byte("role: /workdir/current-role\nrole_text: |\n    existing role text\nobsolete: true\n")...)
+	raw = bytes.Replace(raw, []byte("/var/lib/yoloctl/agentboxes/released"), []byte("/srv/elsewhere"), 1)
+	logging.BeginCommand()
+	wire, _ := captureCLIRecords(t)
 	if err := manifestio.Write(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -300,6 +305,9 @@ func TestCorrectiveDocumentEditRejectsStaleRevisionAndPreservesCurrentRole(t *te
 	}
 	if gateCalls != 1 {
 		t.Fatalf("corrective edit admitted %d times", gateCalls)
+	}
+	if got := ignoredSourceNotices(t, wire); !slices.Equal(got, []string{ignoredSourceNotice("released", "/srv/elsewhere")}) {
+		t.Fatalf("notices %q", got)
 	}
 	cfg, err := agentbox.Load("work", "released")
 	if err != nil || cfg.ID != "" || cfg.RoleText == nil || *cfg.RoleText != "existing role text\n" {

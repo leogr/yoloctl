@@ -173,33 +173,44 @@ func ParseEditedManifest(raw []byte) (*Config, error) {
 }
 
 // EditableManifest is the copy of a stored declaration an editor opens. It
-// leaves out the source line older builds wrote for an ephemeral workdir, since
-// an edit may not hold one, also when another setting makes the declaration
-// unreadable. Every other byte is kept.
+// leaves out the source older builds wrote for an ephemeral workdir, since an
+// edit may not hold one, also when another setting makes the declaration
+// unreadable. Only a file in a form yoloctl never wrote is reformatted.
 func EditableManifest(raw []byte) []byte {
 	root, err := singleUpgradeDocument(raw)
 	if err != nil {
 		return raw
 	}
-	workdir := mappingField(root, "workdir")
-	if workdir == nil || workdir.Kind != yaml.MappingNode || workdir.Style&yaml.FlowStyle != 0 {
-		return raw
-	}
-	mode, source := mappingField(workdir, "mode"), mappingField(workdir, "source")
+	_, workdir := mappingField(root, "workdir")
+	_, mode := mappingField(workdir, "mode")
+	i, source := mappingField(workdir, "source")
 	if mode == nil || mode.Value != WorkdirModeEphemeral || source == nil {
 		return raw
 	}
+	// The parser also counts these as line breaks, and reads them in UTF-16.
 	lines := bytes.SplitAfter(raw, []byte("\n"))
-	return bytes.Join(slices.Delete(lines, source.Line-1, source.Line), nil)
+	if source.Line <= len(lines) && !bytes.ContainsAny(raw, "\r\u0085\u2028\u2029") &&
+		string(bytes.TrimSpace(lines[source.Line-1])) == "source: "+source.Value {
+		return bytes.Join(slices.Delete(lines, source.Line-1, source.Line), nil)
+	}
+	workdir.Content = slices.Delete(workdir.Content, i, i+2)
+	edited, err := yaml.Marshal(root)
+	if err != nil {
+		return raw
+	}
+	return edited
 }
 
-func mappingField(node *yaml.Node, name string) *yaml.Node {
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		if node.Content[i].Value == name {
-			return node.Content[i+1]
+// mappingField returns a mapping's value for name and the index of its key.
+func mappingField(node *yaml.Node, name string) (int, *yaml.Node) {
+	if node != nil && node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if node.Content[i].Value == name {
+				return i, node.Content[i+1]
+			}
 		}
 	}
-	return nil
+	return -1, nil
 }
 
 // dropEphemeralPaths clears the paths a stored ephemeral workdir may hold and

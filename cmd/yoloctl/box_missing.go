@@ -65,7 +65,7 @@ func loadBoxCommandManifest(ctx context.Context, space, name string) (*agentbox.
 	}
 	cfg, err = managedBoxLoadResult(space, name, cfg, err)
 	if err == nil {
-		noticeIgnoredWorkdirSource(cfg)
+		noticeIgnoredWorkdirSource(ctx, cfg)
 	}
 	return cfg, err
 }

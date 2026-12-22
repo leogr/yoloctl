@@ -1564,6 +1564,7 @@ func mutateAndReconcile(
 	if err := warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true); err != nil {
 		return agentbox.ReconcileResult{}, err
 	}
+	noticeIgnoredWorkdirSource(ctx, cfg)
 	if err := cfg.Save(); err != nil {
 		return agentbox.ReconcileResult{}, fmt.Errorf("save config: %w", err)
 	}

@@ -61,7 +61,7 @@ func ignoredSourceNotices(t *testing.T, wire *bytes.Buffer) []string {
 
 // editFixture runs a controller edit against stored; effects counts what
 // passed the gate every edit effect needs.
-func editFixture(t *testing.T, stored []byte) (apply func(controller.Principal, []byte) error, effects *int) {
+func editFixture(t *testing.T, stored []byte) (apply func(p controller.Principal, edited []byte, preview ...bool) error, effects *int) {
 	t.Helper()
 	oldDoc, oldSync, oldValidate, oldGuard := controllerDocumentFn, syncNativeChatRolesFn, revalidateOperatorFn, operatorManagedServerTargetFn
 	t.Cleanup(func() {
@@ -74,7 +74,7 @@ func editFixture(t *testing.T, stored []byte) (apply func(controller.Principal, 
 	revalidateOperatorFn = func(context.Context) error { return nil }
 	operatorManagedServerTargetFn = func(context.Context, string, string) (bool, error) { return false, nil }
 	effects = new(int)
-	return func(p controller.Principal, edited []byte) error {
+	return func(p controller.Principal, edited []byte, preview ...bool) error {
 		payload, err := json.Marshal(editDocument{Revision: "current", Data: edited})
 		if err != nil {
 			t.Fatal(err)
@@ -83,6 +83,7 @@ func editFixture(t *testing.T, stored []byte) (apply func(controller.Principal, 
 			*effects++
 			return nil
 		}), p)
+		ctx = context.WithValue(ctx, teamBoxPreviewKey{}, len(preview) > 0)
 		_, err = runControllerDocument(ctx, controller.Request{Method: "box.edit.apply", Space: "work", Args: []string{"coder"}, Payload: payload}, "")
 		return err
 	}, effects
@@ -166,8 +167,24 @@ func TestEditorCopyOfAnOlderEphemeralBox(t *testing.T) {
 				t.Fatalf("notices %q, want %q", got, notices)
 			}
 			edited := bytes.Replace(copied, []byte("workdir:\n"), []byte("unconfined_network: true\nworkdir:\n"), 1)
+			// A terminal edit runs a preview and then the save, each in its
+			// own worker process.
+			logging.BeginCommand()
+			if err := apply(controller.Principal{}, stored, true); err == nil || err.Error() != ephemeralSourceRefusal {
+				t.Fatalf("preview of an edit with a source: %v", err)
+			}
+			if err := apply(controller.Principal{}, edited, true); err != nil {
+				t.Fatal(err)
+			}
+			if got := ignoredSourceNotices(t, wire); len(got) != 0 || *effects != 0 {
+				t.Fatalf("preview said %q, %d effects", got, *effects)
+			}
+			logging.BeginCommand()
 			if err := apply(controller.Principal{}, edited); err != nil {
 				t.Fatal(err)
+			}
+			if got := ignoredSourceNotices(t, wire); !slices.Equal(got, notices) {
+				t.Fatalf("save said %q, want %q", got, notices)
 			}
 			path, err := layout.BoxPath("work", "coder")
 			if err != nil {
@@ -227,6 +244,39 @@ func TestIgnoredEphemeralSourceIsReportedOncePerCommand(t *testing.T) {
 				t.Fatalf("a read rewrote the declaration: %v", err)
 			}
 		})
+	}
+}
+
+// A port change saves the box before it applies anything, so the notice comes
+// first. A team preview, which the real request follows, leaves it out.
+func TestIgnoredEphemeralSourceIsReportedBeforeAPortSave(t *testing.T) {
+	f := sessionStepFixture(t, "opencode")
+	storeEphemeralSource(t, f.cfg, "/srv/elsewhere")
+	path, err := layout.BoxPath("work", "coder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logging.BeginCommand()
+	wire, _ := captureCLIRecords(t)
+	if _, err := loadBoxCommandManifest(context.WithValue(t.Context(), teamBoxPreviewKey{}, true), "work", "coder"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ignoredSourceNotices(t, wire); len(got) != 0 {
+		t.Fatalf("preview said %q", got)
+	}
+	// Saving fails, so nothing after it can give the notice.
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to a read-only folder")
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(path), 0o700) })
+	_, err = mutateAndReconcile(t.Context(), io.Discard, "work", "coder", func(*agentbox.Config) error {
+		return os.Chmod(filepath.Dir(path), 0o500)
+	}, func(agentbox.ReconcileResult) {})
+	if err == nil || !strings.Contains(err.Error(), "save config") {
+		t.Fatalf("want a failed save, got %v", err)
+	}
+	if got := ignoredSourceNotices(t, wire); !slices.Equal(got, []string{ignoredSourceNotice("coder", "/srv/elsewhere")}) {
+		t.Fatalf("notices %q (%v)", got, err)
 	}
 }
 

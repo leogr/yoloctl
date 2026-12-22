@@ -177,6 +177,22 @@ func ReadCorrectiveRole(raw []byte) (*Config, error) {
 	return &Config{Role: old.Role, RoleText: old.RoleText}, nil
 }
 
+// ReadCorrectiveWorkdir reads only the box name and workdir of an invalid
+// declaration, for the notice about an ephemeral workdir's other folder.
+func ReadCorrectiveWorkdir(raw []byte) (*Config, error) {
+	var old struct {
+		Name    string  `yaml:"name"`
+		Space   string  `yaml:"space"`
+		Workdir Workdir `yaml:"workdir"`
+	}
+	if err := readCorrectiveFields(raw, []string{"name", "space", "workdir"}, &old); err != nil {
+		return nil, err
+	}
+	c := &Config{Name: old.Name, Space: old.Space, Workdir: old.Workdir}
+	c.dropEphemeralPaths()
+	return c, nil
+}
+
 func readCorrectiveFields(raw []byte, names []string, out any) error {
 	node, err := singleUpgradeDocument(raw)
 	if err != nil {

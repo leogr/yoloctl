@@ -100,6 +100,44 @@ func selectedDeclarationRequest(t *testing.T, marked bool) controller.Request {
 	return controller.Request{Space: target.Name, Method: upgradeDeclarationsMethod, Flags: map[string][]string{addTeamUpgradeFlag: {strconv.FormatBool(add)}}}
 }
 
+// The rewrite drops the only record of another folder, so the upgrade names it.
+func TestUpgradeNamesAnIgnoredWorkdirSourceOnce(t *testing.T) {
+	if !upgradeWorkerFixture(t) {
+		return
+	}
+	raw := upgradeFixtureBytes(t, "release/released.yaml")
+	for _, name := range []string{"box-a", "box-b"} {
+		path, _ := layout.BoxPath("work", name)
+		body := bytes.ReplaceAll(raw, []byte("released"), []byte(name))
+		if name == "box-b" {
+			other := bytes.Replace(body, []byte("/var/lib/yoloctl/agentboxes/box-b"), []byte("/srv/elsewhere"), 1)
+			if bytes.Equal(other, body) {
+				t.Fatal("the fixture has no ephemeral source")
+			}
+			body = other
+		}
+		if err := manifestio.Write(path, append(body, []byte("obsolete: true\n")...), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := selectedDeclarationRequest(t, true)
+	run := func() string {
+		var result, notice bytes.Buffer
+		ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { return nil })
+		if err := runControllerDeclarationUpgrade(ctx, req, &result, &notice); err != nil {
+			t.Fatal(err)
+		}
+		return notice.String()
+	}
+	want := "Removed unknown settings from box box-a.\n" + ignoredSourceNotice("box-b", "/srv/elsewhere") + "\nRemoved unknown settings from box box-b.\n"
+	if got := run(); got != want {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+	if got := run(); got != "" {
+		t.Fatalf("a second upgrade said %q", got)
+	}
+}
+
 func TestUpgradeSelectedDeclarationInterruption(t *testing.T) {
 	if !upgradeWorkerFixture(t) {
 		return

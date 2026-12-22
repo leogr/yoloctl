@@ -3,8 +3,10 @@ package agentbox
 import (
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/leogr/yoloctl/internal/strictyaml"
 )
@@ -122,6 +124,72 @@ func TestEditableManifestLeavesOutOnlyTheEphemeralSource(t *testing.T) {
 		if got := string(EditableManifest([]byte(raw))); got != raw {
 			t.Errorf("%q\nbecame\n%q", raw, got)
 		}
+	}
+}
+
+// yoloctl never wrote these forms, a person's file can hold them.
+func TestEditableManifestReadsEveryFormOfASource(t *testing.T) {
+	own := string(storedEphemeral(t, "own"))
+	const stored = "    mode: ephemeral\n    source: /var/lib/yoloctl/agentboxes/own\n"
+	for name, workdir := range map[string]string{
+		"one line":       "workdir: {mode: ephemeral, source: /srv/old}\n",
+		"block":          "workdir:\n    mode: ephemeral\n    source: |-\n        /srv/old\n        folder\n",
+		"several lines":  "workdir:\n    source: /srv/old\n        folder\n    mode: ephemeral\n",
+		"quoted":         "workdir:\n    mode: ephemeral\n    source: \"/srv/old\"\n",
+		"with a comment": "workdir:\n    mode: ephemeral\n    source: /srv/old # mine\n",
+		"no value":       "workdir:\n    mode: ephemeral\n    source:\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw := strings.Replace(own, "workdir:\n"+stored, workdir, 1)
+			if raw == own {
+				t.Fatal("the fixture has another workdir")
+			}
+			copied := string(EditableManifest([]byte(raw + "retired_setting: true\n")))
+			if !strings.Contains(copied, "retired_setting: true\n") {
+				t.Fatalf("lost another setting:\n%s", copied)
+			}
+			got, err := ParseEditedManifest([]byte(strings.Replace(copied, "retired_setting: true\n", "unconfined_network: true\n", 1)))
+			if err != nil {
+				t.Fatalf("%v:\n%s", err, copied)
+			}
+			want, err := ParseManifest([]byte(own))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want.UnconfinedNetwork = true
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("got %+v\nwant %+v", got, want)
+			}
+		})
+	}
+}
+
+// YAML also counts a lone CR and three Unicode characters as line breaks, and
+// reads UTF-16.
+func TestEditableManifestReadsEveryLineBreak(t *testing.T) {
+	own := string(storedEphemeral(t, "own"))
+	want, err := ParseManifest([]byte(own))
+	if err != nil {
+		t.Fatal(err)
+	}
+	utf16le := "\xff\xfe"
+	for _, unit := range utf16.Encode([]rune(strings.ReplaceAll(own, "\n", "\u2028"))) {
+		utf16le += string([]byte{byte(unit), byte(unit >> 8)})
+	}
+	for name, raw := range map[string]string{
+		"UTF-16":  utf16le,
+		"CR":      strings.ReplaceAll(own, "\n", "\r"),
+		"CRLF":    strings.ReplaceAll(own, "\n", "\r\n"),
+		"mixed":   "# a\r# b\n" + own,
+		"unicode": "# a\u2028# b\u2029# c\u0085# d\n" + own,
+	} {
+		t.Run(name, func(t *testing.T) {
+			copied := EditableManifest([]byte(raw))
+			got, err := ParseEditedManifest(copied)
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("got %+v (%v)\nwant %+v\ncopy %q", got, err, want, copied)
+			}
+		})
 	}
 }
 

@@ -230,7 +230,7 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	previous, parseErr := agentbox.ParseManifest(doc.Data)
 	if parseErr == nil {
 		ctx = withPreviousBoxPermissions(ctx, previous)
-		noticeIgnoredWorkdirSource(previous)
+		noticeIgnoredWorkdirSource(ctx, previous)
 	}
 	cfg, err := agentbox.ParseEditedManifest(edited.Data)
 	if errors.As(err, new(agentbox.EphemeralSourceError)) {

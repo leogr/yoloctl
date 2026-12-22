@@ -204,6 +204,7 @@ func admitChatEnrollment(ctx context.Context, store managedchat.Store, room *man
 			}
 		}
 		if cfg.ID == "" {
+			noticeIgnoredWorkdirSource(ctx, cfg)
 			cfg.ID = agentbox.NewIdentity()
 			if err := cfg.Save(); err != nil {
 				return target, err

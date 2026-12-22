@@ -31,6 +31,7 @@ type upgradedDeclaration struct {
 	AddedTeam       bool
 	DroppedFeatures []string
 	UnknownSettings bool
+	IgnoredWorkdir  string // the other folder a rewritten ephemeral box named
 	Kept            string
 }
 
@@ -197,6 +198,7 @@ func upgradeOneDeclaration(ctx context.Context, space, name string, server manag
 	row.AddedTeam = projection.AddedTeam
 	row.DroppedFeatures = projection.DroppedFeatures
 	row.UnknownSettings = !row.AddedTeam && len(row.DroppedFeatures) == 0
+	row.IgnoredWorkdir = cfg.IgnoredWorkdirSource()
 	return row, nil
 }
 
@@ -335,6 +337,11 @@ func reportDeclarationUpgrade(out io.Writer, row upgradedDeclaration) error {
 	if row.Kept != "" {
 		_, err := fmt.Fprintln(out, row.Kept)
 		return err
+	}
+	if row.IgnoredWorkdir != "" {
+		if _, err := fmt.Fprintln(out, ignoredWorkdirSourceText(row.Name, row.IgnoredWorkdir)); err != nil {
+			return err
+		}
 	}
 	if row.AddedTeam {
 		if _, err := fmt.Fprintf(out, "Box %s now declares yolo.team.\n", row.Name); err != nil {

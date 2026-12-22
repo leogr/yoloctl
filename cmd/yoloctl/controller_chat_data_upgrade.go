@@ -241,6 +241,7 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		}
 	}
 	if target.Run.ID != "" {
+		noticeIgnoredWorkdirSource(ctx, cfg)
 		if err := agentbox.EnsureRoleSelected(cfg); err != nil {
 			return err
 		}

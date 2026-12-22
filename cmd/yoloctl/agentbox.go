@@ -2166,12 +2166,18 @@ func effectiveFeatureNames(boxFeatures []string, agent string) []string {
 
 // noticeIgnoredWorkdirSource says, once per command, that a stored ephemeral
 // workdir named a folder other than the box's own. Nothing uses that folder.
-func noticeIgnoredWorkdirSource(cfg *agentbox.Config) {
+// Call it before a save, which drops the name. A team preview leaves it to the
+// request that follows.
+func noticeIgnoredWorkdirSource(ctx context.Context, cfg *agentbox.Config) {
 	source := cfg.IgnoredWorkdirSource()
-	if source == "" || !logging.Once("workdir-source\x00"+cfg.Space+"\x00"+cfg.Name) {
+	if source == "" || teamBoxPreview(ctx) || !logging.Once("workdir-source\x00"+cfg.Space+"\x00"+cfg.Name) {
 		return
 	}
-	cliNotice(logging.Box, "Box %s is ephemeral, but its settings name another folder: %s. yoloctl ignores it and uses the box's own folder.", cfg.Name, quoteImportLine(source))
+	cliNotice(logging.Box, "%s", ignoredWorkdirSourceText(cfg.Name, source))
+}
+
+func ignoredWorkdirSourceText(box, source string) string {
+	return fmt.Sprintf("Box %s is ephemeral, but its settings name another folder: %s. yoloctl ignores it and uses the box's own folder.", box, quoteImportLine(source))
 }
 
 func noticeEphemeralWorkdir(cfg *agentbox.Config) {
@@ -2419,7 +2425,7 @@ func validateAgentboxRuntime(ctx context.Context, c *container.Client, cfg *agen
 	if err := cfg.ValidateSecretInjection(); err != nil {
 		return runtimePreparation{}, asUserError(err)
 	}
-	noticeIgnoredWorkdirSource(cfg)
+	noticeIgnoredWorkdirSource(ctx, cfg)
 	switch cfg.Workdir.Mode {
 	case agentbox.WorkdirModeHost, agentbox.WorkdirModeEphemeral:
 	default:

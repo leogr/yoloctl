@@ -108,6 +108,9 @@ func correctiveBoxEdit(ctx context.Context, space, name string, original []byte,
 	if err := controller.BeginScopedEffects(ctx, scope.intent("")); err != nil {
 		return true, err
 	}
+	if old, err := agentbox.ReadCorrectiveWorkdir(original); err == nil {
+		noticeIgnoredWorkdirSource(ctx, old)
+	}
 	if err := publishUpgradedDeclaration(path, original, data); err != nil {
 		return true, err
 	}
