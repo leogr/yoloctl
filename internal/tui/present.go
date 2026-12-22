@@ -185,6 +185,16 @@ type presentConfirm struct {
 	// opened: the second press of a double click on the chip may land on a
 	// button painted there, and must not decide.
 	opened time.Time
+	// press is the clicked cell in the pane that asked, nil for a chip
+	// chosen with the keyboard.
+	press *panePress
+}
+
+// panePress is the last left press a pane's program got, in the pane's own
+// cells: where the chip is that a Confirm request answers.
+type panePress struct {
+	session *term.Session
+	x, y    int
 }
 
 const presentDoubleClick = 500 * time.Millisecond
@@ -230,14 +240,17 @@ func (m *model) openPresentConfirm(from *term.Session, r termio.TabRequest, d Pr
 	m.closeSpacePicker()
 	m.closePicker()
 	m.disarmPrefix()
-	m.browserDialog = &browserDialog{surface: from, returnPalette: m.focusPalette, present: &presentConfirm{gesture: r.PresentGesture, argv: argv, env: env, live: d.Live, lines: lines, opened: clock()}}
-	m.focusPalette = true
+	c := &presentConfirm{gesture: r.PresentGesture, argv: argv, env: env, live: d.Live, lines: lines, opened: clock()}
+	if m.lastPress != nil && m.lastPress.session == from {
+		c.press = m.lastPress
+	}
+	m.browserDialog = &browserDialog{surface: from, present: c} // drawn in the pane overlay; focus stays where it was
 }
 
 // closePresent closes the Confirm popup and shows a waiting browser prompt.
 func (m *model) closePresent() {
 	if d := m.browserDialog; d != nil && d.present != nil {
-		m.focusPalette = d.returnPalette
+		m.focusPalette = m.focusPalette || d.returnPalette // an empty pane took the focus meanwhile
 		m.browserDialog = nil
 		m.showBrowserDialog()
 	}
@@ -326,11 +339,12 @@ func (m *model) presentClick(mo tea.Mouse) tea.Cmd {
 	if d.present == nil || mo.Button != tea.MouseLeft || clock().Sub(d.present.opened) < presentDoubleClick {
 		return nil
 	}
-	rows, top := m.modalRows()
-	y := mo.Y - top
+	o := m.presentOverlay()
+	rows := m.renderPopup(o.frame, o.w, o.h)
+	px, py := m.overlayPoint(o, mo)
 	for _, run := range []bool{false, true} {
 		row, x, w := d.present.button(rows, run)
-		if w > 0 && y == row && mo.X >= x && mo.X < x+w {
+		if w > 0 && py == row && px >= x && px < x+w {
 			return m.decidePresent(run)
 		}
 	}
@@ -366,29 +380,99 @@ func (m *model) presentScroll(delta int) {
 	}
 }
 
-// presentPopup draws the popup in rows: the body wrapped at its width from
-// the scrolled row, "↓ more" while rows are below, and the two buttons.
-func (m *model) presentPopup(rows int) []string {
-	c := m.browserDialog.present
-	cancel, run := " Cancel ", " Run as me "
-	inner, top, _ := popup{}.layout(m.width, rows)
-	// The buttons on one row when they fit, else one per row; each always
-	// whole, so the selected one is visibly selected.
-	footer := cancel + " " + run
+const presentCancel, presentRun = " Cancel ", " Run as me "
+
+// presentOverlay is the open question in the pane overlay, beside the chip
+// that was clicked: on the rows under it, or above it when only they have
+// room for all of it. A chip chosen with the keyboard, or one with too
+// little room on both sides, opens it at its pane's top left. Where that
+// pane cannot show all of it, or is not on screen, it is centered over the
+// tab area.
+func (m *model) presentOverlay() *overlay {
+	d := m.browserDialog
+	if d == nil || d.present == nil {
+		return nil
+	}
+	c := d.present
+	want := max(ansi.StringWidth(presentTitle)+5, ansi.StringWidth(presentCancel+" "+presentRun))
+	for _, l := range c.lines {
+		want = max(want, ansi.StringWidth(chatimage.NeutralizeText(l)))
+	}
+	want += 4
+	aw, ah := m.tabArea()
+	rows := func(w int) int {
+		inner := w - 4
+		if inner < ansi.StringWidth(presentRun) {
+			return ah // the buttons don't fit: only the notice is drawn, and the command isn't wrapped
+		}
+		return popup{Footer: presentFooter(inner)}.rowsFor(w, len(c.body(inner)))
+	}
+	o := &overlay{w: min(want, aw)}
+	o.h = min(rows(o.w), ah)
+	o.x, o.y = max((aw-o.w)/2, 0), max((ah-o.h)/2, 0)
+	if t := m.tabs.Current(); t != nil {
+		_, p := m.tabs.Owner(func(p *panes.Pane) bool { return p.Session == d.surface })
+		if p != nil && slices.Contains(m.laidOut(t).Visible(), p) {
+			r := p.Rect()
+			visW, visH := min(r.W, aw-r.X), min(r.H, ah-r.Y)
+			w := min(want, visW-2)
+			if h := rows(w); w >= overlayMinW && h <= visH-2 {
+				o.x, o.y, o.w, o.h = r.X+1, r.Y+1, w, h
+				if at := c.press; at != nil && at.y < visH {
+					switch {
+					case at.y+1+h <= visH:
+						o.x, o.y = r.X+min(max(at.x, 1), visW-1-w), r.Y+at.y+1
+					case h <= at.y:
+						o.x, o.y = r.X+min(max(at.x, 1), visW-1-w), r.Y+at.y-h
+					}
+				}
+			}
+		}
+	}
+	o.frame = c.popup(o.w, o.h)
+	return o
+}
+
+const presentTitle = "Run this command?"
+
+// presentFooter is the two buttons at a body width: on one row when they
+// fit, else one per row; each always whole, so the selected one is visibly
+// selected.
+func presentFooter(inner int) string {
+	footer := presentCancel + " " + presentRun
 	if hint := footer + " · ↑↓ scroll"; ansi.StringWidth(hint) <= inner {
-		footer = hint
-	} else if ansi.StringWidth(footer) > inner {
-		footer = cancel + "\n" + run
+		return hint
 	}
-	p := popup{Title: "Run this command?", Footer: footer, Buttons: []string{cancel, run}}
+	if ansi.StringWidth(footer) > inner {
+		return presentCancel + "\n" + presentRun
+	}
+	return footer
+}
+
+// body is the command, the target and the losses wrapped at inner cells.
+// Whole words where they fit, so an argument reads as one; a word longer
+// than the line still breaks.
+func (c *presentConfirm) body(inner int) []string {
+	var body []string
+	for _, l := range c.lines {
+		body = append(body, wrapWords(chatimage.NeutralizeText(l), max(inner, 1))...)
+	}
+	return body
+}
+
+// popup draws the question in width×rows: the body from the scrolled row,
+// "↓ more" while rows are below, and the two buttons.
+func (c *presentConfirm) popup(width, rows int) popup {
+	inner, top, _ := popup{}.layout(width, rows)
+	p := popup{Title: presentTitle, Footer: presentFooter(inner), Buttons: []string{presentCancel, presentRun}}
 	if c.run {
-		p.Selected = run
+		p.Selected = presentRun
 	} else {
-		p.Selected = cancel
+		p.Selected = presentCancel
 	}
-	_, _, capacity := p.layout(m.width, rows)
+	_, _, capacity := p.layout(width, rows)
 	room := capacity - 1 // the blank row above the footer
-	c.ready = room >= 2 && ansi.StringWidth(run) <= inner
+	c.ready = room >= 2 && ansi.StringWidth(presentRun) <= inner
 	if !c.ready {
 		c.run = false
 		p.Footer = ""
@@ -396,14 +480,9 @@ func (m *model) presentPopup(rows int) []string {
 			p.Footer = "Esc cancel"
 		}
 		p.Lines = wrapWords("Make the window larger to decide. Nothing was run.", max(inner, 1))
-		return m.renderPopup(p, m.width, rows)
+		return p
 	}
-	var body []string
-	for _, l := range c.lines {
-		// Whole words where they fit, so an argument reads as one; a word
-		// longer than the line still breaks.
-		body = append(body, wrapWords(chatimage.NeutralizeText(l), max(inner, 1))...)
-	}
+	body := c.body(inner)
 	c.scroll = min(c.scroll, max(len(body)-room, 0))
 	end := min(c.scroll+room, len(body))
 	shown := slices.Clone(body[c.scroll:end])
@@ -415,7 +494,7 @@ func (m *model) presentPopup(rows int) []string {
 		shown = append(slices.Clone(body[c.scroll:end]), "↓ more")
 	}
 	p.Lines = shown
-	return m.renderPopup(p, m.width, rows)
+	return p
 }
 
 // wrapWords wraps s at spaces only, so a flag like --keep-manifest reads as

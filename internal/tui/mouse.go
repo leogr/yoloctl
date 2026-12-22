@@ -388,6 +388,8 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.mouseOwners[mo.Button] = owner
 		if !m.deliverMouse(owner, mo, terminal.MousePress, pixels) {
 			m.mouseOwners[mo.Button] = mouseOwner{}
+		} else if mo.Button == tea.MouseLeft && owner.pane != nil && !owner.selection {
+			m.lastPress = &panePress{session: owner.pane.Session, x: mo.X - owner.col0, y: mo.Y - owner.row0}
 		}
 		return m, chromeCmd
 	case tea.MouseWheelMsg:

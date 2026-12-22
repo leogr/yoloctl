@@ -19,8 +19,9 @@ func (f *presentFixture) key(code rune, repeat bool) {
 	f.m.Update(tea.KeyPressMsg(tea.Key{Code: code, IsRepeat: repeat}))
 }
 
-func popupText(m *model, rows int) string {
-	return ansi.Strip(strings.Join(m.presentPopup(rows), "\n"))
+func popupText(m *model) string {
+	o := m.presentOverlay()
+	return ansi.Strip(strings.Join(m.renderPopup(o.frame, o.w, o.h), "\n"))
 }
 
 // A Confirm opens the popup, never a tab. Cancel has focus: Esc, Enter on
@@ -37,14 +38,14 @@ func TestConfirmPopupAsksFirst(t *testing.T) {
 		{"header close with Run as me focused", func(f *presentFixture) {
 			f.m.View()
 			f.key(tea.KeyTab, false)
-			header := strings.Split(ansi.Strip(f.m.View().Content), "\n")[0]
-			index := strings.Index(header, "✕")
+			rows, y, _, _ := f.screen()
+			index := strings.Index(rows[y], "✕")
 			if index < 0 {
-				t.Fatalf("no close glyph in %q", header)
+				t.Fatalf("no close glyph in %q", rows[y])
 			}
-			x := ansi.StringWidth(header[:index])
-			f.m.Update(click(x, 0))
-			f.m.Update(releaseAt(x, 0))
+			x := ansi.StringWidth(rows[y][:index])
+			f.m.Update(click(x, y))
+			f.m.Update(releaseAt(x, y))
 		}, 1},
 		{"Enter on Cancel", func(f *presentFixture) { f.key(tea.KeyEnter, false) }, 1},
 		{"a held Enter on Run as me", func(f *presentFixture) { f.key(tea.KeyTab, false); f.key(tea.KeyEnter, true) }, 1},
@@ -56,7 +57,7 @@ func TestConfirmPopupAsksFirst(t *testing.T) {
 			if len(f.m.tabs.Tabs) != 1 || f.m.browserDialog == nil || f.m.browserDialog.present == nil {
 				t.Fatal("no popup, or a tab before the decision", f.lastNotice())
 			}
-			text := popupText(f.m, 12)
+			text := popupText(f.m)
 			for _, want := range []string{"yoloctl " + line, "dev/review · 4f2a91c0", "Removes the box's container"} {
 				if !strings.Contains(strings.Join(strings.Fields(text), " "), want) {
 					t.Fatalf("popup lacks %q:\n%s", want, text)
@@ -125,13 +126,13 @@ func TestConfirmPopupScrollsAtTwentyByTwelve(t *testing.T) {
 	if f.m.browserDialog == nil {
 		t.Fatal("no popup", f.lastNotice())
 	}
-	first := popupText(f.m, 12)
+	first := popupText(f.m)
 	if !strings.Contains(first, "↓ more") {
 		t.Fatalf("a clipped body without a mark:\n%s", first)
 	}
 	var seen strings.Builder
 	for range 30 {
-		seen.WriteString(popupText(f.m, 12) + "\n")
+		seen.WriteString(popupText(f.m) + "\n")
 		f.key(tea.KeyDown, false)
 	}
 	f.m.Update(tea.MouseWheelMsg{X: 1, Y: 1, Button: tea.MouseWheelUp})

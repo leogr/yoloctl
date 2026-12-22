@@ -39,7 +39,7 @@ func TestConfirmPopupButtonsTakeClicks(t *testing.T) {
 	for _, tc := range []struct {
 		name, text string
 		width      int
-		standalone bool // the popup is at the bottom
+		standalone bool // a window of one view, without tabs
 		open       bool // the popup is still open afterwards
 		tabs       int
 	}{
@@ -48,8 +48,8 @@ func TestConfirmPopupButtonsTakeClicks(t *testing.T) {
 		{"Run as me on its own row", "Run as me", 20, false, false, 2},
 		{"Cancel on its own row", "Cancel", 20, false, false, 1},
 		{"the command", "recreate", 0, false, true, 1},
-		{"Cancel at the bottom", "Cancel", 0, true, false, 1},
-		{"the command at the bottom", "recreate", 0, true, true, 1},
+		{"Cancel in a window of one view", "Cancel", 0, true, false, 1},
+		{"the command in a window of one view", "recreate", 0, true, true, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPresentFixture(t, "yoloctl chat --space dev")
@@ -82,7 +82,7 @@ func TestConfirmPopupButtonsTakeClicks(t *testing.T) {
 	}
 }
 
-// The popup opens over the chat, so Run as me may be painted where the chip
+// The popup can open over the chip, so Run as me may be painted where the chip
 // was. The second press of a double click on the chip runs nothing.
 func TestConfirmPopupIgnoresTheChipsDoubleClick(t *testing.T) {
 	f := newPresentFixture(t, "yoloctl chat --space dev")

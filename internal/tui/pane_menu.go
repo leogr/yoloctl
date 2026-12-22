@@ -390,10 +390,14 @@ func (m *model) noticeOverlay() *overlay {
 	return &overlay{x: x, y: y, w: w, h: h, frame: frame}
 }
 
-// activeOverlay is the modal pane popup on screen, if any: the close
-// confirmation, the tab picker, the menu or the inert notice.
+// activeOverlay is the modal pane popup on screen, if any: a chip's ⚠
+// Confirm, the close confirmation, the tab picker, the menu or the inert
+// notice.
 func (m *model) activeOverlay() *overlay {
 	if o := m.spacePickerOverlay(); o != nil {
+		return o
+	}
+	if o := m.presentOverlay(); o != nil {
 		return o
 	}
 	if o := m.confirmOverlay(); o != nil {

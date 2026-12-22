@@ -166,6 +166,7 @@ type model struct {
 	osc52NoticeShown    bool
 	browserPrompts      map[*term.Session]browserPrompt
 	browserDialog       *browserDialog
+	lastPress           *panePress               // the last left press a pane's program got; a key clears it
 	browserReplies      map[string]*browserReply // waiting browser reply replies by request ID
 	chrome              *chromeGesture           // a held left press on strip, bar or border
 	confirm             *closeConfirm            // the open "close a running command?" popup
@@ -420,19 +421,7 @@ func (m *model) tabStripRow() int {
 // so the overlay grows and shrinks as its content changes.
 func (m *model) overlayContentRows() int {
 	minC, maxC := m.overlayBounds()
-	return min(max(m.desiredOverlayContent(), minC), m.modalMaxContent(maxC))
-}
-
-// modalMaxContent is the palette area's content rows for a modal: maxC, or
-// for a ⚠ Confirm up to the area's hard ceiling (75% of the terminal, one
-// tab row below), whatever palette_max_height says, so the person can read
-// the command and what it loses before deciding. The console grid keeps
-// its own size (overlayMaxContentRows).
-func (m *model) modalMaxContent(maxC int) int {
-	if d := m.browserDialog; d != nil && d.present != nil {
-		return max(min(max(m.height*75/100, 1)-1, m.viewRows()-1), maxC)
-	}
-	return maxC
+	return min(max(m.desiredOverlayContent(), minC), maxC)
 }
 
 // overlayPage is the PgUp/PgDown scroll step: the visible overlay height
@@ -448,7 +437,7 @@ func (m *model) overlayPage() int {
 // nothing to show it returns 0, so the overlay collapses to just the input
 // line.
 func (m *model) desiredOverlayContent() int {
-	if prompt := m.modalPopup(1 + m.modalMaxContent(m.overlayMaxContentRows())); len(prompt) > 0 {
+	if prompt := m.modalPopup(1 + m.overlayMaxContentRows()); len(prompt) > 0 {
 		return len(prompt) - 1 // top border occupies the usual input row
 	}
 	var body int
@@ -1332,6 +1321,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 			m.consumeKey(key)
 			return m, cmd
 		}
+		m.lastPress = nil // a chip chosen now is chosen with the keyboard
 		if m.spacePicker != nil {
 			m.consumeKey(key)
 			m.spacePickerKey(key)
@@ -2540,7 +2530,7 @@ func stampEdges(text string, col int, hidLeft, hidRight bool) string {
 const newTabPlaceholder = "new tab: type a command · Esc cancels"
 
 func (m *model) inputLine() string {
-	if prompt := m.modalPopup(1 + m.modalMaxContent(m.overlayMaxContentRows())); len(prompt) > 0 {
+	if prompt := m.modalPopup(1 + m.overlayMaxContentRows()); len(prompt) > 0 {
 		return prompt[0]
 	}
 	line, cursor := m.pal.Line()

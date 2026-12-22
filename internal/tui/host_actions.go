@@ -53,7 +53,8 @@ type browserDialog struct {
 	receiveShown bool
 	// present is a chip's ⚠ Confirm (present.go) held in the same slot, so
 	// every place that keeps input from the panes under a prompt does so
-	// for it too. surface is then the view session that asked.
+	// for it too. surface is then the view session that asked, and the pane
+	// overlay draws it beside the chip.
 	present  *presentConfirm
 	download *downloadPrompt
 }
@@ -248,9 +249,6 @@ func (m *model) browserPopup(rows int) []string {
 	if d := m.browserDialog; d != nil && d.download != nil {
 		return m.downloadPopup(rows)
 	}
-	if d := m.browserDialog; d != nil && d.present != nil {
-		return m.presentPopup(rows)
-	}
 	prompt := m.currentBrowserPrompt()
 	if prompt == nil || rows <= 0 {
 		return nil
@@ -307,6 +305,10 @@ func (m *model) browserPopup(rows int) []string {
 // browserCloseHit uses the same placement as View: row zero in the
 // palette and a bottom-aligned frame in standalone mode.
 func (m *model) browserCloseHit(mouse tea.Mouse) bool {
+	if o := m.presentOverlay(); o != nil {
+		x, y := m.overlayPoint(o, mouse)
+		return mouse.Button == tea.MouseLeft && o.h >= 3 && y == 0 && x >= 0 && x == spaceview.DialogCloseColumn(o.w)
+	}
 	if mouse.Button != tea.MouseLeft || mouse.X < 0 || mouse.X != spaceview.DialogCloseColumn(m.width) {
 		return false
 	}
@@ -321,7 +323,7 @@ func (m *model) modalRows() ([]string, int) {
 		rows := m.browserPopup(height)
 		return rows, height - len(rows)
 	}
-	return m.browserPopup(1 + m.modalMaxContent(m.overlayMaxContentRows())), 0
+	return m.browserPopup(1 + m.overlayMaxContentRows()), 0
 }
 
 // imagePasteKey is a temporary input owner for one Ctrl+V press/release pair.

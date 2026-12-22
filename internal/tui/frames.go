@@ -185,7 +185,8 @@ func frameCursor(c terminal.Cursor, y int) *tea.Cursor {
 func (m *model) syncFocus() {
 	// An open prompt takes every key and click, so it keeps the focus that
 	// draws it. A tab opened meanwhile gets the focus when the prompt closes.
-	if d := m.browserDialog; d != nil && !m.focusPalette {
+	// A chip's Confirm is in the pane overlay, which needs no focus.
+	if d := m.browserDialog; d != nil && d.present == nil && !m.focusPalette {
 		p := m.tabs.Focused()
 		d.returnPalette = p == nil || p.Empty()
 		m.focusPalette = true

@@ -38,21 +38,22 @@ losses the popup names, made from the box's facts in `box.run-target`:
 [1](#source-1) [2](#source-2)
 
 [FACT] A click asks the host TUI, which decides the line and class again and
-opens a popup in the browser prompt's place. That area may grow to its
-75% ceiling whatever `palette_max_height` says. The popup shows the whole
-command, the box and each loss, wrapped at spaces. Cancel has focus. A click
-on a painted button does what Enter on it does; a click elsewhere in the popup
-does nothing, and no press reaches the pane below. For half a second after the
-popup opens a button takes no click, because a double click on the chip could
-land on it. An open popup stays on the screen: a tab that opens meanwhile opens
-behind it and gets the focus when it closes. Link and download prompts do the
-same.
-Esc, the header ✕, Enter on Cancel and a held key run nothing. ↑/↓, PgUp/PgDn and the wheel scroll a
-clipped body, which ends in "↓ more". The buttons stay whole, on one row or
-two. Where the body or a whole button cannot show, the popup says to make the
-window larger and Run as me cannot be chosen. **Run as me** opens the tab once
-with the person's own host authority, if the view that asked is still open. An
-unforced recreate (the CLI's reading of `--force`) still asks its question.
+opens a popup under the clicked cell, or above it when only that side has room
+for all of it. Without a click (keyboard) or room on either side it opens at
+its pane's top left; when that pane is too small or off screen, centered over
+the tab area. The pane keeps its focus. The popup shows the command, the box
+and each loss, wrapped at spaces. Cancel is selected. A click on a painted
+button does what Enter on it does; no other press does anything or reaches the
+pane below. For half a second after opening a button takes no click, because a
+double click on the chip could land on it. A tab that opens meanwhile opens
+behind the popup and gets the focus when it closes. Link and download prompts
+do the same, at the top of the window; only one prompt is open at a time.
+Esc, the header ✕, Enter on Cancel and a held key run nothing. ↑/↓, PgUp/PgDn
+and the wheel scroll a clipped body, which ends in "↓ more". The buttons stay
+whole, on one row or two. Where the body or a whole button cannot show, the
+popup says to make the window larger and Run as me cannot be chosen. **Run as
+me** opens the tab once with the person's host authority, if the view that
+asked is still open. An unforced recreate still asks its question.
 The popup closes, so the person decides again:
 - when the view session ends;
 - on a withdrawal from that session for that click's count.
@@ -81,7 +82,7 @@ refusal says what changed, for example a /workdir now VM-local.
 
 1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L125) — `runLines`, `presentWarning` (L326), `classFits` (L503); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
 2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L744) — `runTarget`, `verdictRunTarget`.
-3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L204) — `openPresentConfirm`, `presentLosses`, `presentKey`, `decidePresent`, `presentClick`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `syncFocus` in frames.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go, present_confirm_mouse_test.go and present_confirm_review*_test.go.
+3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L220) — `openPresentConfirm`, `presentLosses`, `presentKey`, `decidePresent`, `presentClick`, `presentOverlay`, `withdrawPresent`, `wrapWords`; `lastPress` in mouse.go and tui.go; `syncFocus` in frames.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go, present_confirm_mouse_test.go, present_confirm_place_test.go and present_confirm_review*_test.go.
 4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1940) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; cmd/yoloctl presenter_observe.go `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
 5. <a id="source-5"></a> [Authority](../../internal/controller/protocol.go#L74) — `Present`, `PresentConfirm`, `Authorize`.
 6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L910) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.
