@@ -26,8 +26,10 @@ OpenShell confinement or runtime compatibility.
 The audit configuration enables built-in BTF, BPF JIT and tracing. GCC 13.3.0
 and pahole 1.25 are required. `kernel-tools.json` pins the arm64-host/x86_64-target
 qualification packages by URL/version/SHA256. They can be extracted into an
-owned cache without installing packages or changing host tool configuration. The
-recipe accepts `--cc` and `--cross-compile` for this offline cross-build. Native
+owned cache without installing packages or changing host tool configuration.
+Use Launchpad links for Ubuntu updates because Ubuntu's archive removes
+superseded versions.
+The recipe accepts `--cc` and `--cross-compile` for this offline cross-build. Native
 x86_64 compilation remains supported. BTF is retained when standalone DWARF
 sections are stripped after encoding. The recipe maps C/assembly debug paths
 and encodes BTF serially to avoid pahole 1.25 parallel type-ID variation.
