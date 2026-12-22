@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/container"
@@ -119,6 +118,20 @@ func (r *completionRecorder) CompleteEffects(_ context.Context, status int) erro
 	return nil
 }
 
+// spaceLocked reports whether another holder has the space lock. It tries once
+// and without a time limit: a loaded machine can use up a short one before the
+// first try, and a free lock would then count as held.
+func spaceLocked(ctx context.Context, t *testing.T, space string) bool {
+	t.Helper()
+	unlock, err := spacelock.TryAcquire(ctx, space, true)
+	if err == nil {
+		unlock()
+	} else if !errors.Is(err, spacelock.ErrBusy) {
+		t.Errorf("probe the space lock: %v", err)
+	}
+	return err != nil
+}
+
 // runCompletionWrapper executes a recording `box start` through the real
 // space-operation wrapper inside a worker context that claims completion.
 func runCompletionWrapper(t *testing.T, run func(*cobra.Command) error, syncErr error, cancel bool) ([]string, []int, error) {
@@ -127,15 +140,7 @@ func runCompletionWrapper(t *testing.T, run func(*cobra.Command) error, syncErr 
 	previousSync := syncNativeChatRolesFn
 	t.Cleanup(func() { syncNativeChatRolesFn = previousSync })
 	var events []string
-	locked := func() bool {
-		probe, stop := context.WithTimeout(context.Background(), 25*time.Millisecond)
-		defer stop()
-		unlock, err := spacelock.Acquire(probe, "work", true)
-		if err == nil {
-			unlock()
-		}
-		return err != nil
-	}
+	locked := func() bool { return spaceLocked(context.Background(), t, "work") }
 	syncNativeChatRolesFn = func(context.Context, string) error {
 		events = append(events, "role-sync")
 		return syncErr

@@ -7,13 +7,11 @@ import (
 	"io"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
-	"github.com/leogr/yoloctl/internal/spacelock"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
@@ -62,15 +60,7 @@ func TestChatRuntimeWithholdsCompletionAfterFailedRolePublication(t *testing.T) 
 				events = append(events, "role-sync")
 				return tc.syncErr
 			}
-			locked := func() bool {
-				probe, stop := context.WithTimeout(context.Background(), 25*time.Millisecond)
-				defer stop()
-				unlock, err := spacelock.Acquire(probe, "work", true)
-				if err == nil {
-					unlock()
-				}
-				return err != nil
-			}
+			locked := func() bool { return spaceLocked(context.Background(), t, "work") }
 			recorder := &lockedCompletionRecorder{locked: locked, events: &events}
 			ctx := controller.WithEffectRecorder(t.Context(), recorder)
 			ctx = controller.WithEffectGate(ctx, func(context.Context, controller.EffectIntent) error { return nil })
@@ -125,15 +115,7 @@ func TestChatChannelsWithholdCompletionAfterUnconfirmedPublication(t *testing.T)
 				events = append(events, "apply")
 				return tc.err
 			}
-			locked := func() bool {
-				probe, stop := context.WithTimeout(context.Background(), 25*time.Millisecond)
-				defer stop()
-				unlock, err := spacelock.Acquire(probe, "work", true)
-				if err == nil {
-					unlock()
-				}
-				return err != nil
-			}
+			locked := func() bool { return spaceLocked(context.Background(), t, "work") }
 			recorder := &lockedCompletionRecorder{locked: locked, events: &events}
 			ctx := controller.WithEffectRecorder(t.Context(), recorder)
 			ctx = controller.WithEffectGate(ctx, func(context.Context, controller.EffectIntent) error { return nil })

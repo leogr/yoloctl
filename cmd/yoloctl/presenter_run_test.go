@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
@@ -15,7 +14,6 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/sandbox"
-	"github.com/leogr/yoloctl/internal/spacelock"
 	"github.com/spf13/cobra"
 )
 
@@ -292,13 +290,7 @@ func TestPresentedExecIsCheckedUnderTheLock(t *testing.T) {
 			box := &cobra.Command{Use: "box"}
 			command := &cobra.Command{Use: "exec", RunE: func(cmd *cobra.Command, _ []string) error {
 				ran = true
-				probe, cancel := context.WithTimeout(cmd.Context(), 25*time.Millisecond)
-				defer cancel()
-				if unlock, err := spacelock.Acquire(probe, "work", true); err == nil {
-					unlock()
-				} else {
-					locked = true
-				}
+				locked = spaceLocked(cmd.Context(), t, "work")
 				return releaseSpaceOperation(cmd.Context())
 			}}
 			command.Flags().String("space", "work", "")

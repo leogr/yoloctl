@@ -5,10 +5,8 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/spacelock"
 	"github.com/spf13/cobra"
 )
 
@@ -44,21 +42,12 @@ func (f *attachWrapperFixture) run(args ...string) error {
 	f.t.Setenv("XDG_CONFIG_HOME", f.t.TempDir())
 	previousSync, previousRevalidate := syncNativeChatRolesFn, revalidateOperatorFn
 	f.t.Cleanup(func() { syncNativeChatRolesFn, revalidateOperatorFn = previousSync, previousRevalidate })
-	locked := func(ctx context.Context) bool {
-		probe, cancel := context.WithTimeout(ctx, 25*time.Millisecond)
-		defer cancel()
-		unlock, err := spacelock.Acquire(probe, "work", true)
-		if err == nil {
-			unlock()
-		}
-		return err != nil
-	}
 	revalidateOperatorFn = func(ctx context.Context) error {
 		f.events = append(f.events, "revalidate")
 		return nil
 	}
 	syncNativeChatRolesFn = func(ctx context.Context, _ string) error {
-		if !locked(ctx) {
+		if !spaceLocked(ctx, f.t, "work") {
 			f.t.Error("role sync ran without the native lock")
 		}
 		f.events = append(f.events, "role-sync")
@@ -85,7 +74,7 @@ func (f *attachWrapperFixture) run(args ...string) error {
 		ctx = withControllerPrincipal(ctx, controller.Principal{Box: "caller", Incarnation: "live"})
 	}
 	ctx = controller.WithEffectGate(ctx, func(ctx context.Context, _ controller.EffectIntent) error {
-		if !locked(ctx) {
+		if !spaceLocked(ctx, f.t, "work") {
 			f.t.Error("the gate ran before the native lock was held")
 		}
 		f.events = append(f.events, "gate")
@@ -105,7 +94,7 @@ func (f *attachWrapperFixture) run(args ...string) error {
 	})
 	root.SetArgs(append([]string{"box", "attach", "coder", "--space", "work"}, args...))
 	err := root.ExecuteContext(ctx)
-	if locked(f.t.Context()) {
+	if spaceLocked(f.t.Context(), f.t, "work") {
 		f.t.Error("the wrapper kept its native lock")
 	}
 	return err

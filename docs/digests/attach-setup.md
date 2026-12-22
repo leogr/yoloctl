@@ -130,7 +130,7 @@ original view stays open. [25](#source-25)
 
 21. <a id="source-21"></a> [Lifecycle fact publication](../../cmd/yoloctl/space_operation.go#L215-L244) — worker role synchronization and release.
 22. <a id="source-22"></a> [Acknowledged handoff](../../internal/controller/server.go#L746-L786) — release of the originating admission before dispatch.
-23. <a id="source-23"></a> [Attach publication fixtures](../../cmd/yoloctl/attach_effects_test.go#L141-L170) — failed and successful role synchronization.
+23. <a id="source-23"></a> [Attach publication fixtures](../../cmd/yoloctl/attach_effects_test.go#L130-L159) — failed and successful role synchronization.
 24. <a id="source-24"></a> [Private release fixture](../../internal/controller/lifecycle_events_test.go#L57) — child admission with a viewer still open.
 25. <a id="source-25"></a> [Independent private streams](../../internal/controller/trigger_route_linux.go#L50).
 26. <a id="source-26"></a> [Post-handoff signal regression](../../internal/controller/ownership_test.go#L655) — `TestOwnedAttachForwardsSignalAfterHandoff`.

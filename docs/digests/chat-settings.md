@@ -123,7 +123,7 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 6. <a id="source-6"></a> [Trusted header](../../internal/chatstream/protocol.go#L41) — `RoomHeader`.
 7. <a id="source-7"></a> [Attachment boundary](../../cmd/yoloctl/chat_attach.go#L20) — lookup, complete guard validation and action-time checks.
 8. <a id="source-8"></a> [Settings regressions](../../internal/managedchat/settings_test.go#L17).
-9. <a id="source-9"></a> [Role regressions](../../cmd/yoloctl/chat_roles_test.go#L27).
+9. <a id="source-9"></a> [Role regressions](../../cmd/yoloctl/chat_roles_test.go#L25).
 10. <a id="source-10"></a> [Real AIRC fixture](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`.
 11. <a id="source-11"></a> [Renderer](../../internal/managedchat/render.go#L193) — private nick/role metadata and `VerifyPublished`.
 12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L227) — `Reidentify`.

@@ -8,12 +8,10 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
-	"github.com/leogr/yoloctl/internal/spacelock"
 	"gopkg.in/yaml.v3"
 )
 
@@ -40,15 +38,7 @@ func TestDocumentDispatcherOwnsCompletionBeforeUnlock(t *testing.T) {
 				controllerDocumentFn, syncNativeChatRolesFn, revalidateOperatorFn = previousDoc, previousSync, previousRevalidate
 			})
 			var events []string
-			locked := func() bool {
-				probe, stop := context.WithTimeout(context.Background(), 25*time.Millisecond)
-				defer stop()
-				unlock, err := spacelock.Acquire(probe, "work", true)
-				if err == nil {
-					unlock()
-				}
-				return err != nil
-			}
+			locked := func() bool { return spaceLocked(context.Background(), t, "work") }
 			controllerDocumentFn = func(string, string, string) (editDocument, error) {
 				if tc.panics {
 					panic("after the lock")
@@ -121,15 +111,7 @@ func TestBoxDocumentCompletionAfterGateAndRolePublication(t *testing.T) {
 			}
 			revalidateOperatorFn = func(context.Context) error { return nil }
 			var events []string
-			locked := func() bool {
-				probe, cancel := context.WithTimeout(t.Context(), 25*time.Millisecond)
-				defer cancel()
-				release, err := spacelock.Acquire(probe, "work", true)
-				if err == nil {
-					release()
-				}
-				return err != nil
-			}
+			locked := func() bool { return spaceLocked(t.Context(), t, "work") }
 			syncNativeChatRolesFn = func(ctx context.Context, _ string) error {
 				if ctx.Value(chatRoleOutcomeKey{}) == nil {
 					t.Error("a failed role publication of a start in this edit is lost")
