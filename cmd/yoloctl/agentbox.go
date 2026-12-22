@@ -1957,6 +1957,9 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		// with an explicit --drop-capability fs.workdir.write.
 		dropped = append(dropped, capabilities.WorkdirWriteCapability)
 	}
+	if err := validateDroppedNames(caps, dropped); err != nil {
+		return nil, agentStateMount{}, err
+	}
 	caps = dropCapabilities(caps, dropped)
 	// A drop is confined to the explicit/default set: it cannot deny a
 	// capability a resolved feature requires. Fail closed if a requested drop
@@ -2118,6 +2121,21 @@ func dropCapabilities(caps, drop []string) []string {
 		}
 	}
 	return out
+}
+
+// validateDroppedNames refuses a drop that names no capability: a typo would
+// silently keep the grant. A known capability the box does not have is a no-op,
+// and a grant whose user definition is gone can still be dropped.
+func validateDroppedNames(caps, drop []string) error {
+	for _, name := range drop {
+		if slices.Contains(caps, name) {
+			continue
+		}
+		if _, err := capabilities.Lookup(name); err != nil {
+			return asUserError(err)
+		}
+	}
+	return nil
 }
 
 // validateCapabilityDrops enforces the capability-drop rule: a

@@ -311,3 +311,43 @@ func TestBuildAgentboxConfig_MountRoundTrip(t *testing.T) {
 		t.Errorf("mount = %+v, want /h/src -> /c/dst (ro)", cfg.Mounts[0])
 	}
 }
+
+// A drop that names no capability is refused, because a typo would keep the
+// grant. A known capability the box does not have stays a no-op, and a grant
+// whose user definition is gone can still be dropped.
+func TestDropCapabilityRefusesAnUnknownName(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, tc := range []struct {
+		drop    string
+		unknown bool
+		left    []string
+	}{
+		{drop: "network.pypy", unknown: true},
+		{drop: "network.go-modules", left: []string{"network.pypi", capabilities.WorkdirWriteCapability}},
+		{drop: "network.pypi", left: []string{capabilities.WorkdirWriteCapability}},
+	} {
+		opts := flagsTestOpts("coder")
+		opts.Capabilities = []string{"network.pypi"}
+		opts.DropCapabilities = []string{tc.drop}
+		cfg, _, err := buildAgentboxConfig(t.Context(), opts)
+		if tc.unknown {
+			if err == nil || !strings.Contains(err.Error(), `unknown capability "network.pypy" (known: `) {
+				t.Fatalf("drop %s: %v", tc.drop, err)
+			}
+		} else if err != nil || !slices.Equal(cfg.Capabilities, tc.left) {
+			t.Fatalf("drop %s: %+v, %v", tc.drop, cfg, err)
+		}
+	}
+	if err := validateDroppedNames([]string{"team.retired"}, []string{"team.retired"}); err != nil {
+		t.Fatalf("a grant without its definition: %v", err)
+	}
+
+	src := copySourceConfig(t, t.TempDir())
+	opts, _, err := copyOptionsFromSource(copyChanged("drop-capability"), agentboxCreateOptions{DropCapabilities: []string{"network.githob"}}, src, "default", "dst")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := buildAgentboxConfig(t.Context(), opts); err == nil || !strings.Contains(err.Error(), `unknown capability "network.githob"`) {
+		t.Fatalf("copy: %v", err)
+	}
+}
