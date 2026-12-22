@@ -220,7 +220,12 @@ func growSpaceDataDisk(boot *spaceconfig.Bootstrap, requested string, noBackup b
 	if sb.UUID != boot.DiskUUID || sb.Size != from || (size != from && size != to) {
 		return fmt.Errorf("the data disk is not as recorded (filesystem %s of %d bytes in a %d byte file; expected %s of %d bytes); nothing was changed", sb.UUID, sb.Size, size, boot.DiskUUID, from)
 	}
+	// A refusal leaves the size the disk has. A resumed request already saved
+	// the new size, so restore the size it started from.
 	previous := boot.VM.DataDisk
+	if boot.DataDiskGrow != nil {
+		previous = spaceconfig.DiskSize(from)
+	}
 	boot.DataDiskGrow = &spaceconfig.DataDiskGrow{From: from, To: to, Phase: spaceconfig.GrowRequested, Backup: !noBackup}
 	boot.VM.DataDisk = spaceconfig.DiskSize(to)
 	if err := boot.Save(); err != nil {

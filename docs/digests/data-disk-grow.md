@@ -3,6 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; rotated-log search at `ad96d0605c1f5d3bac1b075af4c399021ee86ad9` and accompanying changes.
 Refusal wording verified at `f03e70a9` and accompanying changes.
 Space list verified at `8041c3aa` and accompanying changes.
+Resumed grow refusal verified on tree `fbaf9f243b18` and accompanying changes.
 
 [FACT] `space create --data-disk SIZE` sets the data disk (accounts and
 declarations): whole GiB, at least 4 GiB, default 10 GiB; spaces saved before
@@ -27,7 +28,8 @@ lock of the stopped VM and requires the space's filesystem UUID at the saved
 size. It then saves a `requested` checkpoint (and the new size), makes a
 reflink copy `data.ext4.pre-grow` unless `--no-backup`, extends the file
 sparsely and saves `extended`. If the host filesystem cannot make an instant
-copy, grow restores the bootstrap and tells the person to run
+copy, grow restores the bootstrap, with the size the disk has even when it
+resumed an interrupted `requested`, and tells the person to run
 `yoloctl space export NAME ARCHIVE` before repeating the grow with
 `--no-backup`. A repeated set resumes an interrupted `requested`. [2](#source-2)
 [3](#source-3) [4](#source-4) [10](#source-10)
@@ -68,7 +70,7 @@ fallback, stopped-only reads and extends, the boot record and the log check.
 ## Sources
 
 1. <a id="source-1"></a> [Sizes and checkpoint](../../internal/spaceconfig/disk.go#L50-L106) — `DataDiskBytes`, `DataDiskGrow`, `validate`; `Bootstrap.DataDiskGrow` and `VMSettings.DataDisk` in bootstrap.go.
-2. <a id="source-2"></a> [CLI](../../cmd/yoloctl/space_disk.go#L164-L294) — `selectSpaceDataDisk`, `growSpaceDataDisk`, `settleDataDiskGrow`, `dataDiskShown`; `changeSpaceResources` in space_resources.go; the stop case in controller_lifecycle.go; the export guard in space_archive.go.
+2. <a id="source-2"></a> [CLI](../../cmd/yoloctl/space_disk.go#L164-L299) — `selectSpaceDataDisk`, `growSpaceDataDisk`, `settleDataDiskGrow`, `dataDiskShown`; `changeSpaceResources` in space_resources.go; the stop case in controller_lifecycle.go; the export guard in space_archive.go; `TestDataDiskGrowResumeWithoutReflinkKeepsTheOldSize` in space_disk_grow_resume_test.go.
 3. <a id="source-3"></a> [Host grow](../../internal/firecracker/datadisk_linux.go#L1-L235) — `stopped`, `DataDiskGrowSupported`, `DataDiskState`, `ExtendDataDisk`, `cloneDataDisk`, `DataDiskGrowLogged`, `RemoveDataDiskBackup`, `pendingDataDiskGrow`.
 4. <a id="source-4"></a> [Superblock](../../internal/ext4sb/ext4sb.go#L1-L46) — `Read`; adapter interface `DataDiskGrower` and `ErrNoReflink` in internal/vmapi/storage.go; `CreateAccountDisk` sizes in internal/vm/vm.go.
 5. <a id="source-5"></a> [Guest grow](../../internal/vmguest/datadisk_linux.go#L1-L87) — `growDataDisk`; called before the data disk mount in init_linux.go `boot`.
