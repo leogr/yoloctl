@@ -73,13 +73,18 @@ while True:
 
 // driverScript maps the palette commands the driver types to pane children.
 const driverScript = `#!/bin/sh
+ready() {
+  if [ "${YOLOCTL_TUI_SETUP_INPUT:-}" = 1 ]; then
+    python3 -c 'import os; fd=int(os.environ["YOLOCTL_TUI_REQUEST_FD"]); os.set_blocking(fd,True); os.write(fd,b"{\"op\":\"input-read\",\"space\":\"\",\"box\":\"\"}\n"); assert os.read(fd,1)==b"\x01"'
+  fi
+}
 case "$1 $2" in
 "space view") exec env YP_FAKE_SPACE_VIEW=1 "$YP_TESTBIN" -test.run='^TestFakeSpaceViewChild$' ;;
 "box attach") exec "$YP_TESTBIN" -test.run='^TestManagedRelayChild$' ;;
-"attach shell") exec sh -c 'printf "shell \$ "; exec cat' ;;
-"attach mouse-cell") exec python3 -c "$YP_MOUSE_ECHO" 1006 ;;
-"attach mouse-pixel") exec python3 -c "$YP_MOUSE_ECHO" 1016 ;;
-"attach bell") exec sh -c 'printf "bell in 1s"; sleep 1; printf "\a rang"; exec sleep 600' ;;
+"attach shell") ready || exit 1; exec sh -c 'printf "shell \$ "; exec cat' ;;
+"attach mouse-cell") ready || exit 1; exec python3 -c "$YP_MOUSE_ECHO" 1006 ;;
+"attach mouse-pixel") ready || exit 1; exec python3 -c "$YP_MOUSE_ECHO" 1016 ;;
+"attach bell") ready || exit 1; exec sh -c 'printf "bell in 1s"; sleep 1; printf "\a rang"; exec sleep 600' ;;
 esac
 exit 3
 `

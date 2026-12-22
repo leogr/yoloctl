@@ -81,6 +81,14 @@ operation registry, grant validation, release callback and receipts still
 apply. No new daemon or box-mounted session socket is introduced.
 [1](#source-1) [8](#source-8) [9](#source-9) [10](#source-10)
 
+[FACT] The attaching frontend holds setup input in its existing ordered queue.
+The CLI child sends input phase changes over its inherited private tab
+request channel, acknowledged by the frontend: open for a cooked question or
+after raw setup, held between those phases. Ctrl+C while held discards queued
+keys and signals the child. Ordinary panes and exec attachments retain immediate
+input. Standalone passthrough uses the person's terminal settings until the CLI
+sets it raw. [25](#source-25) [26](#source-26)
+
 [FACT] Before snapshot publication, ordinary PTY output renders setup progress.
 While attached, only private events can mutate the replica. Its native
 callback never sends query replies; local color reports become metadata and
@@ -156,3 +164,5 @@ holder view are unaffected. [24](#source-24)
 22. <a id="source-22"></a> [TUI pane requests](tui-pane-requests.md) — one session in two panes, closing a pane.
 23. <a id="source-23"></a> [attach_geometry_test.go](../../internal/session/attach_geometry_test.go#L98) — initial/later local geometry failures, unchanged canonical holder, valid reattachment, cancellation and remote closure/status controls in both modes.
 24. <a id="source-24"></a> [Standalone setup failure](../../internal/tui/attach.go#L1) — `attachedCommandResult`, `attachedSetupOutput`; `TestStandaloneSetupFailureRetainsActualChildDiagnostic` in internal/tui/attach_setup_error_test.go (sol standalone-setup-error tree `633f37ea`).
+25. <a id="source-25"></a> [session.go](../../internal/tui/term/session.go#L133) — child input phase handshake and queue admission; ordered writer in internal/tui/term/input.go:99; `holdsManagedInput` in internal/tui/tui.go.
+26. <a id="source-26"></a> [resume_target.go](../../cmd/yoloctl/resume_target.go#L15) — private input phase messages; `promptYesNo` and `callOnTerminal` in cmd/yoloctl; standalone process regressions in cmd/yoloctl/standalone_setup_test.go:273.

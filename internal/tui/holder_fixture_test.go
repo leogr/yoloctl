@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/term"
 	"golang.org/x/crypto/ssh"
+	xterm "golang.org/x/term"
 )
 
 // A real session holder (session.RunHolder) behind a fake OpenShell SSH
@@ -234,6 +236,22 @@ func TestManagedRelayChild(t *testing.T) {
 		}
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
+	}
+	if os.Getenv(termio.SetupInputEnv) == "1" {
+		if _, err := xterm.MakeRaw(int(os.Stdin.Fd())); err != nil {
+			os.Exit(84)
+		}
+		requests, err := termio.InheritedTabRequests()
+		if err != nil || requests == nil {
+			os.Exit(85)
+		}
+		if err := termio.WriteTabRequest(requests, termio.TabRequest{Op: termio.InputRead}); err != nil {
+			os.Exit(86)
+		}
+		var ack [1]byte
+		if _, err := io.ReadFull(requests, ack[:]); err != nil || ack[0] != termio.InputAck {
+			os.Exit(87)
+		}
 	}
 	remote, err := net.Dial("unix", sock)
 	if err != nil {

@@ -118,13 +118,14 @@ func TestClaimTabRequestsProtectsDescendants(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(termio.TabRequestFDEnv, fmt.Sprint(fd))
+	t.Setenv(termio.SetupInputEnv, "1")
 	ctx, closeRequests, err := claimTabRequests(t.Context())
 	if err != nil {
 		_ = unix.Close(fd)
 		t.Fatal(err)
 	}
 	defer closeRequests()
-	if os.Getenv(termio.TabRequestFDEnv) != "" || tabRequests(ctx) == nil {
+	if os.Getenv(termio.TabRequestFDEnv) != "" || os.Getenv(termio.SetupInputEnv) != "" || tabRequests(ctx) == nil || ctx.Value(setupInputKey{}) != true {
 		t.Fatal("private descriptor was not claimed")
 	}
 	flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)

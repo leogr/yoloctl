@@ -263,3 +263,56 @@ func TestPTYBackpressureDoesNotBlockControl(t *testing.T) {
 		})
 	}
 }
+
+func TestInputQueueHoldsAndReleasesInOrderAcrossSetupPhases(t *testing.T) {
+	w := newBlockedInput()
+	close(w.gate)
+	q := newInputQueue(w, nil)
+	t.Cleanup(q.Close)
+	q.setHeld(true)
+	if _, err := q.Write([]byte("y\r")); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.text(); got != "" {
+		t.Fatalf("answer escaped hold: %q", got)
+	}
+	q.setHeld(false)
+	awaitInput(t, "question answer", func() bool { return w.text() == "y\r" })
+	q.setHeld(true)
+	if _, err := q.Write([]byte("x\r")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Write([]byte("y")); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.text(); got != "y\r" {
+		t.Fatalf("typeahead escaped hold: %q", got)
+	}
+	q.setHeld(false)
+	awaitInput(t, "raw input", func() bool { return w.text() == "y\rx\ry" })
+	q.setHeld(true)
+	if _, err := q.Write([]byte("discard")); err != nil {
+		t.Fatal(err)
+	}
+	if !q.interruptHeld(func() {
+		if q.mu.TryLock() {
+			q.mu.Unlock()
+			t.Fatal("signal sent outside the held-input lock")
+		}
+	}) {
+		t.Fatal("held interrupt was not handled")
+	}
+	if _, err := q.Write([]byte("fresh")); err != nil {
+		t.Fatal(err)
+	}
+	q.setHeld(false)
+	awaitInput(t, "input after interrupt", func() bool { return w.text() == "y\rx\ryfresh" })
+	q.setHeld(true)
+	if _, err := q.Write([]byte("unused")); err != nil {
+		t.Fatal(err)
+	}
+	q.Close() // a child can end without ever opening input
+	if got := w.text(); got != "y\rx\ryfresh" {
+		t.Fatalf("closed input escaped hold: %q", got)
+	}
+}

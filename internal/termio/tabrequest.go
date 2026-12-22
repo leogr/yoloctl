@@ -17,7 +17,8 @@ import (
 )
 
 // TabRequestFDEnv names the private channel a TUI gives only to `space view`
-// and native `chat`/`follow` tabs, or a lifecycle tab recording its resume target.
+// and native `chat`/`follow` tabs, or an attaching CLI child for input readiness
+// and its lifecycle resume target.
 // The view uses it to ask for a new attach tab
 // instead of taking over its own tab. Requests are typed. They carry a space
 // and box name (plus, from chat, the participant's immutable identities),
@@ -28,6 +29,16 @@ import (
 // line itself, never takes the view's verdict, and accepts it only in a
 // host TUI.
 const TabRequestFDEnv = "YOLOCTL_TUI_REQUEST_FD"
+
+// SetupInputEnv marks a CLI child whose frontend holds setup input until the
+// child explicitly opens it through its inherited tab-request channel.
+const SetupInputEnv = "YOLOCTL_TUI_SETUP_INPUT"
+
+const (
+	InputHold      = "input-hold"
+	InputRead      = "input-read"
+	InputAck  byte = 1
+)
 
 // WindowDiskEnv names the disk a host TUI window entered for its space,
 // given to its children beside the space. A chat or Follow view offers a

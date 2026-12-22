@@ -2143,3 +2143,34 @@ func (m *model) consoleGridRows() int {
 	f := m.consoleFrame()
 	return f.ContentRows - f.History
 }
+
+func TestHoldsManagedInputOnlyForAttachingCLIChildren(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"attach", "api"}, true},
+		{[]string{"box", "attach", "api", "--passthrough"}, true},
+		{[]string{"box", "attach", "api", "--box-use"}, false},
+		{[]string{"box", "attach", "api", "--exec", "ID", "--interactive"}, false},
+		{[]string{"attach", "api", "--exec=ID"}, false},
+		{[]string{"box", "attach", "api", "--box-use", "--box-use=false"}, true},
+		{[]string{"box", "attach", "api", "--chat-view"}, false},
+		{[]string{"box", "attach", "api", "--help"}, false},
+		{[]string{"box", "start", "api"}, true},
+		{[]string{"box", "restart", "api"}, true},
+		{[]string{"box", "create", "api"}, true},
+		{[]string{"box", "copy", "api", "copy"}, true},
+		{[]string{"box", "recreate", "api"}, true},
+		{[]string{"box", "start", "api", "--no-attach"}, false},
+		{[]string{"box", "create", "api", "--manifest-only"}, false},
+		{[]string{"box", "exec", "api", "--", "cat"}, false},
+		{[]string{"box", "edit", "api"}, false},
+		{[]string{"account", "secret", "set", "api"}, false},
+		{[]string{"space", "view", "space"}, false},
+	} {
+		if got := holdsManagedInput(tc.args); got != tc.want {
+			t.Errorf("%v: hold %t, want %t", tc.args, got, tc.want)
+		}
+	}
+}

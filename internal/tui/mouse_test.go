@@ -42,6 +42,11 @@ func testSGRMouse(t *testing.T, mo tea.Mouse, motion, release bool, rows int) st
 const captureMouseScript = `import os,signal,sys,tty
 signal.signal(signal.SIGUSR1,signal.SIG_IGN)
 tty.setraw(0)
+if os.environ.get('YOLOCTL_TUI_SETUP_INPUT')=='1':
+ fd=int(os.environ['YOLOCTL_TUI_REQUEST_FD'])
+ os.set_blocking(fd,True)
+ os.write(fd,b'{"op":"input-read","space":"","box":""}\n')
+ assert os.read(fd,1)==b'\x01'
 os.write(1,b'READY')
 data=b''
 end=b'\x00YOLOCTL_MOUSE_END\x00'

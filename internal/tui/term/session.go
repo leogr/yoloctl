@@ -24,8 +24,11 @@ import (
 type Options struct {
 	// TrustedView is only for the yoloctl CLI child, never arbitrary programs.
 	TrustedView bool
-	Argv        []string // command and args; runs under a fresh PTY
-	Env         []string // base env; nil means os.Environ()
+	// HoldSetupInput is only for CLI children which may attach. They tell us
+	// when their PTY is raw or a cooked question is accepting input.
+	HoldSetupInput bool
+	Argv           []string // command and args; runs under a fresh PTY
+	Env            []string // base env; nil means os.Environ()
 
 	Rows, Cols             int
 	CellWidth, CellHeight  int
@@ -139,7 +142,7 @@ func Start(opts Options) (*Session, error) {
 	if env == nil {
 		env = os.Environ()
 	}
-	cmd.Env = childEnv(env)
+	cmd.Env = dropEnv(childEnv(env), termio.SetupInputEnv)
 	emu := newEmulator(opts.Rows, opts.Cols, nil, opts.ScrollbackLines)
 	if emu.err != nil {
 		return nil, emu.err
@@ -163,7 +166,7 @@ func Start(opts Options) (*Session, error) {
 		cmd.Env = forceEnv(cmd.Env, termio.ViewFDEnv+"=3")
 	}
 	var requestParent, requestChild *os.File
-	if opts.OnTabRequest != nil || (opts.TrustedView && opts.ResumeTargetKind != termio.ResumeTargetNone) {
+	if opts.OnTabRequest != nil || (opts.TrustedView && (opts.ResumeTargetKind != termio.ResumeTargetNone || opts.HoldSetupInput)) {
 		var err error
 		requestParent, requestChild, err = termio.TabRequestPair()
 		if err != nil {
@@ -176,6 +179,9 @@ func Start(opts Options) (*Session, error) {
 		}
 		cmd.ExtraFiles = append(cmd.ExtraFiles, requestChild)
 		cmd.Env = forceEnv(cmd.Env, fmt.Sprintf("%s=%d", termio.TabRequestFDEnv, 2+len(cmd.ExtraFiles)))
+		if opts.TrustedView && opts.HoldSetupInput {
+			cmd.Env = forceEnv(cmd.Env, termio.SetupInputEnv+"=1")
+		}
 	}
 	var imageParent, imageChild *os.File
 	if opts.OnImage == nil {
@@ -245,6 +251,7 @@ func Start(opts Options) (*Session, error) {
 		return nil, fmt.Errorf("term: start %s: %w", opts.Argv[0], err)
 	}
 	writer := newInputQueue(ptmx, opts.OnData)
+	writer.setHeld(opts.TrustedView && opts.HoldSetupInput)
 	emu.input.setTarget(writer)
 	s := &Session{
 		// Replies and user input enter the same ordered PTY queue.
@@ -290,6 +297,16 @@ func Start(opts Options) (*Session, error) {
 			}
 			defer func() { _ = requestParent.Close() }()
 			_ = termio.ReadTabRequests(requestParent, func(r termio.TabRequest) {
+				if r.Op == termio.InputHold || r.Op == termio.InputRead {
+					if opts.TrustedView && opts.HoldSetupInput && r == (termio.TabRequest{Op: r.Op}) {
+						writer.setHeld(r.Op == termio.InputHold)
+						// Acknowledge before the child leaves its prompt or
+						// restores cooked settings. The output pump and this
+						// request reader are independent.
+						_, _ = requestParent.Write([]byte{termio.InputAck})
+					}
+					return
+				}
 				if r.Op == "resume-target" {
 					if opts.TrustedView && r.ValidateResumeTarget(opts.ResumeTargetKind) == nil {
 						s.resumeMu.Lock()
@@ -503,6 +520,12 @@ const ExitCloseHint = "Press Enter to close"
 
 // SendInput shares one ordered queue with terminal query replies.
 func (s *Session) SendInput(p []byte) error {
+	// The cooked PTY would turn Ctrl+C into a signal during setup. A held
+	// queue must not delay that interrupt behind the rest of the typeahead.
+	if len(p) == 1 && p[0] == 3 && s.writer != nil &&
+		s.writer.interruptHeld(func() { s.Signal(syscall.SIGINT) }) {
+		return nil
+	}
 	_, err := s.input.Write(p)
 	return err
 }

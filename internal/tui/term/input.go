@@ -25,6 +25,7 @@ type inputQueue struct {
 	packets []inputPacket
 	bytes   int
 	count   int
+	held    bool
 	closed  bool
 	failed  error
 	notice  error
@@ -103,7 +104,7 @@ func (q *inputQueue) run() {
 			q.mu.Unlock()
 			return
 		}
-		if len(q.packets) == 0 {
+		if q.held || len(q.packets) == 0 {
 			q.mu.Unlock()
 			<-q.ready
 			continue
@@ -160,6 +161,37 @@ func writeInput(w io.Writer, p []byte) error {
 		p = p[n:]
 	}
 	return nil
+}
+
+// setHeld changes only admission to the PTY; the existing bounded queue
+// retains its order while the child is in a phase that does not read.
+func (q *inputQueue) setHeld(held bool) {
+	q.mu.Lock()
+	q.held = held
+	q.mu.Unlock()
+	if !held {
+		select {
+		case q.ready <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// interruptHeld mirrors the cooked PTY's input flush on Ctrl+C.
+// The signal must not leave a previously typed answer for a later question.
+func (q *inputQueue) interruptHeld(signal func()) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if !q.held {
+		return false
+	}
+	for _, packet := range q.packets {
+		q.bytes -= packet.budget
+		q.count--
+	}
+	q.packets = nil
+	signal()
+	return true
 }
 
 func (q *inputQueue) notify() {

@@ -18,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/termio"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/spf13/cobra"
 )
@@ -342,11 +343,17 @@ func promptYesNo(ctx context.Context, prompt string, in io.Reader, out io.Writer
 	resumeSteps := suspendCLISteps()
 	defer resumeSteps()
 	_, _ = fmt.Fprint(out, prompt)
+	if err := setSetupInput(ctx, termio.InputRead); err != nil {
+		return false, err
+	}
 	line, err := awaitLine(ctx, func() (string, error) {
 		scanner := bufio.NewScanner(in)
 		scanner.Scan()
 		return scanner.Text(), scanner.Err()
 	})
+	if holdErr := setSetupInput(ctx, termio.InputHold); holdErr != nil {
+		return false, errors.Join(err, holdErr)
+	}
 	if err != nil {
 		return false, err
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/leogr/yoloctl/internal/controller"
@@ -12,21 +13,57 @@ import (
 )
 
 type tabRequestsKey struct{}
+type setupInputKey struct{}
 
 // Claim once before any external helpers run. Descendants inherit neither the
 // descriptor (ViewFile marks it close-on-exec) nor its environment variable.
 func claimTabRequests(ctx context.Context) (context.Context, func(), error) {
+	holdSetupInput := os.Getenv(termio.SetupInputEnv) == "1"
+	_ = os.Unsetenv(termio.SetupInputEnv)
 	f, err := termio.InheritedTabRequests()
 	if err != nil || f == nil {
 		return ctx, func() {}, err
 	}
 	_ = os.Unsetenv(termio.TabRequestFDEnv)
-	return context.WithValue(ctx, tabRequestsKey{}, f), func() { _ = f.Close() }, nil
+	ctx = context.WithValue(ctx, tabRequestsKey{}, f)
+	if holdSetupInput {
+		ctx = context.WithValue(ctx, setupInputKey{}, true)
+	}
+	return ctx, func() { _ = f.Close() }, nil
 }
 
 func tabRequests(ctx context.Context) *os.File {
 	f, _ := ctx.Value(tabRequestsKey{}).(*os.File)
 	return f
+}
+
+// setSetupInput is a private notification to the origin frontend. An ordinary
+// CLI or a pane that does not attach retains its own terminal's input handling.
+func setSetupInput(ctx context.Context, op string) error {
+	if ctx.Value(setupInputKey{}) != true {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	f, err := termio.CopyView(tabRequests(ctx))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	cancel := context.AfterFunc(ctx, func() { _ = f.Close() })
+	defer cancel()
+	if err := termio.WriteTabRequest(f, termio.TabRequest{Op: op}); err != nil {
+		return err
+	}
+	var ack [1]byte
+	if _, err := io.ReadFull(f, ack[:]); err != nil {
+		return err
+	}
+	if ack[0] != termio.InputAck {
+		return fmt.Errorf("invalid tab request framing")
+	}
+	return nil
 }
 
 // publishControllerResumeTarget records an explicit ordinary attach action for

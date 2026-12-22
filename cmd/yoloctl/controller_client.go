@@ -692,6 +692,13 @@ func callOnTerminal(ctx context.Context, cmd *cobra.Command, target controllerTa
 	if req.Method == "box.logs" {
 		closeViews = viewBoxLogs(&streams, cmd.OutOrStdout(), errOut, req.Terminal)
 	}
+	if terminal && !ordinaryRead {
+		if err := setSetupInput(ctx, termio.InputRead); err != nil {
+			return err
+		}
+		// Pause before the deferred restore of cooked terminal settings.
+		defer func() { _ = setSetupInput(ctx, termio.InputHold) }()
+	}
 	err := target.Call(ctx, req, streams)
 	return errors.Join(err, closeViews())
 }

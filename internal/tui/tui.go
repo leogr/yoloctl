@@ -617,6 +617,59 @@ func boxOpensLiveSurface(sub []string) bool {
 	return false
 }
 
+// holdsManagedInput selects the CLI children whose ordinary terminal setup
+// will later switch to raw. Exec attachment, structured attach and the chat's
+// own view use separate paths. The existing routing rule excludes finite lifecycle
+// commands and their suppressed-attach flags.
+func holdsManagedInput(args []string) bool {
+	if !opensLiveSurface(args) || hasHelp(args) {
+		return false
+	}
+	verb, tail := args[0], args[1:]
+	if verb == "box" {
+		if len(tail) == 0 {
+			return false
+		}
+		verb, tail = tail[0], tail[1:]
+	} else if verb != "attach" {
+		return false
+	}
+	switch verb {
+	case "create", "copy", "start", "restart", "recreate":
+		return true
+	case "attach":
+		structured, chat := false, false
+		for _, arg := range tail {
+			if arg == "--" {
+				break
+			}
+			name, value, explicit := strings.Cut(arg, "=")
+			if name == "--exec" {
+				return false
+			}
+			if name != "--box-use" && name != "--chat-view" {
+				continue
+			}
+			enabled := true
+			if explicit {
+				var err error
+				enabled, err = strconv.ParseBool(value)
+				if err != nil {
+					return false
+				}
+			}
+			if name == "--box-use" {
+				structured = enabled
+			} else {
+				chat = enabled
+			}
+		}
+		return !structured && !chat
+	default:
+		return false
+	}
+}
+
 // Finite box-use responses belong in the palette. Its explicit stdin forms
 // need a tab to own input, just like account secret set without --from-env.
 func boxUseReadsStdin(args []string) bool {
@@ -975,6 +1028,7 @@ func (m *model) startPaneWith(args []string, rows, cols int, extraEnv []string, 
 	}
 	s, err := term.Start(term.Options{
 		TrustedView:      true,
+		HoldSetupInput:   holdsManagedInput(args),
 		Env:              append(m.childEnv(), extraEnv...),
 		Argv:             argv,
 		Rows:             max(rows, 1),
