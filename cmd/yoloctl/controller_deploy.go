@@ -356,14 +356,20 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 	if err := installAndInitializeDisk(ctx, boot, vm); err != nil {
 		return err
 	}
-	if boot.VM.Backend == "lima" || boot.VM.Backend == "" {
-		if err := lima.ProvisionChat(ctx, boot.Name, errw); err != nil {
-			return fmt.Errorf("provision Lima chat profile: %w. If provisioning keeps failing, %s", err, limaChatReplacementRemedy(boot.Name))
+	selectBuild := func() {
+		if boot.Bundle != identity {
+			boot.Bundle, boot.Generation = identity, rand.Text()
 		}
 	}
-	if boot.Bundle != identity {
-		boot.Bundle, boot.Generation = identity, rand.Text()
+	// A new VM has this build's program now. Select it before the chat
+	// download: a later upgrade deploys the saved selection with that program.
+	if err := provisionLimaChat(ctx, boot, func() error {
+		selectBuild()
+		return boot.Save()
+	}, errw); err != nil {
+		return err
 	}
+	selectBuild()
 	root, err := controllerConfigRoot()
 	if err != nil {
 		return err
@@ -387,6 +393,16 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 		if err := completeHostImport(ctx, root, boot); err != nil {
 			_, _ = fmt.Fprintf(errw, "Host import receipt still needs completion: %v\n", err)
 		}
+	}
+	return nil
+}
+
+func provisionLimaChat(ctx context.Context, boot *spaceconfig.Bootstrap, pending func() error, errw io.Writer) error {
+	if boot.VM.Backend != "lima" && boot.VM.Backend != "" {
+		return nil
+	}
+	if err := lima.ProvisionChat(ctx, boot.Name, pending, errw); err != nil {
+		return fmt.Errorf("provision Lima chat profile: %w. If provisioning keeps failing, %s", err, limaChatReplacementRemedy(boot.Name))
 	}
 	return nil
 }

@@ -114,7 +114,18 @@ func deployRetainedUpgradeController(ctx context.Context, boot *spaceconfig.Boot
 	if err != nil {
 		return err
 	}
-	if err := deployInitializedController(ctx, boot, root, nil, errw); err != nil {
+	identity, err := controller.ExecutableIdentity()
+	if err != nil {
+		return err
+	}
+	if boot.Bundle == identity {
+		// The chat check needs the chat an interrupted deployment left pending.
+		err = provisionLimaChat(ctx, boot, func() error { return nil }, errw)
+	}
+	if err == nil {
+		err = deployInitializedController(ctx, boot, root, nil, errw)
+	}
+	if err != nil {
 		if ctx.Err() == nil && controller.RefusedAsOlder(err) {
 			return olderChatUpgradeError(boot.Name, err)
 		}

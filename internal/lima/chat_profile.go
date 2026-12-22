@@ -54,8 +54,10 @@ func nativeChatArchitecture(ctx context.Context) (string, error) {
 
 // ProvisionChat completes a fresh Lima template's profile after the fixed
 // guest companion is installed. A controller-only update of an existing guest
-// never introduces a profile. Pending fresh provisioning can resume.
-func ProvisionChat(ctx context.Context, space string, notice io.Writer) error {
+// never introduces a profile. Pending fresh provisioning can resume. The
+// pending callback runs before the archive is fetched: a pending profile is
+// that of a new VM whose first deployment has not finished.
+func ProvisionChat(ctx context.Context, space string, pending func() error, notice io.Writer) error {
 	cmd := ShellCommand(ctx, space, "sudo", vmwire.GuestBinary, vmwire.LimaChatCommand, "provision-state")
 	flush := AttachDiagnosticStderr(ctx, cmd, notice)
 	raw, err := cmd.Output()
@@ -67,6 +69,9 @@ func ProvisionChat(ctx context.Context, space string, notice io.Writer) error {
 	case "absent", "installed":
 		return nil
 	case "pending-amd64", "pending-arm64":
+		if err := pending(); err != nil {
+			return err
+		}
 		f, err := openChatArchive(ctx, strings.TrimPrefix(state, "pending-"))
 		if err != nil {
 			return err
