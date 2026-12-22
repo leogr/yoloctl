@@ -149,6 +149,9 @@ type rendered struct {
 	// pictureTotals counts the picture references of each group
 	// (pictures.go) in this render.
 	pictureTotals map[string]int
+	// Shown occurrences still in the document whose destinations need
+	// checking again, even when their captions are outside the viewport.
+	pictureChecks map[string]bool
 }
 
 // sourceLine is the source line display line d shows (or comes from).
@@ -273,6 +276,15 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 		}
 	}
 	view := &rendered{drawn: result, doc: doc, rows: placePictures(layout.Rows, doc, pics, theme, max(1, width), method), pictureTotals: maps.Clone(totals), starts: starts, text: text, markdown: isMarkdown, records: records, refused: layout.RefusedTableRows, compact: compact, controls: controls}
+	if len(pics.shown) != 0 && options.Links != nil {
+		view.pictureChecks = map[string]bool{}
+		for key := range pics.shown {
+			dest := pictureDestination(key)
+			if a := options.Links(dest); a.Kind == markdownview.IntentNone && a.Value != "" {
+				view.pictureChecks[dest] = true
+			}
+		}
+	}
 	if doc.Sources != nil {
 		view.lines = make([]int, len(doc.Sources))
 		for d, ls := range doc.Sources {
@@ -518,8 +530,11 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					if following {
 						start = max(0, len(result.view.rows)-height)
 					}
-					var visible []string
+					// Queue shown pictures first so a full page of links
+					// cannot postpone their checks to another batch.
+					visible := slices.Sorted(maps.Keys(result.view.pictureChecks))
 					seen := map[string]bool{}
+					maps.Copy(seen, result.view.pictureChecks)
 					for _, row := range result.view.rows[start:min(start+height, len(result.view.rows))] {
 						for _, run := range row.Runs {
 							a := run.Act
@@ -836,7 +851,7 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.recordLinkAdmissions(msg.batch, msg.admissions)
 		if len(msg.admissions) == 0 {
-			return m, nil
+			return m, m.keepDrawnPictures()
 		}
 		m.pendingRender = true
 		return m, m.work(false, false)

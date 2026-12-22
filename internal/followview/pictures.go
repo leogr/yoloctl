@@ -596,7 +596,17 @@ func (m *Model) keepDrawnPictures() tea.Cmd {
 		}
 	}
 	return m.releasePictures(func(key string) bool {
-		return !present[key] || totals[keyGroup(key)] != m.pics.byKey[key].total
+		if totals[keyGroup(key)] != m.pics.byKey[key].total {
+			return true
+		}
+		// An unchecked reference has no frame. Keep the token until
+		// refusal or until the admitted layout can show it again.
+		dest := pictureDestination(key)
+		if m.view != nil && m.view.pictureChecks[dest] && m.pics.byKey[key].token != "" {
+			_, admitted := m.admissions[dest]
+			return m.observed[dest] && !admitted
+		}
+		return !present[key]
 	})
 }
 
