@@ -11,12 +11,11 @@ import (
 	"time"
 )
 
-// stderrDrainGrace is how long the filtered-stderr reader is given to flush
-// a command's final stderr AFTER the child process has been reaped, before
-// the read end is force-closed. It only elapses when a daemonized grandchild
-// (e.g. limactl's long-lived host-agent) still holds the inherited stderr
-// write end open — in the common case the pipe EOFs the instant the child
-// exits and this is never reached.
+// stderrDrainGrace covers all pipe reads after the child exits. A
+// daemonized grandchild (e.g. Lima's host-agent) can keep writing.
+// Time spent delivering filtered output to a slow destination is separate.
+// The diagnostic capture in diagnostics.go uses the same duration for its
+// final drain.
 const stderrDrainGrace = 200 * time.Millisecond
 
 // DebugEnabled reports whether yoloctl should preserve noisy upstream
@@ -121,8 +120,8 @@ func RunWithFilteredStderr(cmd *exec.Cmd, stderr io.Writer) error {
 // EOFs and cmd.Wait() blocks indefinitely (the symptom: `yoloctl space
 // start` stuck "running" in the TUI). With an *os.File stderr, os/exec
 // spawns no copier and cmd.Wait() gates on the PROCESS alone; we own the
-// reader and force it closed shortly after the child exits, so a lingering
-// grandchild can't wedge us.
+// reader and limit how long it waits for more data after the child exits.
+// The reader can finish even if a lingering grandchild keeps writing.
 func AttachFilteredStderr(cmd *exec.Cmd, stderr io.Writer) func() {
 	return AttachFilteredStderrContext(context.Background(), cmd, stderr, nil)
 }
@@ -206,15 +205,38 @@ func attachStderr(cmd *exec.Cmd, stderr io.Writer, skip func(string) bool, maxLi
 	}
 	cmd.Stderr = pw
 	filter := &stderrLineFilter{dst: stderr, skip: skip, maxLine: maxLine}
+	// The stop function arms the read in flight. The reader alone rearms
+	// subsequent reads, pausing the countdown while it delivers output.
+	var drainMu sync.Mutex
+	var deadline time.Time // zero until the child exits
+	limitRead := func(remaining time.Duration) {
+		deadline = time.Now().Add(remaining)
+		if err := pr.SetReadDeadline(deadline); err != nil {
+			// A pipe without deadline support must still release the caller.
+			_ = pr.Close()
+		}
+	}
 	done := make(chan struct{})
 	go func() {
 		buf := make([]byte, 16*1024)
+		remaining := stderrDrainGrace
 		for {
+			drainMu.Lock()
+			if !deadline.IsZero() {
+				limitRead(remaining)
+			}
+			drainMu.Unlock()
+
 			n, rerr := pr.Read(buf)
+			drainMu.Lock()
+			if !deadline.IsZero() {
+				remaining = time.Until(deadline)
+			}
+			drainMu.Unlock()
 			if n > 0 {
 				_, _ = filter.Write(buf[:n])
 			}
-			if rerr != nil {
+			if rerr != nil || remaining <= 0 {
 				break
 			}
 		}
@@ -224,18 +246,13 @@ func attachStderr(cmd *exec.Cmd, stderr io.Writer, skip func(string) bool, maxLi
 	var once sync.Once
 	return func() {
 		once.Do(func() {
-			// Drop our copy of the write end so the pipe EOFs as soon as the
-			// child (and any non-daemon descendants) have exited — the common
-			// case finishes here with no delay. A daemonized grandchild
-			// holding its inherited copy keeps the pipe open: give the reader
-			// a beat to flush, then force the read end closed to stop it.
+			// Allow immediate EOF and cover a read already in flight.
 			_ = pw.Close()
-			select {
-			case <-done:
-			case <-time.After(stderrDrainGrace):
-			}
-			_ = pr.Close()
+			drainMu.Lock()
+			limitRead(stderrDrainGrace)
+			drainMu.Unlock()
 			<-done
+			_ = pr.Close()
 		})
 	}
 }

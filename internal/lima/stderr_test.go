@@ -2,6 +2,8 @@ package lima
 
 import (
 	"bytes"
+	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -12,14 +14,27 @@ import (
 // inheriting (and holding open) stderr must NOT keep RunWithFilteredStderr
 // blocked. This reproduces the `limactl start` host-agent hang that left
 // `yoloctl space start` stuck "running" in the TUI: completion must gate on
-// the DIRECT child exiting, not on stderr reaching EOF. `sh` writes a line
-// to stderr, backgrounds a long `sleep` (which inherits fd 2), and exits 0;
-// the old `cmd.Stderr = filter` path made os/exec spawn a copier that
-// cmd.Wait() joined, blocking until the sleep ended.
+// the DIRECT child exiting, not on stderr reaching EOF.
 func TestRunWithFilteredStderrCompletesDespiteDaemonizedGrandchild(t *testing.T) {
 	t.Setenv("YOLOCTL_DEBUG", "") // exercise the filtered (pipe) path, not the *os.File passthrough
+	t.Run("quiet", func(t *testing.T) {
+		checkStderrGrandchild(t, "sleep 30")
+	})
+	t.Run("writing", func(t *testing.T) {
+		// Repeated writes inside the grace interval must not renew it.
+		checkStderrGrandchild(t, `i=0
+			while [ "$i" -lt 120 ]; do
+				echo tick >&2 || exit
+				sleep 0.05
+				i=$((i + 1))
+			done`)
+	})
+}
+
+func checkStderrGrandchild(t *testing.T, script string) {
+	t.Helper()
 	var buf bytes.Buffer
-	cmd := exec.Command("sh", "-c", "echo hello-stderr 1>&2; sleep 30 & exit 0")
+	cmd := exec.Command("sh", "-c", "echo hello-stderr >&2; ("+script+") & exit 0")
 
 	errc := make(chan error, 1)
 	start := time.Now()
@@ -39,6 +54,41 @@ func TestRunWithFilteredStderrCompletesDespiteDaemonizedGrandchild(t *testing.T)
 	// reader is force-stopped.
 	if !strings.Contains(buf.String(), "hello-stderr") {
 		t.Errorf("captured stderr = %q, want it to contain the child's line", buf.String())
+	}
+}
+
+func TestFilteredStderrDrainsPastASlowWrite(t *testing.T) {
+	t.Setenv("YOLOCTL_DEBUG", "")
+	pager, output := io.Pipe()
+	cmd := &exec.Cmd{}
+	stop := AttachFilteredStderr(cmd, output)
+	defer stop()
+	defer func() { _ = pager.Close() }()
+	child, ok := cmd.Stderr.(*os.File)
+	if !ok {
+		t.Fatal("expected a filtered stderr pipe")
+	}
+
+	// Reading just the first byte leaves the filter blocked writing the
+	// rest of this line. The final bytes must be in a separate pipe read.
+	if _, err := child.WriteString("first\n"); err != nil {
+		t.Fatal(err)
+	}
+	var first [1]byte
+	if _, err := io.ReadFull(pager, first[:]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := child.WriteString("second\ntail"); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		stop()
+		_ = output.Close()
+	}()
+	time.Sleep(2 * stderrDrainGrace)
+	rest, err := io.ReadAll(pager)
+	if got := string(first[:]) + string(rest); err != nil || got != "first\nsecond\ntail" {
+		t.Fatalf("drained stderr = %q, err = %v", got, err)
 	}
 }
 
