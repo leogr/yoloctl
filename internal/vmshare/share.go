@@ -52,9 +52,9 @@ func relative(p string) string {
 
 type fileHandle struct {
 	*os.File
-	handle               string
-	appendOnly, writable bool
-	pending              *fx.NameEntry
+	handle                          string
+	appendOnly, writable, directory bool
+	pending                         *fx.NameEntry
 }
 
 func (f *fileHandle) Handle() string { return f.handle }
@@ -139,7 +139,9 @@ func (s *Share) OpenDir(_ context.Context, r *fx.OpenDirPacket) (sftp.DirHandler
 		_ = f.Close()
 		return nil, e
 	}
-	return s.newHandle(f, false), nil
+	h := s.newHandle(f, false)
+	h.directory = true
+	return h, nil
 }
 func (f *fileHandle) ReadDir(limit uint32) ([]*fx.NameEntry, error) {
 	var out []*fx.NameEntry
@@ -167,6 +169,15 @@ func (f *fileHandle) ReadDir(limit uint32) ([]*fx.NameEntry, error) {
 		size += n
 	}
 }
+
+func chmodMode(mode fx.FileMode, directory bool) os.FileMode {
+	mask := os.ModePerm
+	if directory {
+		mask |= os.ModeSticky
+	}
+	return fx.ToGoFileMode(mode) & mask
+}
+
 func (f *fileHandle) SetStat(a *fx.Attributes) error {
 	if !f.writable {
 		return os.ErrPermission
@@ -180,7 +191,7 @@ func (f *fileHandle) SetStat(a *fx.Attributes) error {
 		}
 	}
 	if a.HasPermissions() {
-		if e := f.Chmod(os.FileMode(a.Permissions.Perm()) & 0777); e != nil {
+		if e := f.Chmod(chmodMode(a.Permissions, f.directory)); e != nil {
 			return e
 		}
 	}
@@ -238,7 +249,7 @@ func (s *Share) SetStat(_ context.Context, r *fx.SetStatPacket) error {
 	// Path metadata operations do not require data-read access. They retain
 	// os.Root's boundary; FSETSTAT above uses only its original open descriptor.
 	if a.HasPermissions() {
-		if err := s.root.Chmod(name, os.FileMode(a.Permissions.Perm())&0777); err != nil {
+		if err := s.root.Chmod(name, chmodMode(a.Permissions, st.IsDir())); err != nil {
 			return err
 		}
 	}
@@ -271,9 +282,9 @@ func (s *Share) Mkdir(_ context.Context, r *fx.MkdirPacket) error {
 	if !s.writable {
 		return os.ErrPermission
 	}
-	perm := os.FileMode(0755)
+	perm := fx.FileMode(0755)
 	if r.Attrs.HasPermissions() {
-		perm = os.FileMode(r.Attrs.Permissions.Perm()) & 0777
+		perm = r.Attrs.Permissions & (fx.ModePerm | fx.ModeSticky)
 	}
 	return s.changeName(r.Path, func(fd int, name string) error { return unix.Mkdirat(fd, name, uint32(perm)) })
 }

@@ -2,6 +2,7 @@
 
 Verification: `8931e8df3abebc5c0fdd6f77bd473110a2e7d23b` and accompanying changes; re-read cited sources when changing behavior.
 Rename handling verified on tree `60d129869719` and accompanying changes.
+Directory modes verified on tree `440effadc2a8` and accompanying changes.
 
 [FACT] Each host grant has its own `os.Root` and SFTP server. The guest mounts
 SSHFS 3.7.3 with attribute/content caching disabled and normal guest permission
@@ -29,7 +30,10 @@ the patches do not establish correctness of its unused APIs such as
 file descriptor, including after rename/unlink. `fsync@openssh.com` calls
 `File.Sync`; synchronous per-connection request dispatch keeps it behind prior
 writes. OPEN/MKDIR apply requested permission bits at creation, subject to host
-umask; reopening an existing file does not chmod it. Path-based metadata uses
+umask. Reopening an existing file leaves its permissions alone. Directory
+creation and chmod by path or handle honor the requested sticky bit.
+The server masks out requested setuid and setgid bits. [22](#source-22)
+Path-based metadata uses
 rooted operations without requiring read permission. Foreign ownership changes,
 extended attributes and non-regular file opens are rejected. [1](#source-1)
 [7](#source-7) [8](#source-8)
@@ -93,3 +97,4 @@ start it with `yoloctl space start SPACE --update-controller`.
 19. <a id="source-19"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L30).
 20. <a id="source-20"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L43).
 21. <a id="source-21"></a> [Rename operands](../../internal/vmshare/namespace.go#L87-L99) — `Share.rename` serves `Rename` and `POSIXRename` in share.go. See `TestRenameTrailingSlash` in namespace_test.go.
+22. <a id="source-22"></a> [Directory modes](../../internal/vmshare/share.go#L173-L195) — `chmodMode` and `fileHandle.SetStat`, also `Share.SetStat` and `Share.Mkdir` below. See `TestSFTPStickyDirectory` in protocol_test.go.
