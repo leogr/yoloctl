@@ -49,6 +49,7 @@ func agentKind() catalogKind {
 		validateAfterEdit: func(name string) error { _, err := agentprofile.Lookup(name); return err },
 		deleteCustom:      agentprofile.Delete,
 		referrers:         agentReferrers,
+		namedByBoxes:      true,
 	}
 }
 

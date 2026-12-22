@@ -105,7 +105,7 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 
 13. <a id="source-13"></a> [Capability authoring](../../internal/capabilities/user.go#L59) — `EgressGrant`, `translate`, `toGrants`.
 14. <a id="source-14"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L494) — `toNetworkPolicyFromGrant`.
-15. <a id="source-15"></a> [Capability display](../../cmd/yoloctl/capability.go#L98) — text and JSON grants.
+15. <a id="source-15"></a> [Capability display](../../cmd/yoloctl/capability.go#L99) — text and JSON grants.
 16. <a id="source-16"></a> [OpenShell L7 config](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-network/src/l7/mod.rs#L164) — `parse_l7_config`, `expand_access_presets` at L1460.
 17. <a id="source-17"></a> [OpenShell policy preprocessing](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-network/src/opa.rs#L722) — validation and access expansion.
 

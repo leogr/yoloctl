@@ -13,11 +13,14 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/hostcatalog"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/spf13/cobra"
 )
 
@@ -72,7 +75,10 @@ type catalogKind struct {
 	deleteCustom func(name string) error
 	// referrers lists what still names the custom item, as "box SPACE/NAME" or
 	// "<kind> NAME". `destroy` refuses while it is non-empty, unless forced.
-	referrers func(name string, stderr io.Writer, force bool) ([]string, error)
+	referrers func(cmd *cobra.Command, name string, force bool) ([]string, error)
+	// namedByBoxes says that box declarations can name an item, so that
+	// `destroy` asks every space.
+	namedByBoxes bool
 }
 
 // newCatalogCmd builds the parent command for a catalog kind, wiring the five
@@ -304,6 +310,16 @@ func runCatalogEdit(ctx context.Context, k catalogKind, name string) error {
 
 func newCatalogDestroyCmd(k catalogKind) *cobra.Command {
 	var force bool
+	kept := `A referenced %[1]s, or a box whose
+references cannot be read, is kept unless --force is given: a dangling name
+makes every box that reaches it fail to compose its policy. Confirmation is
+required unless --force is passed.`
+	if k.namedByBoxes {
+		kept = `The %[1]s is kept while something names it,
+or while a box or a space cannot be checked, unless --force is given: a
+dangling name makes every box that reaches it fail to compose its policy.
+Confirmation is required unless --force is passed.`
+	}
 	cmd := &cobra.Command{
 		Use:     "destroy NAME",
 		Aliases: []string{"rm"},
@@ -311,10 +327,7 @@ func newCatalogDestroyCmd(k catalogKind) *cobra.Command {
 		Long: fmt.Sprintf(`Deletes a CUSTOM %[1]s. Built-ins are yoloctl-owned and cannot be deleted.
 
 Before anything is removed, every box manifest in every space and the custom
-catalogs are scanned for the name. A referenced %[1]s, or a box whose
-references cannot be read, is kept unless --force is given: a dangling name
-makes every box that reaches it fail to compose its policy. Confirmation is
-required unless --force is passed.`, k.name),
+catalogs are scanned for the name. `+kept, k.name),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCatalogDestroy(cmd, k, args[0], force)
@@ -346,7 +359,7 @@ func runCatalogDestroy(cmd *cobra.Command, k catalogKind, name string, force boo
 		return err
 	}
 	// Scan for referrers before touching anything, as `account destroy` does.
-	referrers, err := k.referrers(name, cmd.ErrOrStderr(), force)
+	referrers, err := k.referrers(cmd, name, force)
 	if err != nil {
 		return err
 	}
@@ -396,20 +409,57 @@ func runCatalogDestroy(cmd *cobra.Command, k catalogKind, name string, force boo
 // and capabilities; a custom agent requires features; a custom feature requires
 // capabilities. Built-ins only name built-ins, which cannot be destroyed.
 
-// boxReferrers lists the boxes match selects, as "box SPACE/NAME".
-func boxReferrers(stderr io.Writer, force bool, match func(boxRefs) bool) ([]string, error) {
-	boxes, err := boxesReferencing(stderr, force, match)
+// boxReferrers lists the boxes match selects, as "box SPACE/NAME". The spaces
+// hold the declarations, so it asks each space's controller, as `box list
+// --all-spaces` does. Without --force, and when no box names the item for sure,
+// it refuses while a declaration cannot be read or a space does not answer.
+func boxReferrers(cmd *cobra.Command, kind, name string, force bool, match func(*agentbox.Config) bool) ([]string, error) {
+	var out []string
+	var unreadable error
+	unavailable, err := eachControllerSpace(cmd.Context(), func(ctx context.Context, boot *spaceconfig.Bootstrap) error {
+		var view []controllerBoxView
+		if err := controllerJSON(ctx, boot, "box.inventory", nil, nil, &view, cmd.ErrOrStderr()); err != nil {
+			return err
+		}
+		for _, b := range view {
+			switch {
+			case b.State.Declaration == boxstate.DeclarationInvalid && force:
+				cliWarn(logging.Box, "box %s/%s references could not be fully read (%v); continuing because --force was given", boot.Name, b.State.Name, b.State.ConfigError)
+			case b.State.Declaration == boxstate.DeclarationInvalid && unreadable == nil:
+				unreadable = asUserError(fmt.Errorf(
+					"cannot determine references in box %s/%s manifest: %s (repair it or pass --force)",
+					boot.Name, b.State.Name, b.State.ConfigError))
+			case b.Config != nil && match(b.Config):
+				out = append(out, "box "+boot.Name+"/"+b.State.Name)
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	for i, b := range boxes {
-		boxes[i] = "box " + b
+	if force || len(out) > 0 {
+		return out, nil
 	}
-	return boxes, nil
+	if unreadable != nil {
+		return nil, unreadable
+	}
+	// Each space's warning names its own remedy: start, upgrade or repair.
+	switch n := len(unavailable); {
+	case n == 1:
+		return nil, asUserError(fmt.Errorf(
+			"refusing to destroy %s %q: the boxes of space %s could not be checked. Fix what the warning above says, or pass --force",
+			kind, name, unavailable[0]))
+	case n > 1:
+		return nil, asUserError(fmt.Errorf(
+			"refusing to destroy %s %q: the boxes of spaces %s and %s could not be checked. Fix what the warnings above say, or pass --force",
+			kind, name, strings.Join(unavailable[:n-1], ", "), unavailable[n-1]))
+	}
+	return out, nil
 }
 
-func capabilityReferrers(name string, stderr io.Writer, force bool) ([]string, error) {
-	out, err := boxReferrers(stderr, force, func(r boxRefs) bool { return slices.Contains(r.Capabilities, name) })
+func capabilityReferrers(cmd *cobra.Command, name string, force bool) ([]string, error) {
+	out, err := boxReferrers(cmd, "capability", name, force, func(c *agentbox.Config) bool { return slices.Contains(c.Capabilities, name) })
 	if err != nil {
 		return nil, err
 	}
@@ -427,8 +477,8 @@ func capabilityReferrers(name string, stderr io.Writer, force bool) ([]string, e
 	return append(out, requiring...), nil
 }
 
-func featureReferrers(name string, stderr io.Writer, force bool) ([]string, error) {
-	out, err := boxReferrers(stderr, force, func(r boxRefs) bool { return slices.Contains(r.Features, name) })
+func featureReferrers(cmd *cobra.Command, name string, force bool) ([]string, error) {
+	out, err := boxReferrers(cmd, "feature", name, force, func(c *agentbox.Config) bool { return slices.Contains(c.Features, name) })
 	if err != nil {
 		return nil, err
 	}
@@ -446,8 +496,8 @@ func featureReferrers(name string, stderr io.Writer, force bool) ([]string, erro
 	return append(out, requiring...), nil
 }
 
-func agentReferrers(name string, stderr io.Writer, force bool) ([]string, error) {
-	return boxReferrers(stderr, force, func(r boxRefs) bool { return r.Agent == name })
+func agentReferrers(cmd *cobra.Command, name string, force bool) ([]string, error) {
+	return boxReferrers(cmd, "agent", name, force, func(c *agentbox.Config) bool { return c.Agent == name })
 }
 
 func lockHostCatalog(ctx context.Context) (*hostcatalog.Lock, error) {

@@ -97,6 +97,6 @@ source-view URL scanner retain their whitespace-word scan and trimming.
 12. <a id="source-12"></a> [Separate Show policy](../../internal/markdownview/document.go#L339) — `Parse`; `chatui/pictures.go:24–60` (pictures), `chatui/hover.go:334–354` (file hints).
 13. <a id="source-13"></a> [Chooser and scrolling rows](../../internal/chatui/overlay.go#L539) — `overlayLines`; `mouse.go:268–281` (re-entry probe).
 
-14. <a id="source-14"></a> [Declaration-only projection](../../cmd/yoloctl/controller_views.go#L316) — `space.workdirs`; strict grouping in space.go `workdirsForSpaceShowMode`, host-only registry in controller_internal.go, client in file_navigation.go `followWorkdirs`, follow.go `followDefault` and file_navigation_test.go.
+14. <a id="source-14"></a> [Declaration-only projection](../../cmd/yoloctl/controller_views.go#L330) — `space.workdirs`; strict grouping in space.go `workdirsForSpaceShowMode`, host-only registry in controller_internal.go, client in file_navigation.go `followWorkdirs`, follow.go `followDefault` and file_navigation_test.go.
 
 15. <a id="source-15"></a> [Direct click regression](../../internal/followview/direct_click_edit_test.go#L25) — content changes during search and exact-target checks; stale view generation remains refused.

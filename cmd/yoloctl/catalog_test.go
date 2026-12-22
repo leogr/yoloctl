@@ -2,18 +2,25 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/spf13/cobra"
 )
 
@@ -400,17 +407,76 @@ func seedRefAgent(t *testing.T, requires ...string) {
 	}
 }
 
-func seedRefBox(t *testing.T, mutate func(*agentbox.Config)) {
+// refSpace is one configured space whose controller tells its boxes, or that
+// is stopped, or whose controller does not answer, or whose start record
+// cannot be read.
+type refSpace struct {
+	name             string
+	stopped, mute    bool
+	unreadable       bool
+	features, grants []string
+	agent, invalid   string
+}
+
+// seedRefSpaces configures spaces as the host sees them: only the start record
+// is below the config folder, the declarations come from the controller. The
+// fixture's own space is one more, with a box that names nothing.
+func seedRefSpaces(t *testing.T, spaces ...refSpace) {
 	t.Helper()
-	cfg := &agentbox.Config{
-		Name:    "coder",
-		Space:   "prod",
-		Image:   "img:1",
-		Workdir: agentbox.NewEphemeralWorkdir(),
+	first := imageUpdateFixture(t)
+	identity, err := controller.ExecutableIdentity()
+	if err != nil {
+		t.Fatal(err)
 	}
-	mutate(cfg)
-	if err := cfg.Save(); err != nil {
-		t.Fatalf("seed box: %v", err)
+	first.Bundle = identity
+	if err := first.Save(); err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]refSpace{}
+	for i, space := range spaces {
+		boot := *first
+		boot.Name, boot.DiskID = space.name, strings.Repeat(strconv.Itoa(i+2), 32)
+		if err := boot.Save(); err != nil {
+			t.Fatal(err)
+		}
+		byName[space.name] = space
+		if space.unreadable {
+			path, err := layout.SpaceConfigPath(space.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			// A link to itself fails every lookup, for root too.
+			if err := os.Symlink(filepath.Base(path), path); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	lookup, call := controllerSpaceLookup, callControllerView
+	t.Cleanup(func() { controllerSpaceLookup, callControllerView = lookup, call })
+	controllerSpaceLookup = func(_ context.Context, name string) (vmhost.Instance, bool, error) {
+		if byName[name].stopped {
+			return vmhost.Instance{Name: name, Status: "Stopped"}, true, nil
+		}
+		return vmhost.Instance{Name: name, Status: "Running"}, true, nil
+	}
+	callControllerView = func(_ context.Context, boot *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+		if req.Method != "box.inventory" {
+			t.Errorf("unexpected request %s", req.Method)
+		}
+		space := byName[boot.Name]
+		if space.mute {
+			return errors.New("no answer")
+		}
+		view := controllerBoxView{State: boxstate.Box{Space: boot.Name, Name: "coder", Declaration: boxstate.DeclarationDeclared}}
+		if space.invalid != "" {
+			view.State.Declaration, view.State.ConfigError = boxstate.DeclarationInvalid, space.invalid
+		} else {
+			view.Config = &agentbox.Config{Name: "coder", Space: boot.Name, Agent: space.agent, Features: space.features, Capabilities: space.grants}
+		}
+		return json.NewEncoder(streams.Out).Encode([]controllerBoxView{view})
 	}
 }
 
@@ -428,24 +494,28 @@ func TestCatalogDestroyRefusesWhileReferenced(t *testing.T) {
 		referrer string
 	}{
 		{"capability granted by a box", newCapabilityCmd, refCapability, func(t *testing.T) {
+			seedRefSpaces(t, refSpace{name: "lab"}, refSpace{name: "prod", grants: []string{refCapability}})
 			seedRefCapability(t)
-			seedRefBox(t, func(c *agentbox.Config) { c.Capabilities = []string{refCapability} })
 		}, "box prod/coder"},
 		{"capability required by a custom feature", newCapabilityCmd, refCapability, func(t *testing.T) {
 			seedRefCapability(t)
 			seedRefFeature(t, refCapability)
 		}, "feature " + refFeature},
 		{"feature declared by a box", newFeatureCmd, refFeature, func(t *testing.T) {
+			seedRefSpaces(t, refSpace{name: "lab"}, refSpace{name: "prod", features: []string{refFeature}})
 			seedRefFeature(t)
-			seedRefBox(t, func(c *agentbox.Config) { c.Features = []string{refFeature} })
+		}, "box prod/coder"},
+		{"feature declared by a box, another space stopped", newFeatureCmd, refFeature, func(t *testing.T) {
+			seedRefSpaces(t, refSpace{name: "lab", stopped: true}, refSpace{name: "prod", features: []string{refFeature}})
+			seedRefFeature(t)
 		}, "box prod/coder"},
 		{"feature required by a custom agent", newFeatureCmd, refFeature, func(t *testing.T) {
 			seedRefFeature(t)
 			seedRefAgent(t, refFeature)
 		}, "agent " + refAgent},
 		{"agent selected by a box", newAgentCmd, refAgent, func(t *testing.T) {
+			seedRefSpaces(t, refSpace{name: "lab"}, refSpace{name: "prod", agent: refAgent})
 			seedRefAgent(t)
-			seedRefBox(t, func(c *agentbox.Config) { c.Agent, c.Account = refAgent, "default" })
 		}, "box prod/coder"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -477,32 +547,6 @@ func TestCatalogDestroyRefusesWhileReferenced(t *testing.T) {
 	}
 }
 
-// A box manifest that fails to load is reported, never skipped, and its
-// references are read loosely, so a broken manifest cannot hide one.
-func TestCatalogDestroyReadsAnUnreadableBoxLoosely(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	seedRefCapability(t)
-	path, err := layout.BoxPath("prod", "broken")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	raw := "schema_version: 1\nname: broken\nspace: prod\ncapabilities: [" + refCapability + "]\nbogus_field: true\n"
-	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	_, errOut, err := execCmd(t, newCapabilityCmd(), "y\n", "destroy", refCapability)
-	if err == nil {
-		t.Fatal("destroy should refuse: the unreadable box still grants the capability")
-	}
-	if !strings.Contains(errOut, "unreadable") || !strings.Contains(errOut, "box prod/broken") {
-		t.Errorf("stderr %q should report the unreadable manifest and name it as a referrer", errOut)
-	}
-}
-
 // A forced scan can still report fields decoded before a type error. Without
 // --force, the unknown reference field must stop deletion.
 func TestLooseBoxRefsSurvivesAMisshapenField(t *testing.T) {
@@ -527,46 +571,103 @@ func TestLooseBoxRefsSurvivesAMisshapenField(t *testing.T) {
 	}
 }
 
-func TestCatalogDestroyFailsClosedOnUnreadableBoxReferences(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		raw  string
+// Without an answer about every box, the item may still be named. The refusal
+// names what to do; --force goes on and says what it did not see.
+func TestCatalogDestroyRefusesWhenBoxesAreUnknown(t *testing.T) {
+	kinds := []struct {
+		kind, item string
+		cmd        func() *cobra.Command
+		seed       func(*testing.T)
 	}{
-		{"invalid YAML", "capabilities: [" + refCapability + "]\nports: [\n"},
-		{"misshapen reference", "capabilities: " + refCapability + "\n"},
+		{"capability", refCapability, newCapabilityCmd, func(t *testing.T) { seedRefCapability(t) }},
+		{"feature", refFeature, newFeatureCmd, func(t *testing.T) { seedRefFeature(t) }},
+		{"agent", refAgent, newAgentCmd, func(t *testing.T) { seedRefAgent(t) }},
+	}
+	for _, tc := range []struct {
+		name   string
+		spaces []refSpace
+		want   string // %s is the kind and the quoted item
+		warns  string
+	}{
+		{
+			"a stopped space", []refSpace{{name: "lab", stopped: true}, {name: "prod"}},
+			"refusing to destroy %s: the boxes of space lab could not be checked. Fix what the warning above says, or pass --force",
+			"space lab unavailable: Space lab is stopped. Start it with: yoloctl space start lab",
+		},
+		{
+			"a stopped space and one without an answer", []refSpace{{name: "lab", stopped: true}, {name: "prod", mute: true}},
+			"refusing to destroy %s: the boxes of spaces lab and prod could not be checked. Fix what the warnings above say, or pass --force",
+			"space prod unavailable: ",
+		},
+		{
+			"a space whose file cannot be read", []refSpace{{name: "lab", unreadable: true}, {name: "prod"}},
+			"refusing to destroy %s: the boxes of space lab could not be checked. Fix what the warning above says, or pass --force",
+			"space lab unavailable: ",
+		},
+		{
+			"an invalid declaration", []refSpace{{name: "lab"}, {name: "prod", invalid: "unknown field"}},
+			"cannot determine references in box prod/coder manifest: unknown field (repair it or pass --force)",
+			"box prod/coder references could not be fully read (unknown field)",
+		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			seedRefCapability(t)
-			path, err := layout.BoxPath("prod", "broken")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte(tc.raw), 0o644); err != nil {
-				t.Fatal(err)
-			}
+		for _, k := range kinds {
+			t.Run(tc.name+"/"+k.kind, func(t *testing.T) {
+				seedRefSpaces(t, tc.spaces...)
+				k.seed(t)
+				want := strings.Replace(tc.want, "%s", k.kind+" "+strconv.Quote(k.item), 1)
+				_, stderr, err := execCmd(t, k.cmd(), "y\n", "destroy", k.item)
+				if err == nil || !IsUserError(err) || err.Error() != want {
+					t.Fatalf("destroy error = %v\nwant a user error: %s", err, want)
+				}
+				if strings.Contains(want, "above") && !strings.Contains(stderr, tc.warns) {
+					t.Errorf("the refusal points to a warning, but stderr is %q", stderr)
+				}
+				if out, _, _ := execCmd(t, k.cmd(), "", "ls"); !strings.Contains(out, k.item+"\t(custom)") {
+					t.Fatalf("a refused destroy must keep %s:\n%s", k.item, out)
+				}
+				_, stderr, err = execCmd(t, k.cmd(), "", "destroy", "--force", k.item)
+				if err != nil {
+					t.Fatalf("forced destroy: %v", err)
+				}
+				if !strings.Contains(stderr, tc.warns) {
+					t.Errorf("forced destroy says %q, want %q", stderr, tc.warns)
+				}
+				if out, _, _ := execCmd(t, k.cmd(), "", "ls"); strings.Contains(out, k.item) {
+					t.Errorf("forced destroy kept %s:\n%s", k.item, out)
+				}
+			})
+		}
+	}
+}
 
-			_, _, err = execCmd(t, newCapabilityCmd(), "y\n", "destroy", refCapability)
-			if err == nil || !IsUserError(err) || !strings.Contains(err.Error(), "cannot determine references") {
-				t.Fatalf("destroy error = %v, want a user error for unknown box references", err)
-			}
-			if _, err := capabilities.Lookup(refCapability); err != nil {
-				t.Fatalf("refused destroy removed the capability: %v", err)
-			}
+// `box list --all-spaces` shares the walk: it names a space whose file cannot
+// be read and still lists the others.
+func TestBoxListAllSpacesNamesAnUnreadableSpace(t *testing.T) {
+	seedRefSpaces(t, refSpace{name: "lab", unreadable: true}, refSpace{name: "prod"})
+	stubOperatorClient(t, nil)
+	cmd := &cobra.Command{RunE: func(cmd *cobra.Command, _ []string) error { return controllerAllSpaces(cmd, "box.list") }}
+	cmd.Flags().Bool("json", true, "")
+	out, stderr, err := execCmd(t, cmd, "")
+	if err == nil || !strings.Contains(err.Error(), "partial results: 1 space(s) unavailable") {
+		t.Fatalf("error = %v", err)
+	}
+	if !strings.Contains(stderr, "space lab unavailable: ") || !strings.Contains(out, `"space": "prod"`) {
+		t.Fatalf("stderr %q\nstdout %q", stderr, out)
+	}
+}
 
-			_, stderr, err := execCmd(t, newCapabilityCmd(), "", "destroy", "--force", refCapability)
-			if err != nil {
-				t.Fatalf("forced destroy: %v", err)
-			}
-			if !strings.Contains(stderr, "could not be fully read") {
-				t.Errorf("forced destroy did not warn about the unreadable box: %q", stderr)
-			}
-			if _, err := capabilities.Lookup(refCapability); err == nil {
-				t.Error("forced destroy should remove the capability")
-			}
-		})
+// Only the kinds that a box can name ask the spaces, and only their help says so.
+func TestCatalogDestroyHelpNamesSpacesOnlyWhereTheyAreAsked(t *testing.T) {
+	for _, tc := range []struct {
+		cmd  *cobra.Command
+		asks bool
+	}{{newCapabilityCmd(), true}, {newFeatureCmd(), true}, {newAgentCmd(), true}, {newRecipeCmd(), false}} {
+		destroy, _, err := tc.cmd.Find([]string{"destroy"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(destroy.Long, "a space cannot be checked"); got != tc.asks {
+			t.Errorf("%s destroy help names spaces = %t, want %t:\n%s", tc.cmd.Name(), got, tc.asks, destroy.Long)
+		}
 	}
 }

@@ -122,7 +122,7 @@ func recipeKind() catalogKind {
 }
 
 // recipeReferrers lists the custom recipes that use a custom screen set.
-func recipeReferrers(name string, _ io.Writer, _ bool) ([]string, error) {
+func recipeReferrers(_ *cobra.Command, name string, _ bool) ([]string, error) {
 	set, ok := strings.CutPrefix(name, recipe.ScreensPrefix)
 	if !ok {
 		return nil, nil

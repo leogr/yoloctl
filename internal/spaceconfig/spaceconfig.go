@@ -175,16 +175,22 @@ func Exists(name string) (bool, error) {
 // incomplete or externally modified bundle with only a boxes/ subtree —
 // is skipped). Empty slice (no error) if the spaces dir doesn't exist yet.
 func List() ([]string, error) {
-	return list(false)
+	return list(false, false)
 }
 
 // ListStrict returns lookup errors for candidate bundles. It is used where an
 // empty list must establish that no saved configs exist.
 func ListStrict() ([]string, error) {
-	return list(true)
+	return list(true, false)
 }
 
-func list(strict bool) ([]string, error) {
+// ListUncertain is List plus each space whose saved config cannot be looked
+// up. Loading that space returns the reason.
+func ListUncertain() ([]string, error) {
+	return list(false, true)
+}
+
+func list(strict, uncertain bool) ([]string, error) {
 	if c := spaceenv.Current(); c != nil {
 		return []string{c.Space}, nil
 	}
@@ -212,7 +218,7 @@ func list(strict bool) ([]string, error) {
 		if strict && err != nil {
 			return nil, fmt.Errorf("check space %q: %w", name, err)
 		}
-		if exists {
+		if exists || (uncertain && err != nil) {
 			names = append(names, name)
 		}
 	}

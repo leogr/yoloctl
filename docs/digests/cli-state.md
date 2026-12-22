@@ -88,6 +88,9 @@ rather than presenting unavailable declarations as empty. [4](#source-4)
 `--all-spaces` allows two minutes per space's request and reply.
 Caller cancellation stops the walk. It emits available results plus diagnostics and a nonzero status
 when any space is unavailable. [14](#source-14)
+`feature`, `capability` and `agent destroy` read the boxes of every space the
+same way. Without `--force` they refuse while a box names the item, a
+declaration is invalid or a space is unavailable. [41](#source-41)
 
 [FACT] `space list --json` lists VM runtime metadata and the saved data
 disk size when available. Box state JSON includes dimensions and optional reasons.
@@ -169,7 +172,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 11. <a id="source-11"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard.
 12. <a id="source-12"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L111) — public execution routing.
 13. <a id="source-13"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L96-L139) — running/build checks.
-14. <a id="source-14"></a> [cmd/yoloctl/controller_views.go](../../cmd/yoloctl/controller_views.go#L69) — aggregation and space metadata views.
+14. <a id="source-14"></a> [cmd/yoloctl/controller_views.go](../../cmd/yoloctl/controller_views.go#L95-L119) — `eachControllerSpace`; aggregation and space metadata views follow it.
 15. <a id="source-15"></a> [cmd/yoloctl/controller_completion.go](../../cmd/yoloctl/controller_completion.go#L34) — completion routing.
 16. <a id="source-16"></a> [cmd/yoloctl/run.go](../../cmd/yoloctl/run.go#L59) — `applyAgentProfileDefaults` preserves explicit image selection.
 17. <a id="source-17"></a> [cmd/yoloctl/box_run_removed_test.go](../../cmd/yoloctl/box_run_removed_test.go#L1) — actual CLI/help/completion and controller removal regressions; supported agentless session flags.
@@ -197,3 +200,4 @@ adding a new command. [3](#source-3) [11](#source-11)
 38. <a id="source-38"></a> [Inspect views](../../cmd/yoloctl/agentbox_inspect.go#L308-L318) — `inspectMount`; declaration and runtime rendering at L1048 and L1149; tests in tmpfs_mount_test.go.
 39. <a id="source-39"></a> [Palette value matching](../../internal/tui/tui.go#L1998) — `matchCandidates`, shared by displayed suggestions and the delayed Tab. Regression in `palette_equals_completion_test.go`.
 40. <a id="source-40"></a> [Host completion scope](../../cmd/yoloctl/completion_host_scope_test.go#L21) — running audit space selection, operator and box-filter controls, actual equals completion protocol, native worker workdir projection.
+41. <a id="source-41"></a> [Catalog references](../../cmd/yoloctl/catalog.go#L412-L459) — `boxReferrers`.

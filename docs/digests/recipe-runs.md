@@ -135,7 +135,7 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 10. <a id="source-10"></a> [Operator route and space selection](../../cmd/yoloctl/controller_client.go#L49-L97) — `selectControllerTarget`, `operatorTarget`.
 11. <a id="source-11"></a> [Exact-session box use attachment](../../cmd/yoloctl/recipe_terminal.go#L92-L165) — `startBoxUseTerminal`.
 12. <a id="source-12"></a> [Conversation refresh](../../cmd/yoloctl/recipe_run.go#L477-L508) — `readRecipeConversation`.
-13. <a id="source-13"></a> [Named inventory](../../cmd/yoloctl/controller_views.go#L321-L357) — recipe `box.inventory` fields.
+13. <a id="source-13"></a> [Named inventory](../../cmd/yoloctl/controller_views.go#L335-L371) — recipe `box.inventory` fields.
 14. <a id="source-14"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L62) — the Codex status path.
 15. <a id="source-15"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L644-L647) — `printRecipeResult` reports the trigger result.
 16. <a id="source-16"></a> [Literal stop projection](../../internal/recipe/run.go#L217-L226).

@@ -92,6 +92,32 @@ func (b *boundedBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
+// eachControllerSpace visits every configured space through its running
+// controller, two minutes each at most, and starts no VM. It warns about each
+// space that cannot be read or does not answer and returns their names.
+func eachControllerSpace(ctx context.Context, visit func(context.Context, *spaceconfig.Bootstrap) error) (unavailable []string, err error) {
+	names, err := spaceconfig.ListUncertain()
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		readCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		boot, err := checkControllerSpace(readCtx, name)
+		if err == nil {
+			err = visit(readCtx, boot)
+		}
+		cancel()
+		if cause := ctx.Err(); cause != nil {
+			return nil, cause
+		}
+		if err != nil {
+			unavailable = append(unavailable, name)
+			cliWarn(logging.Host, "space %s unavailable: %v", name, err)
+		}
+	}
+	return unavailable, nil
+}
+
 func controllerAllSpaces(cmd *cobra.Command, method string) error {
 	if flagChanged(cmd, "space") {
 		return asUserError(errors.New("--space and --all-spaces are mutually exclusive"))
@@ -101,58 +127,46 @@ func controllerAllSpaces(cmd *cobra.Command, method string) error {
 	} else if operator != nil {
 		return asUserError(errors.New("box operator cannot access all spaces"))
 	}
-	names, err := spaceconfig.List()
-	if err != nil {
-		return err
-	}
 	var boxes []boxstate.Box
 	var images []imageRow
 	var agents []agentStatusRow
-	var unavailable []error
 	asJSON, _ := cmd.Flags().GetBool("json")
 	warnedDisk := false
-	for _, name := range names {
-		readCtx, cancel := context.WithTimeout(cmd.Context(), 2*time.Minute)
-		boot, err := checkControllerSpace(readCtx, name)
-		if err == nil {
-			switch method {
-			case "box.list":
-				var view []controllerBoxView
-				err = controllerJSON(readCtx, boot, "box.inventory", nil, nil, &view, cmd.ErrOrStderr())
-				for _, b := range view {
-					b.State.Config, b.State.Container = b.Config, b.Container
-					boxes = append(boxes, b.State)
-				}
-				if err == nil && !asJSON && !warnedDisk {
-					warnedDisk = warnHostDisk(readCtx, boot)
-				}
-			case "image.list":
-				all, _ := cmd.Flags().GetBool("all")
-				flags := map[string][]string{"all": {fmt.Sprint(all)}}
-				var view []container.Image
-				err = controllerJSON(readCtx, boot, "image.inventory", nil, flags, &view, cmd.ErrOrStderr())
-				images = append(images, tagImageRows(name, view)...)
-			case "agent.status":
-				noLatest, _ := cmd.Flags().GetBool("no-check-latest")
-				flags := map[string][]string{"json": {"true"}, "no-check-latest": {fmt.Sprint(noLatest)}}
-				var view []agentStatusRow
-				err = controllerJSON(readCtx, boot, method, nil, flags, &view, cmd.ErrOrStderr())
-				for i := range view {
-					view[i].Space = name
-				}
-				agents = append(agents, view...)
-			default:
-				err = errors.New("this command cannot aggregate spaces")
+	unavailable, err := eachControllerSpace(cmd.Context(), func(ctx context.Context, boot *spaceconfig.Bootstrap) error {
+		switch method {
+		case "box.list":
+			var view []controllerBoxView
+			err := controllerJSON(ctx, boot, "box.inventory", nil, nil, &view, cmd.ErrOrStderr())
+			for _, b := range view {
+				b.State.Config, b.State.Container = b.Config, b.Container
+				boxes = append(boxes, b.State)
 			}
+			if err == nil && !asJSON && !warnedDisk {
+				warnedDisk = warnHostDisk(ctx, boot)
+			}
+			return err
+		case "image.list":
+			all, _ := cmd.Flags().GetBool("all")
+			flags := map[string][]string{"all": {fmt.Sprint(all)}}
+			var view []container.Image
+			err := controllerJSON(ctx, boot, "image.inventory", nil, flags, &view, cmd.ErrOrStderr())
+			images = append(images, tagImageRows(boot.Name, view)...)
+			return err
+		case "agent.status":
+			noLatest, _ := cmd.Flags().GetBool("no-check-latest")
+			flags := map[string][]string{"json": {"true"}, "no-check-latest": {fmt.Sprint(noLatest)}}
+			var view []agentStatusRow
+			err := controllerJSON(ctx, boot, method, nil, flags, &view, cmd.ErrOrStderr())
+			for i := range view {
+				view[i].Space = boot.Name
+			}
+			agents = append(agents, view...)
+			return err
 		}
-		cancel()
-		if cause := cmd.Context().Err(); cause != nil {
-			return cause
-		}
-		if err != nil {
-			unavailable = append(unavailable, fmt.Errorf("space %s unavailable: %w", name, err))
-			cliWarn(logging.Host, "space %s unavailable: %v", name, err)
-		}
+		return errors.New("this command cannot aggregate spaces")
+	})
+	if err != nil {
+		return err
 	}
 	switch method {
 	case "box.list":

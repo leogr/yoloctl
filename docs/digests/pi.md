@@ -183,7 +183,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 22. <a id="source-22"></a> [HTTPS checks](../../scripts/smoke/common.sh#L48) — `smoke_check_https_status`, `smoke_require_allowed_egress`.
 23. <a id="source-23"></a> [Probe regressions](../../scripts/test_vm_smoke.py#L122) — status handling and attributed allowances.
 24. <a id="source-24"></a> [Extension packaging](../../internal/features/pi.go#L8-L37) — `PiRecipeExtension` and the Pi feature's image recipe.
-25. <a id="source-25"></a> [Profile copy](../../cmd/yoloctl/agent_catalog.go#L83-L93) — `copyAgent`; `holder_failure` rule in `Profile.Validate` (internal/agentprofile/profile.go); `TestAgentCopyKeepsTheWholeProfile` in cmd/yoloctl/catalog_test.go.
+25. <a id="source-25"></a> [Profile copy](../../cmd/yoloctl/agent_catalog.go#L84-L94) — `copyAgent`; `holder_failure` rule in `Profile.Validate` (internal/agentprofile/profile.go); `TestAgentCopyKeepsTheWholeProfile` in cmd/yoloctl/catalog_test.go.
 26. <a id="source-26"></a> [Pi v1.9.1 selector](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/main.ts#L433-L461) — local ID, cross-project fork and absent session.
 27. <a id="source-27"></a> [Pi v1.9.1 storage](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/core/session-manager.ts#L549-L564) — default path and header.
 28. <a id="source-28"></a> [Saved ID report](../../internal/features/pi-recipe-observe.mjs#L63-L79) — `reportSaved`. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.

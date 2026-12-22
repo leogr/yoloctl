@@ -42,6 +42,7 @@ func capabilityKind() catalogKind {
 		validateAfterEdit: func(name string) error { _, err := capabilities.Lookup(name); return err },
 		deleteCustom:      capabilities.DeleteUser,
 		referrers:         capabilityReferrers,
+		namedByBoxes:      true,
 	}
 }
 

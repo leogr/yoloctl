@@ -661,44 +661,26 @@ type boxRefs struct {
 	Capabilities []string `yaml:"capabilities"`
 }
 
-// boxesReferencing returns "<space>/<box>" for every box manifest, in every
-// space bundle, that match selects. Bundles without a loadable space.yaml
-// still contribute. An unloadable box is read loosely for its references. If
-// even that fails, the scan refuses to conclude that the name is unused unless
-// --force was given; forced deletion reports the box and any decoded fields.
-func boxesReferencing(stderr io.Writer, force bool, match func(boxRefs) bool) ([]string, error) {
-	refs, err := agentbox.ListAllAgentboxes()
-	if err != nil {
-		return nil, err
-	}
-	return boxesNaming(refs, force, match)
-}
-
-// boxesReferencingSpace scans one space's own declarations. Its controller has
-// them outside spaces/, so ListAllAgentboxes finds none there.
+// boxesReferencingSpace returns "<space>/<box>" for every box declaration of
+// one space that match selects. The space's controller reads its own folder.
+// An unloadable declaration is read loosely for its references. If even that
+// fails, or names no account, the scan refuses to conclude that the name is
+// unused unless --force was given.
 func boxesReferencingSpace(space string, force bool, match func(boxRefs) bool) ([]string, error) {
 	names, err := agentbox.ListNames(space)
 	if err != nil {
 		return nil, err
 	}
-	var refs []agentbox.AgentboxRef
-	for _, name := range names {
-		refs = append(refs, agentbox.AgentboxRef{Space: space, Name: name})
-	}
-	return boxesNaming(refs, force, match)
-}
-
-func boxesNaming(refs []agentbox.AgentboxRef, force bool, match func(boxRefs) bool) ([]string, error) {
 	var out []string
-	for _, ref := range refs {
+	for _, name := range names {
 		var r boxRefs
-		cfg, err := agentbox.Load(ref.Space, ref.Name)
+		cfg, err := agentbox.Load(space, name)
 		if err == nil {
 			r = boxRefs{Account: cfg.Account, Agent: cfg.Agent, Features: cfg.Features, Capabilities: cfg.Capabilities}
 		} else {
-			cliWarn(logging.Box, "box %s/%s manifest is unreadable (%v); reading its references loosely", ref.Space, ref.Name, err)
+			cliWarn(logging.Box, "box %s/%s manifest is unreadable (%v); reading its references loosely", space, name, err)
 			var looseErr error
-			r, looseErr = looseBoxRefs(ref.Space, ref.Name)
+			r, looseErr = looseBoxRefs(space, name)
 			if looseErr == nil && r.Account == "" && r.Agent != "none" {
 				looseErr = err // the rest names no account, so the account is unknown
 			}
@@ -706,13 +688,13 @@ func boxesNaming(refs []agentbox.AgentboxRef, force bool, match func(boxRefs) bo
 				if !force {
 					return nil, asUserError(fmt.Errorf(
 						"cannot determine references in box %s/%s manifest: %w (repair it or pass --force)",
-						ref.Space, ref.Name, looseErr))
+						space, name, looseErr))
 				}
-				cliWarn(logging.Box, "box %s/%s references could not be fully read (%v); continuing because --force was given", ref.Space, ref.Name, looseErr)
+				cliWarn(logging.Box, "box %s/%s references could not be fully read (%v); continuing because --force was given", space, name, looseErr)
 			}
 		}
 		if match(r) {
-			out = append(out, ref.Space+"/"+ref.Name)
+			out = append(out, space+"/"+name)
 		}
 	}
 	return out, nil
