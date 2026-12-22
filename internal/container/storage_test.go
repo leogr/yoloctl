@@ -174,3 +174,59 @@ func TestSnapshotForMatchesTruncatedIDs(t *testing.T) {
 		t.Errorf("ambiguous prefix matched %q", got)
 	}
 }
+
+func TestNativeImageSnapshotRequiresExactCompleteEvidence(t *testing.T) {
+	const id = "0tk329eehy2mkaxbroovfu8hk"
+	good := `{"ID":"` + id + `","Image":"","Snapshotter":"","SnapshotKey":"","Labels":null}`
+	digest := "sha256:" + strings.Repeat("4", 64)
+	for _, tc := range []struct {
+		name               string
+		body               string
+		image, key, digest string
+	}{
+		{name: "no references", body: good},
+		{name: "empty labels", body: strings.Replace(good, `"Labels":null`, `"Labels":{}`, 1)},
+		{name: "image reference", body: strings.Replace(good, `"Image":""`, `"Image":"local/kept:latest"`, 1), image: "local/kept:latest"},
+		{name: "snapshot reference", body: strings.Replace(good, `"Snapshotter":"","SnapshotKey":""`, `"Snapshotter":"overlayfs","SnapshotKey":"kept"`, 1), key: "kept"},
+		{name: "digest reference", body: strings.Replace(good, `"Labels":null`, `"Labels":{"nerdctl/image-digest":"`+digest+`"}`, 1), digest: digest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			refs, key, err := nativeImageSnapshot([]byte("["+tc.body+"]"), id)
+			if err != nil || refs.Image != tc.image || refs.Digest != tc.digest || key != tc.key {
+				t.Fatalf("native references = %v %q %v", refs, key, err)
+			}
+		})
+	}
+	for _, raw := range []string{
+		`[]`, `[` + good + `,` + good + `]`,
+		`[` + strings.Replace(good, id, id+"more", 1) + `]`,
+		`[` + strings.Replace(good, `"ID"`, `"Id"`, 1) + `]`,
+		`[` + strings.Replace(good, `,"Image":""`, "", 1) + `]`,
+		`[` + strings.Replace(good, `,"SnapshotKey":""`, "", 1) + `]`,
+		`[` + strings.Replace(good, `,"Snapshotter":""`, "", 1) + `]`,
+		`[` + strings.Replace(good, `,"Labels":null`, "", 1) + `]`,
+		`[` + strings.Replace(good, `"Image":""`, `"Image":null`, 1) + `]`,
+		`[` + strings.Replace(good, `"SnapshotKey":""`, `"SnapshotKey":null`, 1) + `]`,
+		`[` + strings.Replace(good, `"Snapshotter":""`, `"Snapshotter":null`, 1) + `]`,
+		`[` + strings.Replace(good, `"Image":""`, `"Image":"","Image":"local/other"`, 1) + `]`,
+		`[` + strings.Replace(good, `"Image":""`, `"image":""`, 1) + `]`,
+		`[` + strings.Replace(good, `"SnapshotKey":""`, `"SnapshotKey":"unknown-driver"`, 1) + `]`,
+		`[` + strings.Replace(good, `"Labels":null`, `"Labels":[]`, 1) + `]`,
+		`[` + strings.Replace(good, `"Labels":null`, `"Labels":{"nerdctl/image-digest":null}`, 1) + `]`,
+		`[` + strings.Replace(good, `"Labels":null`, `"Labels":{"nerdctl/image-digest":"`+digest+`","nerdctl/image-digest":""}`, 1) + `]`,
+	} {
+		if refs, key, err := nativeImageSnapshot([]byte(raw), id); err == nil || refs != (NativeImageReference{}) || key != "" {
+			t.Fatalf("incomplete or ambiguous native references accepted: %s (%v %q %v)", raw, refs, key, err)
+		}
+	}
+}
+
+func TestNativeImageReferencesInspectsFullExecutorID(t *testing.T) {
+	const id = "0tk329eehy2mkaxbroovfu8hk"
+	entry := map[string]any{"ID": id, "Image": "", "Snapshotter": "", "SnapshotKey": "", "Labels": nil}
+	client, _ := nativeMountCommandFixture(t, map[string]any{"entries": map[string]any{id: entry}})
+	refs, err := client.NativeImageReferences(t.Context(), id)
+	if err != nil || refs != (NativeImageReference{}) {
+		t.Fatalf("executor with no references: %v %v", refs, err)
+	}
+}

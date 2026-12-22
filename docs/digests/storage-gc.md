@@ -2,6 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. nerdctl image identity re-read at `fcd4a112` and accompanying changes. Build preflight waiting re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Automatic cleanup output and partial-removal errors re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
+Unnamed container image references re-read at tree `65fa5b3a84ef0d0c8b93103ab55091a71869a8df` and accompanying changes.
 
 [FACT] Lima deployment and Firecracker guest boot configure the rootful BuildKit containerd worker
 in namespace `default`. GC targets 10% of root capacity, capped at 4 GiB,
@@ -51,9 +52,14 @@ Normalized names, aliases and immutable identities retain candidates.
 with its image digest label. For older or unlabelled containers that report a
 mutable image name, retention uses the actual overlayfs snapshot parent's OCI
 ChainID. This fallback can retain extra images with identical layers. Manifest
-and platform config digests differ. Retention matches both. Incomplete inventories abort,
-including unnamed containers (with their ID in the error). Untagged image rows
-are skipped. `image prune` shares these rules. [7](#source-7) [8](#source-8)
+and platform config digests differ. Retention matches both. Cleanup lists the
+full IDs of all containers. For an unnamed container it requires one exact
+native inspection with explicit image, label and snapshot metadata. The image
+reference, recorded manifest/index digest and any overlayfs snapshot parent
+(including the empty scratch chain) retain images even without a name.
+An executor with no such references can coexist with cleanup. Incomplete or
+ambiguous evidence still aborts. Untagged image rows are skipped.
+`image prune` shares these rules. [7](#source-7) [8](#source-8)
 [15](#source-15) [21](#source-21) [22](#source-22) [26](#source-26) [31](#source-31)
 
 [FACT] Successful Firecracker background passes run bounded, cancellable `fstrim`
@@ -112,7 +118,7 @@ cancellation; the orphan ledger is separate from receipt retention. See
 4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L204) — install-service.
 5. <a id="source-5"></a> [controller_storage.go](../../cmd/yoloctl/controller_storage.go#L29) — scheduler/worker.
 6. <a id="source-6"></a> [maintenance.go](../../internal/controller/maintenance.go#L9) — admission.
-7. <a id="source-7"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L32) — `collectImages`, `nativeStorageCollector`, `collect`, `cleanupRemovalError`, `beforeBuild`.
+7. <a id="source-7"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L33) — `collectImages`, `nativeStorageCollector`, `collect`, `cleanupRemovalError`, `beforeBuild`.
 8. <a id="source-8"></a> [policy.go](../../internal/storagegc/policy.go#L46) — retention.
 9. <a id="source-9"></a> [container.go](../../internal/container/container.go#L403) — build/pull guards.
 10. <a id="source-10"></a> [policy_test.go](../../internal/storagegc/policy_test.go#L11) — policy tests.
@@ -120,7 +126,7 @@ cancellation; the orphan ledger is separate from receipt retention. See
 12. <a id="source-12"></a> [policy.go](../../internal/storagegc/policy.go#L19) — measured disk budgets.
 13. <a id="source-13"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L171) — deployment.
 14. <a id="source-14"></a> [server.go](../../internal/controller/server.go#L158) — `Drain`. Foreground mutation admission cancels background maintenance at L266–L292.
-15. <a id="source-15"></a> [storage.go](../../internal/container/storage.go#L27) — snapshot/batch inspection.
+15. <a id="source-15"></a> [storage.go](../../internal/container/storage.go#L31) — snapshot/batch inspection, exact unnamed-container image and snapshot references.
 16. <a id="source-16"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L882) — build guard.
 17. <a id="source-17"></a> [image_prune_test.go](../../cmd/yoloctl/image_prune_test.go#L100) — complete inventories.
 18. <a id="source-18"></a> [storage_gc_test.go](../../cmd/yoloctl/storage_gc_test.go#L18) — pressure/remeasurement.

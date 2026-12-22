@@ -22,6 +22,7 @@ type gcFixture struct {
 	boxes      []container.Container
 	containers map[string]*container.Details
 	parents    map[string]string
+	nativeRefs map[string]container.NativeImageReference
 	fail       string
 	failRemove string
 	removed    []string
@@ -42,6 +43,9 @@ func (f *gcFixture) InspectImages(_ context.Context, refs []string) ([]container
 		out = append(out, f.details[ref])
 	}
 	return out, nil
+}
+func (f *gcFixture) ListAllFull(ctx context.Context) ([]container.Container, error) {
+	return f.List(ctx, "")
 }
 func (f *gcFixture) List(_ context.Context, filter string) ([]container.Container, error) {
 	if filter != "" {
@@ -72,6 +76,14 @@ func (f *gcFixture) SnapshotParent(_ context.Context, name string) (string, erro
 		return "", errors.New("snapshot unavailable")
 	}
 	return parent, nil
+}
+
+func (f *gcFixture) NativeImageReferences(_ context.Context, id string) (container.NativeImageReference, error) {
+	refs, ok := f.nativeRefs[id]
+	if !ok || f.fail == id {
+		return container.NativeImageReference{}, errors.New("native container identity unavailable")
+	}
+	return refs, nil
 }
 
 func imageGCFixture() *gcFixture {
@@ -248,6 +260,60 @@ func TestImageCleanupReportsRemovedRefAtTheCallersLevel(t *testing.T) {
 			}
 			if got := strings.Contains(output.String(), "removed unreferenced composed image "+repo+":desired"); got != test.showRef {
 				t.Fatalf("per-image log = %q, want removed ref visible: %v", output.String(), test.showRef)
+			}
+		})
+	}
+}
+
+func TestImagePruneUnnamedContainerNativeReferences(t *testing.T) {
+	const id = "0tk329eehy2mkaxbroovfu8hk"
+	obsolete := agentboximage.ComposedImageRepo + ":obsolete"
+	manifestDigest := "sha256:" + strings.Repeat("4", 64)
+	for _, tc := range []struct {
+		name                  string
+		image, digest, parent string
+		hasSnapshot, scratch  bool
+		unavailable           bool
+		wantRemoved           bool
+		wantErr               bool
+	}{
+		{name: "executor without references", wantRemoved: true},
+		{name: "image consumer", image: obsolete},
+		{name: "snapshot consumer", parent: "sha256:" + strings.Repeat("d", 64), hasSnapshot: true},
+		{name: "mutable image with snapshot", image: "local/moved:latest", parent: "sha256:" + strings.Repeat("d", 64), hasSnapshot: true},
+		{name: "recorded digest only", digest: manifestDigest},
+		{name: "mutable image with recorded digest", image: "local/moved:latest", digest: manifestDigest},
+		{name: "scratch snapshot", image: "local/moved:latest", hasSnapshot: true, scratch: true},
+		{name: "failed exact inspection", unavailable: true, wantErr: true},
+		{name: "unknown parent", parent: "unknown", hasSnapshot: true, wantErr: true},
+		{name: "invalid recorded digest", digest: "unknown", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := imageGCFixture()
+			f.boxes = append(f.boxes, container.Container{ID: id})
+			if tc.scratch {
+				image := f.details[obsolete]
+				image.RootFS.Layers = nil
+				f.details[obsolete] = image
+			}
+			if !tc.unavailable {
+				refs := container.NativeImageReference{Image: tc.image, Digest: tc.digest}
+				if tc.hasSnapshot {
+					refs.SnapshotParent = &tc.parent
+				}
+				f.nativeRefs = map[string]container.NativeImageReference{id: refs}
+			}
+			refs := []string{agentboximage.ComposedImageRepo + ":desired", agentboximage.ComposedImageRepo + ":base"}
+			n, err := collectImages(t.Context(), f, refs, io.Discard, false, slog.LevelInfo)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("cleanup error = %v, want error %v", err, tc.wantErr)
+			}
+			var want []string
+			if tc.wantRemoved {
+				want = []string{obsolete}
+			}
+			if n != len(want) || !reflect.DeepEqual(f.removed, want) {
+				t.Fatalf("removed %d %v, want %v", n, f.removed, want)
 			}
 		})
 	}

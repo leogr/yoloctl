@@ -1,6 +1,7 @@
 package container
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/containerd/containerd/v2/pkg/identifiers"
 	"github.com/distribution/reference"
 )
 
@@ -35,11 +37,92 @@ func (c *Client) SnapshotParent(ctx context.Context, name string) (string, error
 	if err != nil {
 		return "", fmt.Errorf("container %s: %w", name, err)
 	}
-	raw, err = c.command(ctx, "sudo", "ctr", "--namespace", "default", "snapshots", "--snapshotter", "overlayfs", "info", "--", key).Output()
+	return c.snapshotParentForKey(ctx, name, key)
+}
+
+func (c *Client) snapshotParentForKey(ctx context.Context, name, key string) (string, error) {
+	raw, err := c.command(ctx, "sudo", "ctr", "--namespace", "default", "snapshots", "--snapshotter", "overlayfs", "info", "--", key).Output()
 	if err != nil {
 		return "", fmt.Errorf("inspect snapshot of %s: %w", name, err)
 	}
 	return snapshotParent(raw, key)
+}
+
+// NativeImageReference holds storage references observed from one exact native
+// record. A nil SnapshotParent means no snapshot key; a non-nil empty parent
+// represents the valid scratch layer chain.
+type NativeImageReference struct {
+	Image, Digest  string
+	SnapshotParent *string
+}
+
+// NativeImageReferences reads the exact full ID of an unnamed container. The
+// image, digest label and snapshot key may all be empty (for example, an
+// interrupted BuildKit executor). No name, label or task-state inference
+// establishes their absence.
+func (c *Client) NativeImageReferences(ctx context.Context, id string) (NativeImageReference, error) {
+	if identifiers.Validate(id) != nil {
+		return NativeImageReference{}, fmt.Errorf("cannot identify image used by container %s", id)
+	}
+	remaining := 8 << 20
+	raw, err := c.nativeMountRead(ctx, &remaining, remaining, "inspect", "--mode", "native", id)
+	if err != nil {
+		return NativeImageReference{}, fmt.Errorf("inspect native container %s: %w", id, err)
+	}
+	defer clear(raw)
+	refs, key, err := nativeImageSnapshot(raw, id)
+	if err != nil || key == "" {
+		return refs, err
+	}
+	parent, err := c.snapshotParentForKey(ctx, id, key)
+	if err != nil {
+		return NativeImageReference{}, err
+	}
+	refs.SnapshotParent = &parent
+	return refs, nil
+}
+
+func nativeImageSnapshot(raw []byte, id string) (NativeImageReference, string, error) {
+	fail := func() (NativeImageReference, string, error) {
+		return NativeImageReference{}, "", fmt.Errorf("cannot identify image used by container %s", id)
+	}
+	var rows []json.RawMessage
+	if json.Unmarshal(raw, &rows) != nil || len(rows) != 1 {
+		return fail()
+	}
+	object, err := nativeMountObject(rows[0], "ID", "Image", "Snapshotter", "SnapshotKey", "Labels")
+	if err != nil {
+		return fail()
+	}
+	actual, err := nativeMountString(object["ID"], true)
+	if err != nil || actual != id {
+		return fail()
+	}
+	// containerd's native record encodes all three string fields and Labels.
+	// Omitted fields and null strings are not proof of empty storage.
+	for _, field := range []string{"Image", "Snapshotter", "SnapshotKey", "Labels"} {
+		if len(object[field]) == 0 {
+			return fail()
+		}
+	}
+	image, imageErr := nativeMountString(object["Image"], false)
+	key, keyErr := nativeMountString(object["SnapshotKey"], false)
+	driver, driverErr := nativeMountString(object["Snapshotter"], false)
+	if imageErr != nil || keyErr != nil || driverErr != nil || key != "" && driver != "overlayfs" {
+		return fail()
+	}
+	var digest string
+	if !bytes.Equal(bytes.TrimSpace(object["Labels"]), []byte("null")) {
+		labels, ok := uniqueInspectionObject(object["Labels"])
+		if !ok {
+			return fail()
+		}
+		digest, err = nativeMountString(labels["nerdctl/image-digest"], false)
+		if err != nil {
+			return fail()
+		}
+	}
+	return NativeImageReference{Image: image, Digest: digest}, key, nil
 }
 
 func snapshotKey(raw []byte) (string, error) {

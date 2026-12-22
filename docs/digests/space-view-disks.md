@@ -87,7 +87,7 @@ hover and popups with fixtures. No live VM measurement is established by them.
 9. <a id="source-9"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L148) — `space.storage` entry; view in `controller_views.go` at L298–L306.
 10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L401) — `newSpaceStorageCmd`; registered in `controller_lifecycle.go` at L49.
 11. <a id="source-11"></a> [collectSpaceStorage](../../cmd/yoloctl/space_storage.go#L150) — measurement budget and partial results.
-12. <a id="source-12"></a> [storage.go](../../internal/container/storage.go#L129-L245) — keyed/global snapshot measurements and strict parsers.
+12. <a id="source-12"></a> [storage.go](../../internal/container/storage.go#L216-L328) — keyed/global snapshot measurements and strict parsers.
 13. <a id="source-13"></a> [storage_usage_linux.go](../../cmd/yoloctl/storage_usage_linux.go#L16-L89) — `diskUsage` allocated-byte walk using mount IDs.
 14. <a id="source-14"></a> [containerd v2.3.3 ctr snapshots](https://github.com/containerd/containerd/blob/v2.3.3/cmd/ctr/commands/snapshots/snapshots.go) — `usageCommand`.
 15. <a id="source-15"></a> [containerd v2.3.3 overlay snapshotter](https://github.com/containerd/containerd/blob/v2.3.3/plugins/snapshots/overlay/overlay.go) — `Usage`.

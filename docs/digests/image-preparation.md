@@ -239,7 +239,7 @@ application replies retain the normal fence contract.
 48. <a id="source-48"></a> [Host image preparation](../../cmd/yoloctl/image_prepare.go#L14-L82) — `renderImagePreparation`, `runImagePrepare`; `newImagePrepareCmd` in `cmd/yoloctl/image.go`, `image.prepare` registry in `cmd/yoloctl/controller_internal.go`, named scope in `spaceOperationIntent`. Verified on `815c0b1174ed5dabe77b2369886ae80b6c351152` and accompanying changes.
 49. <a id="source-49"></a> [Offline rendering and feature fetch](../../internal/agentboximage/prepare.go#L43-L92) — `PrepareComposed`, `RenderComposed`, `ComposedPreparation.BuildContext`.
 50. <a id="source-50"></a> [Public tag publication](../../internal/controller/image_backend.go#L418-L443) — create or update the target.
-51. <a id="source-51"></a> [Image cleanup inventory](../../cmd/yoloctl/storage_gc.go#L32-L93) — protected declarations and runtime images.
+51. <a id="source-51"></a> [Image cleanup inventory](../../cmd/yoloctl/storage_gc.go#L33-L115) — protected declarations and runtime images.
 52. <a id="source-52"></a> [Activity publication classification](../../cmd/yoloctl/chat_activity_post_test.go#L20-L54) — `TestChatActivityClassificationMatchesControllerRegistry` expects a silent classification for `image.prepare`.
 
 53. <a id="source-53"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L53) — `PreflightRecreate`.

@@ -23,9 +23,10 @@ import (
 type gcImageClient interface {
 	ImagesList(context.Context, string) ([]container.Image, error)
 	InspectImages(context.Context, []string) ([]container.ImageDetails, error)
-	List(context.Context, string) ([]container.Container, error)
+	ListAllFull(context.Context) ([]container.Container, error)
 	Inspect(context.Context, string) (*container.Details, error)
 	SnapshotParent(context.Context, string) (string, error)
+	NativeImageReferences(context.Context, string) (container.NativeImageReference, error)
 	ImageRemove(context.Context, string) error
 }
 
@@ -61,14 +62,34 @@ func collectImages(ctx context.Context, c gcImageClient, refs []string, out io.W
 		}
 		eligibleLegacy[name+":latest"] = true
 	}
-	boxes, err := c.List(ctx, "") // includes stopped and non-yoloctl containers
+	boxes, err := c.ListAllFull(ctx) // includes stopped and non-yoloctl containers
 	if err != nil {
 		return 0, fmt.Errorf("inventory containers: %w", err)
 	}
 	parents := map[string]bool{}
 	for _, box := range boxes {
 		if box.Name == "" {
-			return 0, fmt.Errorf("container inventory has an unnamed entry (ID %q)", box.ID)
+			native, err := c.NativeImageReferences(ctx, box.ID)
+			if err != nil {
+				return 0, fmt.Errorf("container inventory has an unnamed entry (ID %q): %w", box.ID, err)
+			}
+			if native.Image != "" {
+				refs = append(refs, native.Image)
+			}
+			if native.Digest != "" {
+				if !storagegc.IsDigestID(native.Digest) {
+					return 0, fmt.Errorf("cannot identify image used by container %s", box.ID)
+				}
+				refs = append(refs, native.Digest)
+			}
+			if native.SnapshotParent != nil {
+				parent := *native.SnapshotParent
+				if parent != "" && !storagegc.IsDigestID(parent) {
+					return 0, fmt.Errorf("container %s has an unknown snapshot parent", box.ID)
+				}
+				parents[parent] = true
+			}
+			continue
 		}
 		details, err := c.Inspect(ctx, box.Name)
 		if err != nil {
