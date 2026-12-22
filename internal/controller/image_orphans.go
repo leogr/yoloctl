@@ -91,3 +91,27 @@ func (s Receipts) ImageOrphans() ([]ImageOrphan, error) {
 	}
 	return facts, nil
 }
+
+// RemoveEndedImageOrphans removes the records of earlier VM starts: no build
+// work survives one. A record of this start, of another disk or without a
+// valid boot identity stays, and an unreadable one is an error.
+func (s *Server) RemoveEndedImageOrphans(boot string) error {
+	if !imageBootIdentity(boot) {
+		return errors.New("verified image boot identity unavailable")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	facts, err := s.Receipts.ImageOrphans()
+	if err != nil {
+		return err
+	}
+	for _, fact := range facts {
+		if fact.DiskID != s.DiskID || !imageBootIdentity(fact.Phase.Incarnation) || fact.Phase.Incarnation == boot {
+			continue
+		}
+		if err := safepath.RemoveFile(s.Receipts.Dir+"/image-orphans", fact.Phase.JobID+".json"); err != nil {
+			return err
+		}
+	}
+	return nil
+}

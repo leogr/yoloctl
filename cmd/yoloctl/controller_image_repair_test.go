@@ -78,3 +78,36 @@ func TestRepairedControllerImageManagerUsesServiceLifetime(t *testing.T) {
 		stop()
 	}
 }
+
+// The first image service after recovery removes the records of builds that an
+// earlier VM start ended. Without recovered records nothing is removed.
+func TestControllerStartRemovesEndedImageOrphans(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("native controller incarnation is Linux-only")
+	}
+	original := newControllerImageBackend
+	t.Cleanup(func() { newControllerImageBackend = original })
+	newControllerImageBackend = func(context.Context) (controllerImageBackend, error) { return &startupImageBackend{}, nil }
+	disk, id := strings.Repeat("a", 32), strings.Repeat("0", 32)
+	server := &controller.Server{Hello: controller.Hello{Space: "work", Generation: "generation"}, DiskID: disk, Receipts: controller.Receipts{Dir: t.TempDir()}}
+	if err := server.Receipts.SaveImageOrphan(controller.Receipt{ID: id, DiskID: disk, Image: &controller.ImagePhase{
+		PrivateVersion: 1, JobID: id, SolveRef: id, PreparedRef: "yoloctl/prepared/" + id, Stage: "build",
+		StableInput: strings.Repeat("1", 64), Attempt: strings.Repeat("2", 64), Incarnation: strings.Repeat("e", 64),
+		AbandonedAt: time.Now().UTC(), Residual: true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		recovered bool
+		want      int
+	}{{false, 1}, {true, 0}} {
+		stop, err := startControllerImages(t.Context(), t.Context(), server, tc.recovered)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop()
+		if facts, err := server.Receipts.ImageOrphans(); err != nil || len(facts) != tc.want {
+			t.Fatalf("recovered %v: %d records, want %d: %v", tc.recovered, len(facts), tc.want, err)
+		}
+	}
+}

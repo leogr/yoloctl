@@ -19,7 +19,7 @@ authorized exec whose command may have run. Setup-complete, a known ungranted
 gate and a recorded completion retain their proven dispositions. Legacy
 `uncertain` and `command-uncertain` records are migrated at startup;
 `acknowledged` stays readable. Nothing is replayed. Ordinary interrupted records are final
-and evictable. Qualified private image ownership stays in strict orphan facts;
+and evictable. Qualified private image ownership stays in strict orphan facts until another verified boot;
 earlier-format unfinished jobs retain a strict residual in their receipt. Their
 first verified boot is recorded without trusting the old incarnation. A later
 verified boot releases the lease and marks the exact alias pending the native

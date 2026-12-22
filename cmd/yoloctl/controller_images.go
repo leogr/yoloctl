@@ -484,6 +484,10 @@ func startControllerImages(serviceCtx, ctx context.Context, s *controller.Server
 			backend.Close()
 			return nil, err
 		}
+		if err := s.RemoveEndedImageOrphans(incarnation); err != nil {
+			backend.Close()
+			return nil, err
+		}
 	}
 	s.Images = jobs
 	var once sync.Once
