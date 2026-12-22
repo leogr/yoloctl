@@ -53,6 +53,10 @@ type Request struct {
 	Present *Present `json:"present,omitempty"`
 
 	ExecMirror bool `json:"exec_mirror,omitempty"`
+
+	// HostTerminal says that Terminal is the person's own shell, not a TUI
+	// tab: a session that ends mid-frame must give the shell its screen back.
+	HostTerminal bool `json:"host_terminal,omitempty"`
 }
 
 // The classes of a presented command: a one-click Run, capped to what a

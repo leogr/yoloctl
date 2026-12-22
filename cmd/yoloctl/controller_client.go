@@ -527,6 +527,7 @@ func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req con
 	localTerminal := ok && term.IsTerminal(int(input.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 	if localTerminal {
 		req.Terminal = true
+		req.HostTerminal = !req.View && os.Getenv("YOLOCTL_TUI") != "1"
 		cols, rows, err := term.GetSize(int(input.Fd()))
 		if err != nil {
 			return err

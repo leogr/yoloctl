@@ -367,6 +367,9 @@ func runPreparedControllerWorker(ctx context.Context, work controller.WorkerInpu
 		defer func() { _ = view.Close() }()
 		ctx = context.WithValue(ctx, controllerViewKey{}, view)
 	}
+	if work.Request.HostTerminal {
+		ctx = context.WithValue(ctx, hostTerminalKey{}, true)
+	}
 	ctx = context.WithValue(ctx, warmKey{}, state)
 	// Set and edit read the run before image preparation. Keep that identity
 	// through the unlocked build, while each re-entry recomputes its plan.

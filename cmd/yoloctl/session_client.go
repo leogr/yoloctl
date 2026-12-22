@@ -43,6 +43,9 @@ var ownedHolderStartupTimeout = 2 * time.Minute
 type preparedSessionBinaryKey struct{}
 type controllerViewKey struct{}
 
+// hostTerminalKey marks a request whose terminal is the person's own shell.
+type hostTerminalKey struct{}
+
 func ensureSessionBinary(ctx context.Context, c *container.Client) error {
 	if space, ok := ctx.Value(preparedSessionBinaryKey{}).(string); ok && space == c.Env() {
 		return nil
@@ -231,7 +234,10 @@ func attachToSession(ctx context.Context, space, name string) error {
 		}()
 	}
 	err = session.Attach(ctx, transport, aio)
-	if reset := postAttachReset(err, term.IsTerminal(int(os.Stdout.Fd())), painted.painted(), embedded); reset != "" {
+	// The worker always counts as embedded: the host filters its OSC 52. Whose
+	// screen it leaves behind is what the request says.
+	inTab := embedded && ctx.Value(hostTerminalKey{}) == nil
+	if reset := postAttachReset(err, term.IsTerminal(int(os.Stdout.Fd())), painted.painted(), inTab); reset != "" {
 		// Drain any partial OSC 52 first: an unterminated escape trailing
 		// the reset would swallow the error/notice printed after it. The
 		// deferred Flush then finds nothing left.

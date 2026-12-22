@@ -45,5 +45,6 @@ const (
 		"\x1b[999;1H" // park on the bottom row, column 0 (clamped)
 
 	SessionEndResetHost = SessionEndResetInPlace +
+		"\x1b[?1004l\x1b[?1l" + // focus reports off, ordinary cursor keys
 		"\x1b[?1049l" // back to the main screen (no-op when already there)
 )

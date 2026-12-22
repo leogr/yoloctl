@@ -83,7 +83,9 @@ exit banner; resizing an exited tab remains local. A console cannot replace
 its command before the old reader and filters finish. Closing releases its
 core; session close kills the local client, whose managed attach detaches from
 the persistent holder. In-place reset preserves the visible screen;
-host-boundary reset also leaves the alternate screen. [9](#source-9)
+host-boundary reset also leaves the alternate screen, focus reports and
+application cursor keys. A `--passthrough` attachment in the person's shell
+gets it from its worker, because the request says `HostTerminal`. [9](#source-9)
 [10](#source-10) [11](#source-11) [23](#source-23) [24](#source-24)
 
 [FACT] Lifecycle tests use real child processes and PTYs to combine sustained
