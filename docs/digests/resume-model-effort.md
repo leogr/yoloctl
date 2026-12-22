@@ -11,7 +11,9 @@ the saved mode. A live join leaves both settings for a later launch.
 including native aliases. On resume, carry takes the conversation's last
 complete selection. Claude carries both a supported effort and a plain
 model ID or neither. agy carries one label when the installed account
-catalog confirms its ID, effort and unambiguous label. An accepted model switch drops both
+catalog confirms its ID, effort and unambiguous label. Without a captured
+catalog it carries the reported label when that names the reported effort.
+An accepted model switch drops both
 values even within the same conversation. Retirement clears them too.
 A silent resume can reuse the pair without showing a new observation. [37](#source-37) [1](#source-1) [2](#source-2) [21](#source-21)
 [10](#source-10) [28](#source-28)
@@ -94,7 +96,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 7. <a id="source-7"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L959-L1004) — `untrackedArgv`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats`.
 9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L212) — `buildInspectModelResolution`, `inspectModelObservation`, `buildInspectReport` (cmd/yoloctl/agentbox_inspect.go L507-L537) and `LiveLaunch` (internal/agentsession/status.go L241, holder proof L475-L495). Verified at `821c3af0d2fa`.
-10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L274-L421) — `trackedLaunch.launch` and `verifiedAgyCarry` at L524.
+10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L274-L421) — `trackedLaunch.launch` and `verifiedAgyCarry` at L531.
 11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L283-L290) — the holder stores the same stats-session digest that it reports through its socket.
 12. <a id="source-12"></a> [Real holder test](../../internal/session/stats_test.go#L410) — `TestModelSelectionMatchesRealHolderStats` compares the published marker and socket response.
 13. <a id="source-13"></a> [Image lookup for inspect](../../cmd/yoloctl/agentbox_inspect.go#L214-L260) — `inspectCodexImageModels`.

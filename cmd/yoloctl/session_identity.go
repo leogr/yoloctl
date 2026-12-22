@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -525,14 +526,18 @@ func (l *trackedLaunch) settleAttached(ctx context.Context, c *container.Client,
 }
 
 // Verify a reported label against this account's captured installation.
-// An ambiguous or changed label cannot carry a different level.
+// An ambiguous or changed label cannot carry a different level. Without a
+// captured list the label is agy's own report, and must name its level.
 func verifiedAgyCarry(ctx context.Context, carried agentsession.Carried) agentsession.Carried {
 	if carried.Model == "" {
 		return agentsession.Carried{}
 	}
 	catalog, version := agyLaunchCatalog(ctx)
 	if len(catalog) == 0 {
-		return agentsession.Carried{}
+		if carried.Effort == "" || !strings.HasSuffix(strings.ToLower(carried.Model), " ("+carried.Effort+")") {
+			return agentsession.Carried{}
+		}
+		return carried
 	}
 	c := catalog.Table(version)
 	m, ok := c.Report("", carried.Model, "")

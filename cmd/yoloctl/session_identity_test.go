@@ -1410,3 +1410,34 @@ func TestCarryAfterModelSwitch(t *testing.T) {
 		t.Fatalf("resume after model switch: %q", argv)
 	}
 }
+
+// Someone may sign in to agy after the box was created: agy then reports its
+// model, but yoloctl has no list of the account's models yet.
+func TestAgyResumeCarriesTheReportedPairWithoutAModelList(t *testing.T) {
+	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	for _, tc := range []struct {
+		label, effort string
+		carried       bool
+	}{
+		{label: "Gemini Carbon (Medium)", effort: "medium", carried: true},
+		{label: "Gemini Carbon (High)", effort: "medium"},
+		{label: "Gemini Carbon", effort: "medium"},
+	} {
+		t.Run(tc.label+"/"+tc.effort, func(t *testing.T) {
+			f := newObserveFixture(t)
+			f.agyModels = nil
+			cfg := agyBox()
+			cfg.Model, cfg.Effort = "neon", "high"
+			learnedAgy(t, f, cfg, id)
+			f.reports[1][0].Model, f.reports[1][0].Effort = tc.label, tc.effort
+			if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			argv := f.starts[1]
+			i := slices.Index(argv, "--model")
+			if !slices.Contains(argv, id) || (i >= 0) != tc.carried || tc.carried && (i+1 >= len(argv) || argv[i+1] != tc.label) {
+				t.Fatalf("resume argv %q, want the reported label carried: %t", argv, tc.carried)
+			}
+		})
+	}
+}

@@ -38,10 +38,13 @@ type observeFixture struct {
 	prepared []string // "gen/previousGone"
 	prepErr  error
 	reports  map[uint64][]observe.Observation
+	// agyModels is the account's captured model list, nil before login.
+	agyModels modelcatalog.AgyCatalog
 }
 
 func newObserveFixture(t *testing.T) *observeFixture {
-	f := &observeFixture{identityFixture: newIdentityFixture(t), bound: true, reports: map[uint64][]observe.Observation{}}
+	f := &observeFixture{identityFixture: newIdentityFixture(t), bound: true, reports: map[uint64][]observe.Observation{},
+		agyModels: modelcatalog.AgyCatalog{{ID: "gemini-3-8-flash-high", Label: agyModelLabel}}}
 	saved := []any{observationBoundFn, prepareObservationFn, readObservationFn, observationOwnerFn}
 	t.Cleanup(func() {
 		observationBoundFn = saved[0].(func(context.Context, *container.Client, *agentbox.Config) (bool, error))
@@ -141,7 +144,7 @@ func (f *observeFixture) planObserved(cfg *agentbox.Config, opts sessionStartOpt
 		return nil, err
 	}
 	ctx := context.WithValue(f.t.Context(), agyLaunchCatalogKey{}, agyCatalogLookup(func() (modelcatalog.AgyCatalog, string) {
-		return modelcatalog.AgyCatalog{{ID: "gemini-3-8-flash-high", Label: agyModelLabel}}, "1.5.3"
+		return f.agyModels, "1.5.3"
 	}))
 	if err := l.launch(ctx, container.New("work"), cfg, kind, f.start(cfg.Name)); err != nil {
 		return nil, err
