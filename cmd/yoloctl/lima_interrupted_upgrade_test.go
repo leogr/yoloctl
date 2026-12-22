@@ -74,16 +74,13 @@ func TestSpaceUpgradeFinishesAfterACutChatInstall(t *testing.T) {
 		}
 	}
 	calls := simulatedLima(t, limaChatGuest)
-	// An invalid cache entry ends the install without a download.
+	// A folder in the archive's place ends the install without a download.
 	cache, err := layout.CacheRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(cache, "lima-chat"), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	archive := filepath.Join(cache, "lima-chat", aircrelease.Pinned().Assets["arm64"].SHA256+".tar.gz")
-	if err := os.WriteFile(archive, []byte("cut"), 0o600); err != nil {
+	if err := os.MkdirAll(archive, 0o700); err != nil {
 		t.Fatal(err)
 	}
 
@@ -148,7 +145,7 @@ func TestSpaceUpgradeFinishesAfterACutChatInstall(t *testing.T) {
 		t.Fatalf("selected build after the interruption: %+v, %v", saved, err)
 	}
 
-	// The archive is still missing: the upgrade says so, and deploys nothing.
+	// The archive is still unusable: the upgrade says so, and deploys nothing.
 	var screen strings.Builder
 	err = runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader(""), &screen)
 	if err == nil || !strings.Contains(err.Error(), "invalid Lima chat cache entry") || len(events) != 0 {

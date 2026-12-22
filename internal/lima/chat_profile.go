@@ -100,11 +100,15 @@ func openChatArchive(ctx context.Context, arch string) (*os.File, error) {
 func cachedChatArchive(ctx context.Context, dir string, asset aircrelease.Asset) (*os.File, error) {
 	path := filepath.Join(dir, asset.SHA256+".tar.gz")
 	if f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0); err == nil {
-		if err := verifyChatArchive(f, asset.SHA256); err != nil {
-			_ = f.Close()
+		err := verifyChatArchive(f, asset.SHA256)
+		if err == nil {
+			return f, nil
+		}
+		_ = f.Close()
+		// The verified download below replaces a damaged copy.
+		if !errors.Is(err, errChatArchiveDigest) {
 			return nil, fmt.Errorf("invalid Lima chat cache entry %s: %w", path, err)
 		}
-		return f, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
@@ -159,6 +163,8 @@ func cachedChatArchive(ctx context.Context, dir string, asset aircrelease.Asset)
 	return f, nil
 }
 
+var errChatArchiveDigest = errors.New("pinned Lima chat archive digest mismatch")
+
 func verifyChatArchive(f *os.File, want string) error {
 	info, err := f.Stat()
 	if err != nil {
@@ -172,7 +178,7 @@ func verifyChatArchive(f *os.File, want string) error {
 		return err
 	}
 	if hex.EncodeToString(h.Sum(nil)) != want {
-		return errors.New("pinned Lima chat archive digest mismatch")
+		return errChatArchiveDigest
 	}
 	_, err = f.Seek(0, io.SeekStart)
 	return err

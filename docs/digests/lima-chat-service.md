@@ -4,7 +4,8 @@ Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying change
 
 [FACT] A fresh Lima VM declares this build's AIRC provisioning revision in
 its template. On the host, creation and replacement first verify the native
-architecture's pinned archive in the cache or download and verify it. An
+architecture's pinned archive in the cache or download and verify it. A
+verified download replaces a cached copy with a wrong digest. An
 existing VM stays intact when the host cannot prepare that archive. The
 controller installer transfers it only when the new guest reports a pending
 profile. The guest verifies the archive for its runtime architecture, installs
