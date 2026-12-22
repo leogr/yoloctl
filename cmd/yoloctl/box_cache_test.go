@@ -49,7 +49,7 @@ func TestBoxCacheClearRequiresKnownStoppedRuntime(t *testing.T) {
 			if err == nil || calls != 0 || n != 0 {
 				t.Fatal("unproved runtime allowed deletion", n, err, calls)
 			}
-			if tc.runtime == boxstate.RuntimeRunning && !strings.Contains(err.Error(), "stop it first") {
+			if tc.runtime == boxstate.RuntimeRunning && !strings.Contains(err.Error(), "stop it first (yoloctl box stop coder --space work) or clear from inside: yoloctl box exec coder --space work -- go clean") {
 				t.Fatal("running refusal omits remedy", err)
 			}
 		})

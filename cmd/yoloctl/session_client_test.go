@@ -87,8 +87,21 @@ func TestPaintedWriterTracksFirstByte(t *testing.T) {
 
 // The plain-shell info line names the box and how to stop it.
 func TestPlainShellInfoNamesTheStop(t *testing.T) {
-	got := plainShellInfo("dev")
-	if !strings.Contains(got, "box dev has no session process") || !strings.Contains(got, "yoloctl box stop dev") {
+	got := plainShellInfo("work", "dev")
+	if !strings.Contains(got, "box dev has no session process") || !strings.Contains(got, "yoloctl box stop dev --space work") {
 		t.Fatal(got)
+	}
+}
+
+// The summary's commands name the space: another one can have the same box.
+func TestSessionSummaryNamesTheSpace(t *testing.T) {
+	for state, want := range map[string]string{
+		"running": "yoloctl box attach dev --space work)",
+		"lost":    "yoloctl box recreate dev --space work)",
+		"none":    "yoloctl box attach dev --space work)",
+	} {
+		if got := sessionSummaryLine(sessionStatus{State: state}, "work", "dev"); !strings.HasSuffix(got, want) {
+			t.Errorf("%s: %s", state, got)
+		}
 	}
 }

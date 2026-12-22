@@ -560,7 +560,7 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 	} else {
 		_, _ = fmt.Fprintf(w, "Landlock: %s\n", landlockSummaryLine(ll))
 	}
-	_, _ = fmt.Fprintf(w, "Session:  %s\n", sessionSummaryLine(sess, d.Name))
+	_, _ = fmt.Fprintf(w, "Session:  %s\n", sessionSummaryLine(sess, querySpace, d.Name))
 	if resolved != nil && resolved.Conversation != nil {
 		_, _ = fmt.Fprintf(w, "Conversation: %s\n", resolved.Conversation.Line())
 		writeConversationModelDetails(w, *resolved)
@@ -2708,20 +2708,20 @@ func ensureAgentboxAbsent(ctx context.Context, space, name string) error {
 		}
 		return asUserError(fmt.Errorf(
 			"box %q already exists in space %q (declared at %s) — create never overwrites an existing box.\n"+
-				"  attach to its agent session:    yoloctl box attach %s\n"+
-				"  reconcile its manifest:         yoloctl box reconcile %s\n"+
-				"  use another name, or remove it: yoloctl box destroy %s",
-			name, space, path, name, name, name))
+				"  attach to its agent session:    yoloctl box attach %s --space %s\n"+
+				"  reconcile its manifest:         yoloctl box reconcile %s --space %s\n"+
+				"  use another name, or remove it: yoloctl box destroy %s --space %s",
+			name, space, path, name, space, name, space, name, space))
 	}
 	if resolved.Runtime == boxstate.RuntimeRunning ||
 		resolved.Runtime == boxstate.RuntimeStopped ||
 		resolved.Runtime == boxstate.RuntimeOrphaned {
 		return asUserError(fmt.Errorf(
 			"box %q already exists in space %q (runtime: %s) — create never reuses an existing box.\n"+
-				"  attach to its agent session:    yoloctl box attach %s\n"+
+				"  attach to its agent session:    yoloctl box attach %s --space %s\n"+
 				"  create it under a different name\n"+
-				"  or remove it first:             yoloctl box destroy %s",
-			name, space, resolved.Runtime, name, name))
+				"  or remove it first:             yoloctl box destroy %s --space %s",
+			name, space, resolved.Runtime, name, space, name, space))
 	}
 	return nil
 }
@@ -2833,10 +2833,10 @@ func startExistingAgentboxContainerPrepared(ctx context.Context, c *container.Cl
 // mode where a newer agent version rejects on-disk state an older one
 // wrote (e.g. codex 0.138 strict-parsing a rules ledger 0.134
 // tolerated). Advisory only; the nonzero exit is still returned.
-func warnPostAutoupdateFailure(agentboxName, agent string, exitCode int) {
-	steps := "yoloctl box recreate " + agentboxName
+func warnPostAutoupdateFailure(space, agentboxName, agent string, exitCode int) {
+	steps := "yoloctl box recreate " + agentboxName + " --space " + space
 	if agent != "" {
-		steps += "\nyoloctl box inspect " + agentboxName + "   # shows the account-derived state dir to inspect/clear"
+		steps += "\nyoloctl box inspect " + agentboxName + " --space " + space + "   # shows the account-derived state dir to inspect/clear"
 	}
 	cliNotice(logging.Session, "the agent in %s exited (status %d) right after an autoupdate. "+
 		"A newer agent version can reject on-disk state written by an older "+

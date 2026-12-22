@@ -73,7 +73,7 @@ func TestSavedDeclarationPermissionWarning(t *testing.T) {
 			ctx := withPreviousBoxPermissions(t.Context(), &next)
 			tc.change(&next)
 			err := savedDeclarationError(ctx, &next, cause)
-			if !strings.Contains(err.Error(), "the previous container may still run with the removed permission(s) until 'yoloctl box reconcile coder' (or recreate/stop) succeeds") || !errors.Is(err, cause) {
+			if !strings.Contains(err.Error(), "the previous container may still run with the removed permission(s) until 'yoloctl box reconcile coder --space work' (or recreate/stop) succeeds") || !errors.Is(err, cause) {
 				t.Fatal(err)
 			}
 			if err := savedDeclarationError(ctx, &next, nil); err != nil {

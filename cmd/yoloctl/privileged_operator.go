@@ -234,7 +234,7 @@ func savedDeclarationError(ctx context.Context, cfg *agentbox.Config, err error)
 	}
 	message := fmt.Errorf("box %s declaration is saved; applying it failed: %w; inspect the current box state and fix the cause before running yoloctl box reconcile %s --space %s to retry", cfg.Name, err, cfg.Name, cfg.Space)
 	if removedDeclarationPermissions(ctx, cfg) {
-		message = fmt.Errorf("%w; the previous container may still run with the removed permission(s) until 'yoloctl box reconcile %s' (or recreate/stop) succeeds", message, cfg.Name)
+		message = fmt.Errorf("%w; the previous container may still run with the removed permission(s) until 'yoloctl box reconcile %s --space %s' (or recreate/stop) succeeds", message, cfg.Name, cfg.Space)
 	}
 	return asUserError(message)
 }

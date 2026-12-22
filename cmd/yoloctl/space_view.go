@@ -92,7 +92,7 @@ func runSpaceView(cmd *cobra.Command, args []string, interval time.Duration, mot
 		}
 	}
 	if !term.IsTerminal(int(os.Stdout.Fd())) || !stdinIsTerminal(cmd.InOrStdin()) {
-		return asUserError(errors.New("space view needs an interactive terminal; use space show or box list for scripts"))
+		return asUserError(fmt.Errorf("space view needs an interactive terminal; use yoloctl space show %s or yoloctl box list --space %s for scripts", space, space))
 	}
 	if _, err := loadRequiredSpaceBootstrap(space); err != nil {
 		return err

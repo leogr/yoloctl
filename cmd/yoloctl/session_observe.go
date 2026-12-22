@@ -239,7 +239,7 @@ func foldableLaunch(rec *agentsession.Record, stoppingSpace bool) bool {
 // observation bind. The profile requires its reporter (session.observe.push),
 // so the box's next recreate brings both; nothing changes a running box.
 func unsupportedObservation(cfg *agentbox.Config) string {
-	return "the container predates agent observation; it starts with the box's next yoloctl box recreate " + cfg.Name
+	return "the container predates agent observation; it starts with the box's next yoloctl box recreate " + cfg.Name + " --space " + cfg.Space
 }
 
 // observationEnv prepares launch generation gen and returns its environment
@@ -253,7 +253,7 @@ func (l *trackedLaunch) observationEnv(ctx context.Context, c *container.Client,
 	bound, err := observationBoundFn(ctx, c, cfg)
 	switch {
 	case errors.Is(err, agentbox.ErrObservationBind):
-		return nil, fmt.Errorf("box %s: %w; nothing was launched — inspect it, or recover with yoloctl box recreate %s", cfg.Name, err, cfg.Name)
+		return nil, fmt.Errorf("box %s: %w; nothing was launched — inspect it, or recover with yoloctl box recreate %s --space %s", cfg.Name, err, cfg.Name, cfg.Space)
 	case err != nil:
 		l.rec.BeginObservation(gen, observe.HealthUnavailable, "cannot inspect the container: "+err.Error())
 		return nil, nil
@@ -269,7 +269,7 @@ func (l *trackedLaunch) observationEnv(ctx context.Context, c *container.Client,
 	}
 	dropped, err := prepareObservationFn(dir, gen, uid, gid, previousGone)
 	if errors.Is(err, observe.ErrRootUnverified) {
-		return nil, fmt.Errorf("box %s binds an agent observation root that cannot be verified (%v); nothing was launched — inspect it, or recover with yoloctl box recreate %s", cfg.Name, err, cfg.Name)
+		return nil, fmt.Errorf("box %s binds an agent observation root that cannot be verified (%v); nothing was launched — inspect it, or recover with yoloctl box recreate %s --space %s", cfg.Name, err, cfg.Name, cfg.Space)
 	}
 	if err != nil {
 		l.rec.BeginObservation(gen, observe.HealthUnavailable, err.Error())
@@ -394,7 +394,7 @@ var prepareUntrackedObservationFn = observe.PrepareLaunch
 func prepareUntrackedObservation(ctx context.Context, c *container.Client, cfg *agentbox.Config, token, retain string) ([]string, error) {
 	bound, err := observationBoundFn(ctx, c, cfg)
 	if errors.Is(err, agentbox.ErrObservationBind) {
-		return nil, fmt.Errorf("box %s: %w; nothing was launched — inspect it, or recover with yoloctl box recreate %s", cfg.Name, err, cfg.Name)
+		return nil, fmt.Errorf("box %s: %w; nothing was launched — inspect it, or recover with yoloctl box recreate %s --space %s", cfg.Name, err, cfg.Name, cfg.Space)
 	}
 	if err != nil || !bound {
 		return nil, nil
@@ -407,7 +407,7 @@ func prepareUntrackedObservation(ctx context.Context, c *container.Client, cfg *
 	selector := observe.LaunchSelector(token)
 	err = prepareUntrackedObservationFn(dir, selector, retain, uid, gid)
 	if errors.Is(err, observe.ErrRootUnverified) {
-		return nil, fmt.Errorf("box %s binds an agent observation root that cannot be verified (%v); nothing was launched — inspect it, or recover with yoloctl box recreate %s", cfg.Name, err, cfg.Name)
+		return nil, fmt.Errorf("box %s binds an agent observation root that cannot be verified (%v); nothing was launched — inspect it, or recover with yoloctl box recreate %s --space %s", cfg.Name, err, cfg.Name, cfg.Space)
 	}
 	if err != nil {
 		return nil, nil

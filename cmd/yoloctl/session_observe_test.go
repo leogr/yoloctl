@@ -231,7 +231,7 @@ func TestLaunchCarriesTheGenerationOnlyWhenObservable(t *testing.T) {
 	g := newObserveFixture(t)
 	g.bound = false
 	rec, _ = g.planObserved(claudeBox(), sessionStartOptions{})
-	want := "the container predates agent observation; it starts with the box's next yoloctl box recreate coder"
+	want := "the container predates agent observation; it starts with the box's next yoloctl box recreate coder --space work"
 	if rec.Observed.Health != string(observe.HealthUnsupported) || rec.Observed.Detail != want {
 		t.Fatalf("an old container names its recreate: %+v", rec.Observed)
 	}

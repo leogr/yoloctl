@@ -196,7 +196,7 @@ func (s *Server) serveExecControl(ctx context.Context, conn net.Conn, wire *Wire
 	if req.Method == ExecAttachMethod {
 		e = s.execs.get(req.Args[1])
 		if e == nil || e.box != req.Args[0] {
-			refusal(errors.New("exec is no longer running on this box; check yoloctl box session"))
+			refusal(execGone(req.Space, req.Args[0]))
 			return
 		}
 	}

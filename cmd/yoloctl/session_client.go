@@ -397,7 +397,7 @@ func ensureAndAttachSession(ctx context.Context, c *container.Client, space, nam
 	if shouldWarnPostAutoupdate(agentUpdated, attachErr) {
 		var se *session.ExitError
 		if errors.As(attachErr, &se) {
-			warnPostAutoupdateFailure(name, agentName, se.Status)
+			warnPostAutoupdateFailure(space, name, agentName, se.Status)
 		}
 	}
 	return attachErr
@@ -517,8 +517,8 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			}
 		}
 		return "", asUserError(fmt.Errorf(
-			"no box %q in space %q — create one with `yoloctl box create %s --agent AGENT`",
-			name, space, name))
+			"no box %q in space %q — create one with `yoloctl box create %s --space %s --agent AGENT`",
+			name, space, name, space))
 	}
 	if resolved.Declaration == boxstate.DeclarationInvalid {
 		return "", asUserError(fmt.Errorf("box %q declaration is invalid: %s", name, resolved.ConfigError))
@@ -796,7 +796,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	}
 	start := func(argv []string, token string, selection *session.ModelSelection, resumeID string) (*controller.ListenerStart, error) {
 		if !managed {
-			cliInfo(logging.Session, "%s", plainShellInfo(name))
+			cliInfo(logging.Session, "%s", plainShellInfo(space, name))
 		}
 		prepared, err := prepareRun()
 		if err != nil {
@@ -1124,17 +1124,17 @@ type sessionStatus struct {
 
 // sessionSummaryLine renders a sessionStatus for the human-readable
 // `box show` view.
-func sessionSummaryLine(s sessionStatus, name string) string {
+func sessionSummaryLine(s sessionStatus, space, name string) string {
 	switch s.State {
 	case "running":
-		return fmt.Sprintf("running (join it: yoloctl box attach %s)", name)
+		return fmt.Sprintf("running (join it: yoloctl box attach %s --space %s)", name, space)
 	case "exited":
 		return fmt.Sprintf("session exited with status %d at %s (next attach starts fresh)",
 			s.ExitCode, s.ExitedAt.Format(time.RFC3339))
 	case "lost":
-		return fmt.Sprintf("lost — holder died, session unrecoverable (recover: yoloctl box recreate %s)", name)
+		return fmt.Sprintf("lost — holder died, session unrecoverable (recover: yoloctl box recreate %s --space %s)", name, space)
 	default:
-		return "none (start one: yoloctl box attach " + name + ")"
+		return "none (start one: yoloctl box attach " + name + " --space " + space + ")"
 	}
 }
 
@@ -1352,8 +1352,8 @@ var removeVMMarkerFn = func(ctx context.Context, c *container.Client, name strin
 
 // plainShellInfo is the info line of an attach that starts a box's plain
 // shell (no agent, no session_command): the box does not stop with it.
-func plainShellInfo(name string) string {
-	return fmt.Sprintf("box %s has no session process: this shell is temporary and the box keeps running after it (stop it with: yoloctl box stop %s)", name, name)
+func plainShellInfo(space, name string) string {
+	return fmt.Sprintf("box %s has no session process: this shell is temporary and the box keeps running after it (stop it with: yoloctl box stop %s --space %s)", name, name, space)
 }
 
 // sessionStartMode is how a managed session starts in a box's current run

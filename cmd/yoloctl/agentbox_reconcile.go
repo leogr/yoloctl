@@ -1421,7 +1421,7 @@ func setMounts(cfg *agentbox.Config, mounts []agentbox.Mount, specs []string) (b
 			cfg.Mounts[at].Size = m.Size
 			mutated = true
 		default:
-			return false, asUserError(fmt.Errorf("--mount %q: the box already declares a different mount at %s; use box edit to change or remove it", spec(i), m.Target))
+			return false, asUserError(fmt.Errorf("--mount %q: the box already declares a different mount at %s; use yoloctl box edit %s --space %s to change or remove it", spec(i), m.Target, cfg.Name, cfg.Space))
 		}
 	}
 	return mutated, nil

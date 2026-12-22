@@ -37,7 +37,7 @@ func TestRoleSelectionAndEdits(t *testing.T) {
 		t.Fatal("unrelated edit reread the source")
 	}
 	edited.RoleText = new(string)
-	if err := SelectEditedRole(&c, &edited); err == nil || !strings.Contains(err.Error(), "role_text is written by yoloctl") {
+	if err := SelectEditedRole(&c, &edited); err == nil || !strings.Contains(err.Error(), "role_text is written by yoloctl; to refresh it run yoloctl box set worker --space dev --role ") {
 		t.Fatal("accepted injected role")
 	}
 	if err := SelectRole(&edited); err != nil || *edited.RoleText != "next" {

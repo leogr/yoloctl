@@ -37,10 +37,10 @@ func TestCLIReportsToTheProcessStderrAreLogRecords(t *testing.T) {
 func TestPostAutoupdateHintIsALogRecord(t *testing.T) {
 	var logs bytes.Buffer
 	t.Cleanup(bindCLITestLogger(t, &logs))
-	warnPostAutoupdateFailure("coder", "codex", 1)
+	warnPostAutoupdateFailure("work", "coder", "codex", 1)
 	want := "notice: session: the agent in coder exited (status 1) right after an autoupdate."
 	if got := logs.String(); !strings.HasPrefix(got, want) ||
-		!strings.Contains(got, "\n  yoloctl box recreate coder\n  yoloctl box inspect coder   # shows") {
+		!strings.Contains(got, "\n  yoloctl box recreate coder --space work\n  yoloctl box inspect coder --space work   # shows") {
 		t.Fatalf("record %q", got)
 	}
 }

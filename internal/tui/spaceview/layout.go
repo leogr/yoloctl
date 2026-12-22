@@ -594,7 +594,7 @@ func (b *builder) body(w int, f *frame) []line {
 	}
 	f.cols = cols
 	if len(boxes) == 0 && inv.BoxesError == "" {
-		msg := "no boxes in this space yet · yoloctl box create NAME --agent AGENT --account ACCOUNT"
+		msg := "no boxes in this space yet · yoloctl box create NAME --space " + m.opts.Space + " --agent AGENT --account ACCOUNT"
 		if m.filter != "" {
 			msg = "no boxes match the filter " + m.filter
 		}

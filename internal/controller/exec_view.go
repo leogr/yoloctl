@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -44,6 +45,7 @@ type execRegistry struct {
 
 type execRun struct {
 	owner                 Principal
+	space                 string
 	box, token, requestID string
 	target                ExecTarget
 	ctx                   context.Context
@@ -95,7 +97,7 @@ func (r *execRegistry) prepare(ctx context.Context, req Request, p Principal) *e
 	shared := slices.Equal(req.Flags["share"], []string{"true"})
 	// Request IDs are client supplied and may be reused after a receipt
 	// settles. A public view ID names one admission even in that case.
-	e := &execRun{owner: p, box: req.Args[0], token: rand.Text(), requestID: req.ID, ctx: ctx,
+	e := &execRun{owner: p, space: req.Space, box: req.Args[0], token: rand.Text(), requestID: req.ID, ctx: ctx,
 		info: ExecInfo{ID: req.ID + "-" + rand.Text()}, shared: shared, active: shared,
 		changed: make(chan struct{}), control: make(chan Frame, execQueue), readers: make(map[*execReader]struct{})}
 	r.runs[e.info.ID] = e
@@ -198,11 +200,15 @@ func (e *execRun) takeSpool() *os.File {
 	return nil
 }
 
+func execGone(space, box string) error {
+	return fmt.Errorf("exec is no longer running on this box; check yoloctl box session %s --space %s", box, space)
+}
+
 func (e *execRun) subscribe(box string, target ExecTarget, interactive bool) (*execReader, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if !e.discoverable() || box != e.box || target != e.target {
-		return nil, errors.New("exec is no longer running on this box; check yoloctl box session")
+		return nil, execGone(e.space, box)
 	}
 	if interactive && !e.info.PTY {
 		return nil, errors.New("--interactive requires an exec that already has a PTY")

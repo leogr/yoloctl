@@ -210,8 +210,8 @@ func selectAgentUpdateTargets(ctx context.Context, c *container.Client, profileN
 			if actualAgent == "" {
 				return nil, nil, asUserError(fmt.Errorf(
 					"box %q has no yoloctl.agent label (created without --agent or by an older build); "+
-						"recreate it with `box create %s --agent %s` to participate in `agent update`",
-					agentboxName, agentboxName, profileName))
+						"recreate it with `yoloctl box create %s --space %s --agent %s` to participate in `agent update`",
+					agentboxName, agentboxName, spaceName, profileName))
 			}
 			return nil, nil, asUserError(fmt.Errorf(
 				"box %q has yoloctl.agent=%s, not %s — refusing to update with the %s package",
@@ -237,8 +237,8 @@ func selectAgentUpdateTargets(ctx context.Context, c *container.Client, profileN
 	if len(targets) == 0 && len(skipped) == 0 {
 		return nil, nil, asUserError(fmt.Errorf(
 			"no boxes with yoloctl.agent=%s in space %s "+
-				"(create one with `yoloctl box create <name> --agent %s`)",
-			profileName, spaceName, profileName))
+				"(create one with `yoloctl box create <name> --space %s --agent %s`)",
+			profileName, spaceName, spaceName, profileName))
 	}
 	sort.Strings(targets)
 	sort.Slice(skipped, func(i, j int) bool { return skipped[i].Name < skipped[j].Name })

@@ -37,10 +37,10 @@ const (
 const codexRequirementsOverwriteNotice = "yoloctl overwrote the unverified Codex file model-resolution/requirements.toml for box %s."
 
 var (
-	errCodexRequirementsExplicitMount = errors.New("Codex reserves data_mounts.model-resolution. Remove that entry or the feature that declares it.")                                    //nolint:staticcheck // shown to the person as written
-	errCodexRequirementsMasked        = errors.New("A mount covers /etc/codex/requirements.toml. Remove the mount or move its target.")                                                  //nolint:staticcheck // shown to the person as written
-	errCodexRequirementsIncompatible  = errors.New("The image requirements cannot be combined with the Codex prompt. Choose a compatible image with yoloctl box set BOX --image IMAGE.") //nolint:staticcheck // shown to the person as written
-	ErrCodexRequirementsUnsupported   = errors.New("The image does not support managed Codex requirements. Choose a compatible image with yoloctl box set BOX --image IMAGE.")           //nolint:staticcheck // shown to the person as written
+	errCodexRequirementsExplicitMount = errors.New("Codex reserves data_mounts.model-resolution. Remove that entry or the feature that declares it.")                                                  //nolint:staticcheck // shown to the person as written
+	errCodexRequirementsMasked        = errors.New("A mount covers /etc/codex/requirements.toml. Remove the mount or move its target.")                                                                //nolint:staticcheck // shown to the person as written
+	errCodexRequirementsIncompatible  = errors.New("The image requirements cannot be combined with the Codex prompt. Choose a compatible image with yoloctl box set BOX --space SPACE --image IMAGE.") //nolint:staticcheck // shown to the person as written
+	ErrCodexRequirementsUnsupported   = errors.New("The image does not support managed Codex requirements. Choose a compatible image with yoloctl box set BOX --space SPACE --image IMAGE.")           //nolint:staticcheck // shown to the person as written
 	errCodexUnverified                = errors.New("unverified Codex requirements")
 )
 

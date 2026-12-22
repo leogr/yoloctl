@@ -133,9 +133,10 @@ composed image on the refreshed base and recreate it.`,
 			}
 			cliNotice(logging.Builder,
 				"Existing boxes and composed images keep the previous base. "+
-					"Run `yoloctl box reconcile BOX --rebuild` for each affected box to rebuild its composed image on this base and recreate it; "+
-					"a plain `yoloctl box recreate BOX` reuses an existing composed image. "+
-					"`yoloctl agent update AGENT` refreshes only the agent CLI in running boxes.")
+					"Run `yoloctl box reconcile BOX --space %s --rebuild` for each affected box to rebuild its composed image on this base and recreate it; "+
+					"a plain `yoloctl box recreate BOX --space %s` reuses an existing composed image. "+
+					"`yoloctl agent update AGENT --space %s` refreshes only the agent CLI in running boxes.",
+				spaceName, spaceName, spaceName)
 			return nil
 		},
 	}

@@ -190,6 +190,7 @@ func collectImages(ctx context.Context, c gcImageClient, refs []string, out io.W
 }
 
 type storageCollector struct {
+	space   string
 	disk    func() (storagegc.Disk, error)
 	reserve func() buildReserveRead
 	images  func(context.Context, []string) (int, error)
@@ -198,6 +199,7 @@ type storageCollector struct {
 
 func nativeStorageCollector(space string, out io.Writer, legacyAliases ...string) storageCollector {
 	return storageCollector{
+		space:   space,
 		disk:    storagegc.RootDisk,
 		reserve: func() buildReserveRead { return readBuildReserve(space) },
 		images: func(ctx context.Context, extra []string) (int, error) {
@@ -320,7 +322,7 @@ waiting:
 		return cleanupRemovalError(removed, err)
 	}
 	if !reserve.Reserve.Admits(disk) {
-		return fmt.Errorf("VM system disk has %.1f GiB free after cleanup; at least %.1f GiB is required before a build or pull (%s); retained images and box data were preserved; see yoloctl space storage, adjust the cap with yoloctl space storage set, or increase the VM system disk; %s", gib(disk.Available), gib(reserve.Reserve.AdmissionFree(disk)), reserve.description(), storageCacheRemedy)
+		return fmt.Errorf("VM system disk has %.1f GiB free after cleanup; at least %.1f GiB is required before a build or pull (%s); retained images and box data were preserved; see %s, adjust the cap with yoloctl space storage set %s, or increase the VM system disk; %s", gib(disk.Available), gib(reserve.Reserve.AdmissionFree(disk)), reserve.description(), storageUsageCommand(c.space), c.space, storageCacheRemedy(c.space))
 	}
 	return nil
 }

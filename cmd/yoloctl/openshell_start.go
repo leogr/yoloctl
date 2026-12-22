@@ -47,7 +47,7 @@ func closeNativeStart(prepared nativePreparedStart) {
 func startAndReconcileExistingAgentbox(ctx context.Context, client *container.Client, cfg *agentbox.Config, prepared nativePreparedStart, inspector agentbox.StateInspector, applier agentbox.Applier) error {
 	if err := startExistingAgentboxContainerPrepared(ctx, client, cfg, prepared); err != nil {
 		if isContainerGone(err) {
-			return asUserError(fmt.Errorf("box %q has no container to start in space %q — materialize it from its declaration: yoloctl box start %s", cfg.Name, cfg.Space, cfg.Name))
+			return asUserError(fmt.Errorf("box %q has no container to start in space %q — materialize it from its declaration: yoloctl box start %s --space %s", cfg.Name, cfg.Space, cfg.Name, cfg.Space))
 		}
 		return err
 	}

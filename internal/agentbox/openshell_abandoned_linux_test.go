@@ -266,7 +266,7 @@ func TestAbandonedFirstStartStartAndRemovalAgree(t *testing.T) {
 			text := describeMissingRuntimeSelection(t.Context(), startEnv, abandonedMissing(t)).Error()
 			prepared, err := prepareAbandonedFirstStartRemoval(t.Context(), removalEnv, "fixture", abandonedMissing(t).ContainerID, abandonedMissing(t))
 			if tc.reason == "" {
-				if err != nil || !strings.HasSuffix(text, "its first start was interrupted before it finished. yoloctl box recreate fixture creates it again") {
+				if err != nil || !strings.HasSuffix(text, "its first start was interrupted before it finished. yoloctl box recreate fixture --space trial creates it again") {
 					t.Fatalf("an admitted box: start %q, removal %v", text, err)
 				}
 				if err := prepared.Close(); err != nil {
@@ -402,7 +402,7 @@ func TestAbandonedFirstStartRemovalFailureTexts(t *testing.T) {
 	if text := refused(t, nil); !strings.HasSuffix(text, "Box fixture was not removed; its container is still there, stopped") {
 		t.Fatal(text)
 	}
-	if text := refused(t, errors.New("engine unavailable")); !strings.HasSuffix(text, "Box fixture's container may or may not have been removed; its state could not be confirmed. yoloctl box show fixture shows it") {
+	if text := refused(t, errors.New("engine unavailable")); !strings.HasSuffix(text, "Box fixture's container may or may not have been removed; its state could not be confirmed. yoloctl box show fixture --space trial shows it") {
 		t.Fatal(text)
 	}
 	r := &abandonedRecorder{t: t}
@@ -415,7 +415,7 @@ func TestAbandonedFirstStartRemovalFailureTexts(t *testing.T) {
 	if err == nil || hasAnyStep(r.steps, abandonedEffects[1:]...) {
 		t.Fatalf("cleanup continued past a failed leftover check: %v %v", err, r.steps)
 	}
-	if text := removal.DescribeBoxFailure(t.Context(), err).Error(); !strings.HasSuffix(text, "Box fixture's container was removed; the rest of its interrupted first start's cleanup was not finished, and its runtime folder was left in place. yoloctl box recreate fixture creates the box again; yoloctl box destroy fixture removes it") {
+	if text := removal.DescribeBoxFailure(t.Context(), err).Error(); !strings.HasSuffix(text, "Box fixture's container was removed; the rest of its interrupted first start's cleanup was not finished, and its runtime folder was left in place. yoloctl box recreate fixture --space trial creates the box again; yoloctl box destroy fixture --space trial removes it") {
 		t.Fatal(text)
 	}
 }
@@ -433,7 +433,7 @@ func TestAbandonedFirstStartWithoutASocketDirectory(t *testing.T) {
 	}
 	t.Run("missing throughout", func(t *testing.T) {
 		start, removal := &abandonedRecorder{t: t, socketOpen: missingDirectory}, &abandonedRecorder{t: t, socketOpen: missingDirectory}
-		if text := describeMissingRuntimeSelection(t.Context(), start.env(), abandonedMissing(t)).Error(); !strings.HasSuffix(text, "yoloctl box recreate fixture creates it again") {
+		if text := describeMissingRuntimeSelection(t.Context(), start.env(), abandonedMissing(t)).Error(); !strings.HasSuffix(text, "yoloctl box recreate fixture --space trial creates it again") {
 			t.Fatalf("start: %s", text)
 		}
 		prepared := preparedAbandonedRemoval(t, removal)

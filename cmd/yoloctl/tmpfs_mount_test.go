@@ -126,8 +126,8 @@ func TestBoxSetTmpfsMount(t *testing.T) {
 	before := readManifest(t, path)
 	for specs, refusal := range map[string]string{
 		"tmpfs:/tmp/b:size=1g|tmpfs:/tmp/b:size=2g": `--mount "tmpfs:/tmp/b:size=2g": /tmp/b is also given as "tmpfs:/tmp/b:size=1g" in this request; pass one mount per target`,
-		"tmpfs:/ref:size=1g":                        `--mount "tmpfs:/ref:size=1g": the box already declares a different mount at /ref; use box edit to change or remove it`,
-		ref + ":/tmp/yolo-ci":                       "the box already declares a different mount at /tmp/yolo-ci; use box edit",
+		"tmpfs:/ref:size=1g":                        `--mount "tmpfs:/ref:size=1g": the box already declares a different mount at /ref; use yoloctl box edit coder --space default to change or remove it`,
+		ref + ":/tmp/yolo-ci":                       "the box already declares a different mount at /tmp/yolo-ci; use yoloctl box edit coder --space default",
 		"/elsewhere:/ref:ro":                        "the box already declares a different mount at /ref",
 		"tmpfs:/ref/inner:size=1g":                  "mount target /ref/inner conflicts with /ref; choose another target",
 		"tmpfs:/run/yoloctl:size=1g":                "mount target /run/yoloctl conflicts with",

@@ -501,7 +501,7 @@ esac
 				}
 				fallthrough
 			default:
-				want := "needs recreation, run box recreate ordinary"
+				want := "needs recreation, run yoloctl box recreate ordinary --space " + b.Space
 				if kept {
 					want = remedy
 				}

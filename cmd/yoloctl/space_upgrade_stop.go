@@ -217,7 +217,7 @@ func runControllerUpgradeStop(ctx context.Context, req controller.Request, out, 
 		if !upgradeNeedsRecreation(view) {
 			return json.NewEncoder(out).Encode(upgradeFinalStopResult{})
 		}
-		remedy = "needs recreation, run box recreate " + target.Name
+		remedy = "needs recreation, run yoloctl box recreate " + target.Name + " --space " + req.Space
 		if damage := boxstate.ProgramSetDamageMessage(view.Reasons); damage != "" {
 			remedy = damage
 		}
@@ -319,7 +319,7 @@ func ordinaryUpgradeStopRows(rows []spaceUpgradeRow) map[string]upgradeStopRow {
 		if !row.finalStop || row.drift.Upgrade == nil || row.box.Config == nil {
 			continue
 		}
-		remedy := "needs recreation, run box recreate " + row.box.Name
+		remedy := "needs recreation, run yoloctl box recreate " + row.box.Name + " --space " + row.box.Config.Space
 		if row.damage != "" {
 			remedy = row.damage
 		}

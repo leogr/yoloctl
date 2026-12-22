@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -30,18 +33,18 @@ func TestDiskReserveWarningUsesPreflightThreshold(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			storageWarningDisk = func() (storagegc.Disk, error) { return tc.disk, tc.err }
-			note := diskReserveWarning()
+			note := diskReserveWarning("work")
 			if (note != "") != tc.warn {
 				t.Fatalf("notice=%q", note)
 			}
 			if tc.warn {
-				for _, want := range []string{"box cache clear BOX", "ordinary recreate keeps it", "box recreate BOX discards non-bound files"} {
+				for _, want := range []string{"yoloctl box cache clear BOX --space work", "ordinary recreate keeps it", "yoloctl box recreate BOX --space work discards non-bound files"} {
 					if !strings.Contains(note, want) {
 						t.Errorf("missing cache remedy %q: %s", want, note)
 					}
 				}
 			}
-			if tc.warn && (!strings.Contains(note, "19.0 GiB free") || !strings.Contains(note, "needs 20.0 GiB") || !strings.Contains(note, "yoloctl space storage")) {
+			if tc.warn && (!strings.Contains(note, "19.0 GiB free") || !strings.Contains(note, "needs 20.0 GiB") || !strings.Contains(note, "yoloctl space storage work")) {
 				t.Fatal(note)
 			}
 		})
@@ -103,5 +106,47 @@ func TestHostDiskWarningIsAnOptionalExistingAdminPing(t *testing.T) {
 		if calls != 1 || strings.Contains(out.String(), "VM system disk:") == failed {
 			t.Fatalf("failed=%v calls=%d out=%q", failed, calls, out.String())
 		}
+	}
+}
+
+// Both low-disk messages must suggest the command that reads the usage, also
+// for a space named like its subcommand.
+func TestLowDiskAdviceReadsTheUsage(t *testing.T) {
+	low := func() (storagegc.Disk, error) {
+		return storagegc.Disk{Total: 100 * testGiB, Available: testGiB}, nil
+	}
+	old := storageWarningDisk
+	t.Cleanup(func() { storageWarningDisk = old })
+	storageWarningDisk = low
+	for _, space := range []string{"work", "set"} {
+		synctest.Test(t, func(t *testing.T) {
+			defer bindCLITestLogger(t, io.Discard)()
+			refused := storageCollector{
+				space: space, disk: low,
+				reserve: func() buildReserveRead { return reserveReadFor(t, nil) },
+				images:  func(context.Context, []string) (int, error) { return 0, nil },
+				cache:   func(context.Context, uint64) error { return nil },
+			}.beforeBuild(t.Context(), nil, io.Discard)
+			if refused == nil {
+				t.Fatal("the build was not refused")
+			}
+			for message, end := range map[string]string{diskReserveWarning(space): " to identify", refused.Error(): ", adjust"} {
+				_, advice, _ := strings.Cut(message, "see yoloctl ")
+				line, _, found := strings.Cut(advice, end)
+				if !found {
+					t.Fatalf("no advice in %q", message)
+				}
+				cmd, args, err := newClientRootCmd().Find(strings.Fields(line))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := cmd.ParseFlags(args); err != nil {
+					t.Fatal(err)
+				}
+				if got := cmd.Flags().Args(); cmd.CommandPath() != "yoloctl space storage" || !slices.Equal(got, []string{space}) {
+					t.Errorf("%q runs %q with %q", line, cmd.CommandPath(), got)
+				}
+			}
+		})
 	}
 }

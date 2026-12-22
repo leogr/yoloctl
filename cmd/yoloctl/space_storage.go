@@ -605,6 +605,6 @@ func writeSpaceStorage(w io.Writer, space string, r *storageReport, now time.Tim
 	for _, e := range r.Errors {
 		_, _ = fmt.Fprintf(w, "unavailable: %s: %s\n", e.Item, e.Reason)
 	}
-	_, err := fmt.Fprintf(w, "cache remedies: %s\nmeasured %s\n", storageCacheRemedy, timefmt.Clock(r.MeasuredAt.Local(), now, "15:04:05"))
+	_, err := fmt.Fprintf(w, "cache remedies: %s\nmeasured %s\n", storageCacheRemedy(space), timefmt.Clock(r.MeasuredAt.Local(), now, "15:04:05"))
 	return err
 }

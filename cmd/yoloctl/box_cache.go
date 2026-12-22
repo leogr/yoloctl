@@ -95,7 +95,7 @@ func clearStoppedBoxCache(ctx context.Context, space, name string, observe func(
 	}
 	switch box.Runtime {
 	case boxstate.RuntimeRunning:
-		return 0, fmt.Errorf("box %s is running; stop it first (yoloctl box stop %s) or clear from inside: yoloctl box exec %s -- go clean -cache -modcache", name, name, name)
+		return 0, fmt.Errorf("box %s is running; stop it first (yoloctl box stop %s --space %s) or clear from inside: yoloctl box exec %s --space %s -- go clean -cache -modcache", name, name, space, name, space)
 	case boxstate.RuntimeStopped:
 		if box.Container == nil || !inventoryConfirmsStopped(box.Container.Status) {
 			return 0, errors.New("container status does not affirm that it is stopped; cache retained")

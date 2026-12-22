@@ -27,7 +27,16 @@ var storageWarningReserve = func() buildReserveRead {
 	return buildReserveRead{Err: errors.New("native space context unavailable")}
 }
 
-func diskReserveWarning() string {
+// storageUsageCommand shows what fills a space's disk. A space can be named
+// set, like the subcommand that changes the cap.
+func storageUsageCommand(space string) string {
+	if space == "set" {
+		return "yoloctl space storage -- set"
+	}
+	return "yoloctl space storage " + space
+}
+
+func diskReserveWarning(space string) string {
 	disk, err := storageWarningDisk()
 	if err != nil || disk.Total == 0 || disk.Available > disk.Total {
 		return ""
@@ -36,8 +45,8 @@ func diskReserveWarning() string {
 	if reserve.Reserve.Admits(disk) {
 		return ""
 	}
-	return fmt.Sprintf("VM system disk: %.1f GiB free; image preparation needs %.1f GiB (%s); see yoloctl space storage to identify large boxes and free their caches",
-		gib(disk.Available), gib(reserve.Reserve.AdmissionFree(disk)), reserve.description()) + "; " + storageCacheRemedy
+	return fmt.Sprintf("VM system disk: %.1f GiB free; image preparation needs %.1f GiB (%s); see %s to identify large boxes and free their caches",
+		gib(disk.Available), gib(reserve.Reserve.AdmissionFree(disk)), reserve.description(), storageUsageCommand(space)) + "; " + storageCacheRemedy(space)
 }
 
 // Run once per admitted worker, not once per image-warming/apply pass. Internal
@@ -54,7 +63,7 @@ func warnControllerDisk(req controller.Request) {
 			return
 		}
 	}
-	if note := diskReserveWarning(); note != "" {
+	if note := diskReserveWarning(req.Space); note != "" {
 		cliWarn(logging.Storage, "%s", note)
 	}
 }

@@ -1135,7 +1135,7 @@ func TestSpaceUpgradeDeclinedOrUnansweredMigrationStopsOldRun(t *testing.T) {
 				t.Fatalf("actions %v, error %v, want %s and error %v", calls, err, tc.want, tc.wantError)
 			}
 			if tc.want == "stop" {
-				if out := logs.String(); !strings.Contains(out, upgradeStopWarning) || !strings.Contains(out, "stopped: needs recreation, run box recreate older") || (!tc.wantError && !strings.Contains(out, "Replacements declined for 1 box.")) {
+				if out := logs.String(); !strings.Contains(out, upgradeStopWarning) || !strings.Contains(out, "stopped: needs recreation, run yoloctl box recreate older --space test") || (!tc.wantError && !strings.Contains(out, "Replacements declined for 1 box.")) {
 					t.Fatalf("declined migration output: %s", out)
 				}
 			}

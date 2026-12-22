@@ -469,7 +469,7 @@ func serveController(ctx context.Context) (result error) {
 	server := &controller.Server{
 		Hello:      controller.Hello{Protocol: controller.ProtocolVersion, Bundle: c.Bundle, Space: c.Space, Generation: c.Generation},
 		Operations: controllerOperations, Execute: controller.RunWorker,
-		StorageWarning: diskReserveWarning,
+		StorageWarning: func() string { return diskReserveWarning(c.Space) },
 		PostChatSystem: systemPoster.post,
 		Receipts:       controller.Receipts{Dir: filepath.Join(meta, "receipts")},
 		Maintenance:    func() error { return safepath.WriteFile(meta, "maintenance", []byte(c.Generation), 0o600) },

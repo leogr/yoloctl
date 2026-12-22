@@ -121,7 +121,7 @@ func (a LiveApplier) prepareNativeContainerRemoval(ctx context.Context, name, ci
 	}
 	result := &NativeContainerRemoval{cid: cid, close: closeOwned}
 	result.describe = func(c context.Context, failure error) error {
-		return describeRemovalFailure(c, a.Client.Inspect, name, cid, failure)
+		return describeRemovalFailure(c, a.Client.Inspect, a.Client.Env(), name, cid, failure)
 	}
 	var d *nativeDestroy
 	d = &nativeDestroy{

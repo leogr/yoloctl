@@ -49,6 +49,7 @@ func TestBuildReservePreflightKeepsCleanupAndCancellation(t *testing.T) {
 					defer stop()
 				}
 				collector := storageCollector{
+					space: "work",
 					disk: func() (storagegc.Disk, error) {
 						return storagegc.Disk{Total: 145 * testGiB, Available: tc.free * testGiB}, nil
 					},
@@ -75,7 +76,7 @@ func TestBuildReservePreflightKeepsCleanupAndCancellation(t *testing.T) {
 					t.Fatalf("err=%v reads=%d cleanup=%d", err, reads, cleanups)
 				}
 				if tc.name == "uncapped-refuses" {
-					for _, want := range []string{"box cache clear BOX", "ordinary recreate keeps it", "box recreate BOX discards non-bound files"} {
+					for _, want := range []string{"yoloctl space storage work, adjust the cap with yoloctl space storage set work", "yoloctl box cache clear BOX --space work", "ordinary recreate keeps it", "yoloctl box recreate BOX --space work discards non-bound files"} {
 						if !strings.Contains(err.Error(), want) {
 							t.Errorf("missing cache remedy %q: %v", want, err)
 						}
@@ -122,13 +123,13 @@ func TestBuildReserveWarningAndReportUseTheAdmissionFigure(t *testing.T) {
 		return storagegc.Disk{Total: 145 * testGiB, Available: 15 * testGiB}, nil
 	}
 	storageWarningReserve = func() buildReserveRead { return reserveReadFor(t, nil) }
-	if note := diskReserveWarning(); note != "" {
+	if note := diskReserveWarning("work"); note != "" {
 		t.Fatal("warned at cleanup target instead of capped admission", note)
 	}
 	storageWarningDisk = func() (storagegc.Disk, error) {
 		return storagegc.Disk{Total: 145 * testGiB, Available: 9 * testGiB}, nil
 	}
-	if note := diskReserveWarning(); !strings.Contains(note, "needs 10.0 GiB") || !strings.Contains(note, "storage.build_reserve_max") {
+	if note := diskReserveWarning("work"); !strings.Contains(note, "needs 10.0 GiB") || !strings.Contains(note, "storage.build_reserve_max") {
 		t.Fatal(note)
 	}
 	src := storageFixture()

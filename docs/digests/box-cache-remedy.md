@@ -44,5 +44,5 @@ JSON remains the structured measurement alone. [7](#source-7) [8](#source-8) [9]
 6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L3253-L3267) — recreate's kept binds; the removal confirmation in `recreateAgentbox` at L3344-L3360.
 
 7. <a id="source-7"></a> [storage_remedy.go](../../cmd/yoloctl/storage_remedy.go#L1) — shared explicit-action wording used by `diskReserveWarning`, `beforeBuild` and the storage report footer.
-8. <a id="source-8"></a> [storage_warning.go](../../cmd/yoloctl/storage_warning.go#L30) — `diskReserveWarning` appends the shared explicit cache remedy.
-9. <a id="source-9"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L269) — `beforeBuild` includes the shared remedy in the measured reserve refusal.
+8. <a id="source-8"></a> [storage_warning.go](../../cmd/yoloctl/storage_warning.go#L39) — `diskReserveWarning` appends the shared explicit cache remedy.
+9. <a id="source-9"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L271) — `beforeBuild` includes the shared remedy in the measured reserve refusal.

@@ -47,6 +47,12 @@ func TestEnsureAgentboxAbsent_ExistingYAMLFails(t *testing.T) {
 	if !strings.Contains(err.Error(), "already exists") {
 		t.Errorf("error = %v, want it to mention 'already exists'", err)
 	}
+	// Without the space, the advice could destroy the current space's coder.
+	for _, action := range []string{"attach", "reconcile", "destroy"} {
+		if want := "yoloctl box " + action + " coder --space default"; !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want %q", err, want)
+		}
+	}
 
 	// Finding 1: the failed create must NOT overwrite the existing YAML.
 	after, err := os.ReadFile(path)

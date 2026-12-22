@@ -63,11 +63,11 @@ Redirected stdout and stderr retain their original bytes and stay separate.
 2. <a id="source-2"></a> [Controller admission](../../internal/controller/exec_mirror.go#L140) — `serveExecControl`.
 3. <a id="source-3"></a> [SSH observation](../../internal/sshtransport/client.go#L73) — `RunClientObserved`.
 4. <a id="source-4"></a> [Client framing and stdin](../../internal/controller/client.go#L166) — `Call`.
-5. <a id="source-5"></a> [Spool and viewers](../../internal/controller/exec_view.go#L338-L471) — `append`, `mirror`, `view`, including `exec-ready`.
+5. <a id="source-5"></a> [Spool and viewers](../../internal/controller/exec_view.go#L344-L477) — `append`, `mirror`, `view`, including `exec-ready`.
 6. <a id="source-6"></a> [Controller stream](../../internal/controller/server.go#L330) — `ServeConn`, exact-run removal on worker exit and final result publication.
 7. <a id="source-7"></a> [Passive rendering](../../cmd/yoloctl/exec_view.go#L157-L377) — `callExecAttachment`, `execDisplay.open`, `write` and `paint`.
 8. <a id="source-8"></a> [Session report](../../cmd/yoloctl/box_session.go#L111) — `readBoxSession`.
-9. <a id="source-9"></a> [Live registry](../../internal/controller/exec_view.go#L86) — `prepare`, `list`, `subscribe`.
+9. <a id="source-9"></a> [Live registry](../../internal/controller/exec_view.go#L88) — `prepare`, `list`, `subscribe`.
 10. <a id="source-10"></a> [Worker payload](../../cmd/yoloctl/run.go#L111) — `execInAgentboxInteractive`.
 11. <a id="source-11"></a> [Secondary mirror](../../internal/controller/exec_mirror.go#L26) — `startExecMirror`, `capture`, `finish`.
 12. <a id="source-12"></a> [Regressions](../../internal/controller/exec_view_test.go#L90) — primary parity, ordered joining, partial tail and EOF.

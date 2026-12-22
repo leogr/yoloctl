@@ -20,7 +20,7 @@ func SelectEditedRole(old, next *Config) error {
 		return SelectRole(next)
 	}
 	if !SameRoleText(old.RoleText, next.RoleText) {
-		return fmt.Errorf("role_text is written by yoloctl; to refresh it run yoloctl box set %s --role %s", next.Name, RoleArgument(next.Role))
+		return fmt.Errorf("role_text is written by yoloctl; to refresh it run yoloctl box set %s --space %s --role %s", next.Name, next.Space, RoleArgument(next.Role))
 	}
 	return nil
 }

@@ -526,7 +526,7 @@ func describeAbandonedRemovalFailure(ctx context.Context, env abandonedFirstStar
 	case progress.removeAcknowledged:
 		// With the container gone, recreate creates the box and destroy
 		// removes it; destroy names the runtime folder it leaves.
-		return fmt.Errorf("%w. Box %s's container was removed; the rest of its interrupted first start's cleanup was not finished, and its runtime folder was left in place. yoloctl box recreate %s creates the box again; yoloctl box destroy %s removes it", failure, name, name, name)
+		return fmt.Errorf("%w. Box %s's container was removed; the rest of its interrupted first start's cleanup was not finished, and its runtime folder was left in place. yoloctl box recreate %s --space %s creates the box again; yoloctl box destroy %s --space %s removes it", failure, name, name, env.current.Space, name, env.current.Space)
 	case !progress.removeAttempted:
 		return fmt.Errorf("%w. Box %s was not removed", failure, name)
 	}
@@ -534,7 +534,7 @@ func describeAbandonedRemovalFailure(ctx context.Context, env abandonedFirstStar
 	if err == nil && d != nil && d.ID == cid && nativeInactiveCleanupObservation(d) {
 		return fmt.Errorf("%w. Box %s was not removed; its container is still there, stopped", failure, name)
 	}
-	return fmt.Errorf("%w. Box %s's container may or may not have been removed; its state could not be confirmed. yoloctl box show %s shows it", failure, name, name)
+	return fmt.Errorf("%w. Box %s's container may or may not have been removed; its state could not be confirmed. yoloctl box show %s --space %s shows it", failure, name, name, env.current.Space)
 }
 
 func abandonedFirstStartNotice(name string) string {
@@ -561,5 +561,5 @@ func describeMissingRuntimeSelection(ctx context.Context, env abandonedFirstStar
 	if err := admitted.Close(); err != nil {
 		return abandonedFirstStartRefusal(missing, err)
 	}
-	return fmt.Errorf("%w: its first start was interrupted before it finished. yoloctl box recreate %s creates it again", missing, missing.Box)
+	return fmt.Errorf("%w: its first start was interrupted before it finished. yoloctl box recreate %s --space %s creates it again", missing, missing.Box, env.current.Space)
 }

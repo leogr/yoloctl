@@ -227,10 +227,10 @@ func TestExecLiveJoinIsDormantAndOrdered(t *testing.T) {
 
 func TestExecMirrorLostTailLeavesSharedPrefixAndClosesSpool(t *testing.T) {
 	registry := &execRegistry{}
-	run := registry.prepare(t.Context(), Request{ID: "test-interrupted-exec", Args: []string{"worker", "command"}, Flags: map[string][]string{"share": {"true"}}}, Principal{})
+	run := registry.prepare(t.Context(), Request{ID: "test-interrupted-exec", Space: "work", Args: []string{"worker", "command"}, Flags: map[string][]string{"share": {"true"}}}, Principal{})
 	run.start(execFixtureTarget, false, Size{})
-	if _, err := run.subscribe("worker", ExecTarget{}, false); err == nil {
-		t.Fatal("joined a replaced run")
+	if _, err := run.subscribe("worker", ExecTarget{}, false); err == nil || !strings.HasSuffix(err.Error(), "check yoloctl box session worker --space work") {
+		t.Fatal("joined a replaced run, or the refusal has no usable remedy", err)
 	}
 	viewer, err := run.subscribe("worker", execFixtureTarget, false)
 	if err != nil {
