@@ -111,13 +111,21 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 	if bin == "" {
 		t.Skip("set YOLOCTL_TEST_AIRC_BIN_DIR to the directory holding aircd")
 	}
-	s, inventory, r, _ := renderedFixture(t)
-	coderID := r.Members[0].ID
-	inventory.Declarations["plain"] = NewID()
-	r, err := s.Enroll(Box{Name: "plain", ID: inventory.Declarations["plain"]}, r.Generation, inventory)
+	s, inventory := fixture(t)
+	r, err := s.StartRoomWithInvites(ensure(t, s, inventory))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if r, err = s.EnableRuntime(r.Generation, inventory); err != nil {
+		t.Fatal(err)
+	}
+	inventory.Declarations["plain"] = NewID()
+	for _, name := range []string{"coder", "plain"} {
+		if r, err = s.Enroll(Box{Name: name, ID: inventory.Declarations[name]}, r.Generation, inventory); err != nil {
+			t.Fatal(err)
+		}
+	}
+	coderID := r.Members[0].ID
 	r, err = s.SetOperators(map[string]bool{coderID: true}, r.Generation, inventory)
 	if err != nil {
 		t.Fatal(err)
@@ -238,10 +246,24 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 	human.role(DefaultChannel, coderNick, true)
 	human.role(DefaultChannel, ordinary.nick, false)
 
-	// Addition: the production catalog gains #build for both selected members.
-	r, err = s.CreateChannel(r.ID, "#build", r.Generation, inventory,
-		ChannelMember{MemberID: coder.ID, BoxID: coder.BoxID},
-		ChannelMember{MemberID: plain.ID, BoxID: plain.BoxID})
+	// Access to a channel lives in the server: one invitation or removal at a time.
+	access := func(channel string, action ChannelAccessAction, account string) {
+		t.Helper()
+		applied, err := control.Call(t.Context(), "status")
+		if err != nil {
+			t.Fatal(err)
+		}
+		selected, err := control.ChannelStatus(t.Context(), channel, applied)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := control.ChannelAccess(t.Context(), selected, action, account, applied); err != nil {
+			t.Fatalf("%s %s in %s: %v", action, account, channel, err)
+		}
+	}
+
+	// Addition: the production catalog gains #build, then both members are invited.
+	r, err = s.CreateChannel(r.ID, "#build", r.Generation, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,6 +292,8 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 	if status := reload(added); status.Accounts[coderAccount].Connections != 1 || status.Accounts[humanAccount].Connections != 1 {
 		t.Fatal("channel addition disturbed connected sessions")
 	}
+	access("#build", ChannelInvite, coderAccount)
+	access("#build", ChannelInvite, plainAccount)
 	// An ordinary first join does not receive +o. Configured human/operator
 	// grants apply to every successful JOIN, including a channel added live.
 	ordinary.send("JOIN #build")
@@ -291,6 +315,7 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 		peer.until(" 366 " + peer.nick + " #build ")
 		peer.role("#build", peer.nick, true)
 	}
+	var applied Rendered
 	for _, grant := range []bool{false, true} {
 		operators := map[string]bool{}
 		if grant {
@@ -300,13 +325,19 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		reload(publish(r))
-		mode := "-o"
-		if grant {
-			mode = "+o"
-		}
+		applied = publish(r)
+		reload(applied)
 		for _, channel := range []string{DefaultChannel, "#build"} {
-			member.until(" MODE " + channel + " " + mode + " " + coderNick)
+			if !grant {
+				member.until(" MODE " + channel + " -o " + coderNick)
+				continue
+			}
+			// A reload takes the role away at once and gives it on the next JOIN.
+			member.send("PART " + channel)
+			member.until(" PART " + channel)
+			member.send("JOIN " + channel)
+			member.until(" MODE " + channel + " +o " + coderNick)
+			member.until(" 366 " + coderNick + " " + channel + " ")
 		}
 		for _, channel := range []string{DefaultChannel, "#build"} {
 			member.role(channel, coderNick, grant)
@@ -315,21 +346,17 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 		}
 	}
 
-	// Removal of one channel ACL: KICK there, no account revocation.
+	// Removal from one channel: KICK there, no account revocation.
 	build := r.ChannelCatalog()[1]
-	r, err = s.SetChannelMember(r.ID, build.ID, coder.ID, coder.BoxID, false, r.Generation, inventory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	removed := publish(r)
-	if status := reload(removed); status.Accounts[coderAccount].Connections != 1 {
-		t.Fatal("removing one channel ACL revoked the member's connection")
+	access("#build", ChannelRemove, coderAccount)
+	if status, err := control.Call(t.Context(), "status"); err != nil || status.Accounts[coderAccount].Connections != 1 {
+		t.Fatal("removing one channel's access revoked the member's connection", err)
 	}
 	member.until("KICK #build " + coderNick)
 	member.send("PRIVMSG #space :still in space")
 	human.until("PRIVMSG #space still in space")
 	member.send("JOIN #build")
-	member.until(" 403 " + coderNick + " #build ")
+	member.until(" 473 " + coderNick + " #build ")
 
 	// A rendered-shape document that removes an applied channel (A -> A+B ->
 	// A+C) is refused, and the applied proof stays unchanged.
@@ -345,7 +372,7 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := after.Matches(removed); err != nil || after.Incarnation != initial.Incarnation {
+	if err := after.Matches(applied); err != nil || after.Incarnation != initial.Incarnation {
 		t.Fatalf("refused reload changed the applied proof: %v", err)
 	}
 
@@ -426,11 +453,19 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 	}
 	human.send("TOPIC #build :preserved topic")
 	human.until(" TOPIC #build preserved topic")
-	channel := r.Channels[1]
-	before, err := control.ChannelStatus(t.Context(), channel.Name, live)
-	if err != nil || before.State != "active" {
-		t.Fatalf("new channel was not active: %+v, %v", before, err)
+	// The room keeps the AIRC identity of each channel it observed.
+	var observed []ChannelStatus
+	for _, channel := range r.Channels {
+		status, err := control.ChannelStatus(t.Context(), channel.Name, live)
+		if err != nil || status.State != "active" {
+			t.Fatalf("channel %s was not active: %+v, %v", channel.Name, status, err)
+		}
+		observed = append(observed, status)
 	}
+	if r, err = s.RecordChannelLifecycleIDs(r, observed); err != nil {
+		t.Fatal(err)
+	}
+	channel, before := r.Channels[1], observed[1]
 	settle := func(want string) {
 		t.Helper()
 		applied := reload(publish(r))
@@ -451,12 +486,12 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 	human.send("JOIN #build")
 	human.until(" 403 " + humanNick + " #build ")
 
-	r, err = s.RestoreChannel(r.ID, channel.ID, before.ID, r.Generation, inventory,
-		ChannelMember{MemberID: plain.ID, BoxID: plain.BoxID})
+	r, err = s.RestoreChannel(r.ID, channel.ID, before.ID, r.Generation, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
 	settle("active")
+	access("#build", ChannelInvite, plainAccount)
 	human.send("JOIN #build")
 	human.until(" 332 " + humanNick + " #build preserved topic")
 	human.until(" 366 " + humanNick + " #build ")
@@ -465,7 +500,7 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 	ordinary.until(" 366 " + ordinary.nick + " #build ")
 	member = dialIRC(t, published.ListenUnix, coderAccount, coderToken, coderNick, DefaultChannel)
 	member.send("JOIN #build")
-	member.until(" 403 " + coderNick + " #build ")
+	member.until(" 473 " + coderNick + " #build ")
 
 	r, err = s.ArchiveChannel(r.ID, channel.ID, before.ID, r.Generation, inventory)
 	if err != nil {

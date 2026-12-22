@@ -155,8 +155,9 @@ public_url = "http://airc.local"
 		t.Fatal("real AIRC connected account count did not decode")
 	}
 
-	// A configured role change must reach an already connected IRC peer,
-	// without restarting it or changing its account/credential.
+	// A configured role change must not restart a connected IRC peer or change
+	// its account/credential. AIRC takes a role away on reload and gives a new
+	// one on the peer's next JOIN.
 	for index, mode := range []string{"+o", "-o"} {
 		ops := []string{"alice"}
 		if index == 0 {
@@ -170,8 +171,13 @@ public_url = "http://airc.local"
 		if err != nil || observed.Matches(roleProof) != nil || observed.Incarnation != initial.Incarnation || observed.Accounts["bob"].Connections != 1 {
 			t.Fatal("role reload changed connection or failed proof", err)
 		}
-		if err := peer.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		if err := peer.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 			t.Fatal(err)
+		}
+		if mode == "+o" {
+			if _, err := io.WriteString(peer, "PART #space\r\nJOIN #space\r\n"); err != nil {
+				t.Fatal(err)
+			}
 		}
 		for {
 			line, err := reader.ReadString('\n')

@@ -127,11 +127,8 @@ func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 	}
 	// The offline peer belongs to #space only. #build stays active for the
 	// human, so the two target forms must acknowledge different channels.
-	f.serverConfig(2, []string{f.humanAccount}, nil)
+	f.revoke("#build", f.peerAccount)
 	control := f.control()
-	if _, err := control.Call(t.Context(), "reload"); err != nil {
-		t.Fatal(err)
-	}
 	human, err := headerHuman(f.header)
 	if err != nil {
 		t.Fatal(err)
@@ -399,11 +396,8 @@ func TestRealAIRCActivityMentionOnlyInJoinedChannel(t *testing.T) {
 	if !pairLists(t, f.bin, SystemLocalFeature) || !pairLists(t, f.bin, systemSingleDeliveryFeature) {
 		t.Skip("requires matched SYSTEM local publishing and routing")
 	}
-	f.serverConfig(2, []string{f.humanAccount}, nil)
+	f.revoke("#build", f.peerAccount)
 	control := f.control()
-	if _, err := control.Call(t.Context(), "reload"); err != nil {
-		t.Fatal(err)
-	}
 	// The human connection uses the fixture requester's nickname and starts
 	// with only #build joined. The offline peer's account routes to #space.
 	f.write("operator.toml", fmt.Sprintf("unix = \"endpoint/irc.sock\"\naccount = %q\nnick = \"opus\"\ntoken_file = \"token\"\nchannels = [\"#build\"]\n", f.humanAccount))
@@ -502,10 +496,7 @@ func TestRealAIRCRoutedSystemFollowsConfirmedMembership(t *testing.T) {
 	}
 	post("after part")
 	joinBuild()
-	f.serverConfig(2, []string{f.peerAccount}, []string{f.peerAccount})
-	if _, err := control.Call(t.Context(), "reload"); err != nil {
-		t.Fatal(err)
-	}
+	f.revoke("#build", f.humanAccount)
 	h.next(t, "kicked membership", func(e Event) bool {
 		return e.Kind == "membership" && e.Channel == "#build" && e.State == "kicked"
 	})

@@ -172,6 +172,24 @@ func (f *realChannelFixture) control() managedchat.Control {
 	}}
 }
 
+// revoke removes an account's access to a channel, as yoloctl does on a
+// server that owns channel access: a reload no longer changes a roster.
+func (f *realChannelFixture) revoke(channel, account string) {
+	f.t.Helper()
+	control := f.control()
+	applied, err := control.Call(f.t.Context(), "status")
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	selected, err := control.ChannelStatus(f.t.Context(), channel, applied)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if _, err := control.ChannelAccess(f.t.Context(), selected, managedchat.ChannelRemove, account, applied); err != nil {
+		f.t.Fatalf("remove %s from %s: %v", account, channel, err)
+	}
+}
+
 func (f *realChannelFixture) peer(channels ...string) *peer {
 	conn, err := net.Dial("unix", filepath.Join(f.dir, "endpoint", "irc.sock"))
 	if err != nil {
@@ -541,12 +559,9 @@ func TestRealAIRCRunChannelsTopicHistoryAndACLRemoval(t *testing.T) {
 	}
 	p.until(t, "PRIVMSG #build from human")
 
-	// The peer reloads a narrower #build ACL for the human: a KICK there,
-	// no reconnect, #space stays usable and a rejoin is refused.
-	f.serverConfig(2, []string{f.peerAccount}, []string{f.peerAccount})
-	if _, err := f.control().Call(t.Context(), "reload"); err != nil {
-		t.Fatalf("real AIRC refused the ACL reload: %v", err)
-	}
+	// The human loses access to #build: a KICK there, no reconnect, #space
+	// stays usable and a rejoin is refused.
+	f.revoke("#build", f.humanAccount)
 	h.next(t, "kicked membership", func(e Event) bool {
 		return e.Kind == "membership" && e.Channel == "#build" && e.State == "kicked"
 	})
@@ -559,7 +574,7 @@ func TestRealAIRCRunChannelsTopicHistoryAndACLRemoval(t *testing.T) {
 	if e := h.next(t, "local #build rejection", func(e Event) bool { return e.Kind == "delivery" && e.ID == "after-kick" }); e.State != "rejected" {
 		t.Fatalf("send to a kicked channel was not refused locally: %+v", e)
 	}
-	if e := h.act(t, "join", "#build", nil); e.State != "refused" || e.Err == nil || !strings.Contains(e.Err.Error(), "403") {
+	if e := h.act(t, "join", "#build", nil); e.State != "refused" || e.Err == nil || !strings.Contains(e.Err.Error(), "473") {
 		t.Fatalf("rejoin after ACL removal was not refused by AIRC: %+v", e)
 	}
 }

@@ -231,20 +231,15 @@ func TestRealAIRCPins(t *testing.T) {
 
 func TestRealAIRCReadablePinsWithoutJoin(t *testing.T) {
 	f := newRealChannelFixture(t)
-	private := fmt.Sprintf("\n[[channels]]\nname = \"#private\"\nmembers = [%q]\noperators = [%q]\n", f.peerAccount, f.peerAccount)
-	reload := func(generation uint64, members []string) {
-		t.Helper()
-		f.serverConfig(generation, members, []string{f.peerAccount})
-		conf, err := os.ReadFile(filepath.Join(f.dir, "server.toml"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.write("server.toml", string(conf)+private)
-		if _, err := f.control().Call(t.Context(), "reload"); err != nil {
-			t.Fatal(err)
-		}
+	conf, err := os.ReadFile(filepath.Join(f.dir, "server.toml"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	reload(2, []string{f.humanAccount, f.peerAccount})
+	private := fmt.Sprintf("\n[[channels]]\nname = \"#private\"\nfounder = %q\noperators = [%q]\n", f.peerAccount, f.peerAccount)
+	f.write("server.toml", strings.Replace(string(conf), "membership_generation = 1", "membership_generation = 2", 1)+private)
+	if _, err := f.control().Call(t.Context(), "reload"); err != nil {
+		t.Fatal(err)
+	}
 	// Model an older trusted catalog which still includes #private.
 	f.header.Channels = append(f.header.Channels, managedchat.Channel{
 		ID: managedchat.NewID(), Name: "#private", Members: slices.Clone(f.header.Channels[0].Members),
@@ -312,7 +307,7 @@ func TestRealAIRCReadablePinsWithoutJoin(t *testing.T) {
 		t.Fatalf("voluntary part lost read access: %+v / %+v", next, next.Pins)
 	}
 
-	reload(3, []string{f.peerAccount})
+	f.revoke("#build", f.humanAccount)
 	if refused := read("revoked", "#build", first.Pins.Next); refused.Err == nil || refused.Code != PinAccessDenied ||
 		len(refused.Pins.Items) != 0 || refused.Pins.Next != "" {
 		t.Fatalf("revoked continuation exposed pin metadata: %+v / %+v", refused, refused.Pins)

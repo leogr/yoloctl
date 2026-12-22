@@ -87,9 +87,10 @@ token_sha256 = %q
 [[channels]]
 name = "#space"
 members = ["box", "peer"]
+operators = ["peer"]
 `, hash, hash)
 	for _, channel := range otherChannels {
-		serverConfig += fmt.Sprintf("\n[[channels]]\nname = %q\nmembers = [\"box\", \"peer\"]\n", channel)
+		serverConfig += fmt.Sprintf("\n[[channels]]\nname = %q\nmembers = [\"box\", \"peer\"]\noperators = [\"peer\"]\n", channel)
 	}
 	f.write("srv/server.toml", serverConfig)
 	f.write("srv/token", aircParityToken)
