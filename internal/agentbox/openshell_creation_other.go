@@ -9,6 +9,9 @@ import (
 	"github.com/leogr/yoloctl/internal/agentboximage"
 )
 
+// The subsequent native creation prerequisite refuses non-Linux callers.
+func preflightReplacementForwardCLI(context.Context) error { return nil }
+
 func (a LiveApplier) preflightQualifiedNativeCreation(context.Context, *Config, string, []byte) error {
 	return errors.New("native creation qualification requires the Linux VM controller")
 }

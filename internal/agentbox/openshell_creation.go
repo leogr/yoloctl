@@ -72,6 +72,11 @@ func (a LiveApplier) PreflightRecreate(ctx context.Context, c *Config, policy []
 		if err := a.preflightDeclaredForwards(ctx, c, true); err != nil {
 			return err
 		}
+		if !c.Privileged && a.nativeCreation != nil {
+			if err := preflightReplacementForwardCLI(ctx); err != nil {
+				return err
+			}
+		}
 	}
 	ctx = agentboximage.WithImagePreview(ctx)
 	if c.Privileged || a.nativeCreation == nil {

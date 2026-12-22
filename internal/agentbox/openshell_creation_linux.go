@@ -41,6 +41,10 @@ func (a LiveApplier) nativeCreationPrerequisite(ctx context.Context) error {
 	return a.nativeCreation.release.ValidateHelperSource()
 }
 
+// The replacement preflight repeats the same native worker qualification as
+// actual creation, before the old container is removed.
+var preflightReplacementForwardCLI = preflightForwardCLI
+
 func (a LiveApplier) preflightQualifiedNativeCreation(ctx context.Context, c *Config, image string, policy []byte) error {
 	if err := a.nativeCreationPrerequisite(ctx); err != nil {
 		return err

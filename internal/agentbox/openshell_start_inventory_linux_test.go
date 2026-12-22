@@ -306,3 +306,38 @@ func TestNativeCreateOwnedInventoryTimeoutPrecedesReservation(t *testing.T) {
 		t.Fatalf("wanted one preflight and one owned deadline read, got %d preflights and %d deadline reads", preflights, caller.reads)
 	}
 }
+
+// Retaining this box's own forwarding service is valid until removal. A
+// broken worker executable is already a refusal and must be checked first.
+func TestReplacementChecksNativeForwardProgramBeforeImageWork(t *testing.T) {
+	client, _ := startInventoryFixture(t)
+	t.Setenv("START_INVENTORY_MODE", "rows")
+	a := LiveApplier{Client: client, nativeCreation: &nativeCreationRelease{}}
+	cfg := &Config{Name: "fixture", Ports: []Port{{Published: 9000, Target: 8080}}}
+	old := preflightReplacementForwardCLI
+	t.Cleanup(func() { preflightReplacementForwardCLI = old })
+	want := errors.New("forward worker CLI is not the selected native controller executable")
+	checks := 0
+	preflightReplacementForwardCLI = func(context.Context) error {
+		checks++
+		return want
+	}
+	if err := a.PreflightRecreate(t.Context(), cfg, nil); !errors.Is(err, want) || checks != 1 {
+		t.Errorf("native replacement: %v, checks=%d", err, checks)
+	}
+	checks = 0
+	cfg.Ports[0].Published = 9200
+	if err := a.PreflightRecreate(t.Context(), cfg, nil); !errors.Is(err, port.ErrPortInUse) || checks != 0 {
+		t.Errorf("existing peer-port refusal: %v, checks=%d", err, checks)
+	}
+	cfg.Ports[0].Published = 9000
+	cfg.Privileged = true
+	if err := a.PreflightRecreate(t.Context(), cfg, nil); err != nil || checks != 0 {
+		t.Errorf("privileged replacement: %v, checks=%d", err, checks)
+	}
+	cfg.Privileged = false
+	cfg.Ports = nil
+	if err := a.PreflightRecreate(t.Context(), cfg, nil); err == nil || errors.Is(err, want) || checks != 0 {
+		t.Errorf("no-forward replacement reached CLI qualification: %v, checks=%d", err, checks)
+	}
+}

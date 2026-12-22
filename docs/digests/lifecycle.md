@@ -24,7 +24,9 @@ It also refuses overlaps with the skill, prompt and observation mounts the new
 box would receive, before preparing those projections. An inventory error or
 conflict stops replacement. The old box may still
 hold its own ports at this point. Native creation checks again after
-withdrawal and refuses any retained service of that box.
+withdrawal and refuses any retained service of that box. Native replacement
+with declared ports verifies the forward worker executable before retirement
+as well as at actual creation.
 [54](#source-54) [55](#source-55) [56](#source-56) [57](#source-57)
 
 [FACT] Reconcile detects removed managed environment keys by looking them up
@@ -246,6 +248,6 @@ physical power loss.
 52. <a id="source-52"></a> [Named lookup](../../internal/container/container.go#L639-L652) — `Client.Remove` calls `ResolveContainerID` in target.go L26–41.
 53. <a id="source-53"></a> [Absence check](../../cmd/yoloctl/box_missing.go#L73-L84) — `containerAbsenceProven` accepts named absence or the selector's typed prefix-only result. `TestBoxDestroyNeedsProofOfContainerAbsence` in agentbox_destroy_failure_test.go covers both.
 54. <a id="source-54"></a> [Managed replacement order](../../cmd/yoloctl/managed_applier.go#L231-L259) — `managedApplier.Recreate`.
-55. <a id="source-55"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L55-L113) — `PreflightRecreate`, `validateReplacementProjectionMounts`; `addBoxSkillMounts` in skills.go and `validateObservationMountTargets` in observe.go; `TestReplacementPreflightRejectsProjectedMountOverlaps`.
+55. <a id="source-55"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L55-L118) — `PreflightRecreate`, `validateReplacementProjectionMounts`; `addBoxSkillMounts` in skills.go and `validateObservationMountTargets` in observe.go; `TestReplacementPreflightRejectsProjectedMountOverlaps`.
 56. <a id="source-56"></a> [Forward inventory](../../internal/agentbox/openshell_start_inventory.go#L21-L65) — `nativeStartForwardInventory`, `preflightDeclaredForwards`, `noNativeForwardConflict`.
-57. <a id="source-57"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards`.
+57. <a id="source-57"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards`, plus the same `preflightForwardCLI` check from `PreflightRecreate`; `TestReplacementChecksNativeForwardProgramBeforeImageWork`.
