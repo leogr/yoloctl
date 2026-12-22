@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
@@ -124,7 +125,11 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		if !launcherRecreateOffered(report.Identity, report.Manifest, report.Drift, kind) {
 			return nil
 		}
-		ok, err := offer(agentbox.RecreateWarning(box) + ".\nRecreate now? [y/N]: ")
+		launch := ""
+		if offerLaunchesPrivileged(report.Manifest, report.Runtime) {
+			launch = privilegedStartWarning + "\n"
+		}
+		ok, err := offer(agentbox.RecreateWarning(box) + ".\n" + launch + "Recreate now? [y/N]: ")
 		if err != nil || !ok {
 			return err
 		}
@@ -269,6 +274,16 @@ func launcherRecreateOffered(id inspectIdentity, manifest *inspectManifest, drif
 	managed := id.Agent != "" && id.Agent != "none" || manifest != nil && len(manifest.SessionCommand) > 0
 	newSession := kind == offerRestart || id.SessionState != string(boxstate.SessionRunning)
 	return needs && managed && newSession
+}
+
+// privilegedStartWarning is the ⚠ Confirm popup's sentence for the same launch.
+const privilegedStartWarning = "Starts a privileged box: it runs with access to root in the space VM, which only you can launch."
+
+// offerLaunchesPrivileged is presentWarning's rule for a recreate: declared
+// privileged, and no running launch on the current endpoint to continue.
+func offerLaunchesPrivileged(manifest *inspectManifest, rt *inspectRuntime) bool {
+	continues := rt != nil && rt.Running && rt.RuntimeMode == string(agentbox.RuntimeModePrivileged) && rt.Launcher == boxendpoint.Launcher
+	return manifest != nil && manifest.Privileged && !continues
 }
 
 // sessionFollowsFlag marks every recreate an ordinary offer sends: it keeps

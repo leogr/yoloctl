@@ -22,8 +22,9 @@ losses the popup names, made from the box's facts in `box.run-target`:
 - destroy: the container and its runtime, always the separate cache, the
   declaration and chat membership unless `--keep-manifest`, and a VM-local
   /workdir with `--force`;
-- recreate: the files outside the binds and the running sessions, and the
-  cache with `--clear-cache`;
+- recreate: the files outside the binds and the running sessions, the cache
+  with `--clear-cache`, and the launch of a box declared privileged, unless it
+  continues a running verified launch on the current endpoint protocol;
 - cache clear: the cache;
 - exec: privileged (access to root in the space VM) and the chat server, each
   kept apart;
@@ -78,9 +79,9 @@ refusal says what changed, for example a /workdir now VM-local.
 
 ## Sources
 
-1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L125) — `runLines`, `presentWarning` (L325), `classFits` (L498); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
-2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L740) — `runTarget`, `verdictRunTarget`.
+1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L125) — `runLines`, `presentWarning` (L326), `classFits` (L503); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
+2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L744) — `runTarget`, `verdictRunTarget`.
 3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L204) — `openPresentConfirm`, `presentLosses`, `presentKey`, `decidePresent`, `presentClick`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `syncFocus` in frames.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go, present_confirm_mouse_test.go and present_confirm_review*_test.go.
 4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1940) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; cmd/yoloctl presenter_observe.go `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
 5. <a id="source-5"></a> [Authority](../../internal/controller/protocol.go#L74) — `Present`, `PresentConfirm`, `Authorize`.
-6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L873) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.
+6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L910) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.

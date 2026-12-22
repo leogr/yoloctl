@@ -129,7 +129,7 @@ over after a two-minute fail-safe. [12](#source-12) [13](#source-13)
 8. <a id="source-8"></a> [Fresh-session guard](../../cmd/yoloctl/session_remedy.go#L298) — `guardFreshSessionImage`; caller in session_client.go before `beginTrackedSession`.
 9. <a id="source-9"></a> [Shared diff](../../internal/agentbox/diff.go#L214-L274) — `Diff`, `imageRecreateReason`, `ImageRecreateReason`.
 10. <a id="source-10"></a> [Guard regressions](../../cmd/yoloctl/session_image_test.go#L1) — isolated resolver, live-holder and preserved exit status.
-11. <a id="source-11"></a> [Early recreation](../../cmd/yoloctl/recreate_offer.go#L50-L138) — `offerRecreate`, `boxRecreateOffer`; `refuseRecreateBeforeImageWork` in session_remedy.go; callers in agentbox.go (start, restart), session_client.go (`ensureAgentSession`) and controller_client.go (`callControllerTerminal`); regressions in recreate_offer_test.go (main `3736b1c` and accompanying changes).
+11. <a id="source-11"></a> [Early recreation](../../cmd/yoloctl/recreate_offer.go#L51-L148) — `offerRecreate`, `boxRecreateOffer`; `refuseRecreateBeforeImageWork` in session_remedy.go; callers in agentbox.go (start, restart), session_client.go (`ensureAgentSession`) and controller_client.go (`callControllerTerminal`); regressions in recreate_offer_test.go (main `3736b1c` and accompanying changes).
 
 12. <a id="source-12"></a> [Managed frontend](../../internal/tui/term/managed.go#L110) — `startView` (base `d8e881d3` and accompanying changes).
 13. <a id="source-13"></a> [Private-socket regressions](../../internal/tui/term/managed_process_test.go#L273) — `TestManagedMismatchPreservesAttachRemedy` and `TestPrivateHandshakeFailureDoesNotLeaveCLIHanging` (base `d8e881d3` and accompanying changes).

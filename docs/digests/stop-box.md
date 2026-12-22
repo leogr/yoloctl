@@ -84,7 +84,8 @@ before and after; otherwise it warns and starts with exec. [4](#source-4) [5](#s
 `main_session_restart`), never drift; every one-box command except recreate,
 destroy, list, create and copy prints it once, whatever its result. Before
 dispatch a host terminal asks "Recreate now? [y/N]" for a new managed session
-in a box that needs recreate (joining a running session asks nothing); yes
+in a box that needs recreate (joining a running session asks nothing), and
+names a privileged launch as the ⚠ Confirm popup does; yes
 sends one ordinary recreate, then the request. On a damaged copy of the VM's
 box programs (the reason `program_set_damaged`) the warning names
 `yoloctl space recreate SPACE` in place of the box recreate, and the terminal
@@ -118,7 +119,7 @@ nothing here was run on a VM. [7](#source-7) [9](#source-9) [14](#source-14) [15
 5. <a id="source-5"></a> [internal/agentbox/launcher_idle_linux.go](../../internal/agentbox/launcher_idle_linux.go#L1) — `OtherContainerProcesses`.
 6. <a id="source-6"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L1) — reasons, `ProbeSession`, `deriveDisplay`.
 7. <a id="source-7"></a> [cmd/yoloctl/launcher_warning.go](../../cmd/yoloctl/launcher_warning.go#L1) — `registerStartModeWarnings`; tests in `launcher_warning_test.go`, `expected_run_test.go`; on a damaged copy `agentbox.RecreateWarningFor` (internal/agentbox/launcher.go) and the offer's warning (`TestRecreateOfferWarnsInsteadOfPromptingOnDamage` in program_set_damage_test.go), verified at `5f61fa11` and accompanying changes.
-8. <a id="source-8"></a> [cmd/yoloctl/recreate_offer.go](../../cmd/yoloctl/recreate_offer.go#L1) — `launcherRecreateOffered`, `sendRecreateWithContext`; `recreate_offer_test.go`.
+8. <a id="source-8"></a> [cmd/yoloctl/recreate_offer.go](../../cmd/yoloctl/recreate_offer.go#L1) — `launcherRecreateOffered`, `offerLaunchesPrivileged`, `sendRecreateWithContext`; `recreate_offer_test.go`.
 9. <a id="source-9"></a> [cmd/yoloctl/session_identity_test.go](../../cmd/yoloctl/session_identity_test.go#L1) — `TestTrackedStoppedBoxRecordsItsLostHolder`.
 10. <a id="source-10"></a> [internal/agentprofile/profile.go](../../internal/agentprofile/profile.go#L1) — `LegacyDaemons`, `LegacyDaemonsNotice`.
 11. <a id="source-11"></a> [cmd/yoloctl/cli_logging.go](../../cmd/yoloctl/cli_logging.go#L1) — the per-load warning.

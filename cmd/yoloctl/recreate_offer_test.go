@@ -15,6 +15,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -456,6 +457,41 @@ func TestLauncherRecreateOfferForANewManagedSession(t *testing.T) {
 	cmd, errw := offerCmd("y\n")
 	if err := offerRecreate(cmd, offerTarget(report("stopped", "none", "claude", ""), &calls), "api", offerAttach, nil); err != nil || len(calls) != 0 || errw.Len() != 0 {
 		t.Fatal("a non-interactive caller was asked", calls, errw.String(), err)
+	}
+}
+
+// The question before a recreate names a privileged launch, as the popup
+// does, unless it continues a running one on the current endpoint.
+func TestLauncherRecreateOfferNamesAPrivilegedLaunch(t *testing.T) {
+	previous := recreateOfferInteractive
+	t.Cleanup(func() { recreateOfferInteractive = previous })
+	recreateOfferInteractive = func(*cobra.Command) bool { return true }
+	const drift = `,"drift":{"strategy":"recreate","reason":"runtime mode: confined -> privileged","reasons":["launcher_recreate: box api was created before this version"]}}`
+	for _, tc := range []struct {
+		name, declared, runtime string
+		named                   bool
+	}{
+		{"confined to privileged", "true", `{"running":true,"runtime_mode":"confined"}`, true},
+		{"launch mode unknown", "true", `{"running":true}`, true},
+		{"launch on an older protocol", "true", `{"running":true,"runtime_mode":"privileged","launcher":"` + boxendpoint.LauncherFor("0") + `"}`, true},
+		{"current launch", "true", `{"running":true,"runtime_mode":"privileged","launcher":"` + boxendpoint.Launcher + `"}`, false},
+		{"stays confined", "false", `{"running":true,"runtime_mode":"confined"}`, false},
+	} {
+		for _, kind := range []recreateOfferKind{offerStart, offerAttach} {
+			var calls []offerCall
+			cmd, errw := offerCmd("n\n")
+			report := `{"identity":{"runtime":"running","session":"none","agent":"claude"},"manifest":{"privileged":` + tc.declared + `},"runtime":` + tc.runtime + drift
+			if err := offerRecreate(cmd, offerTarget(report, &calls), "api", kind, nil); err != nil {
+				t.Fatal(err)
+			}
+			want := "data stored only inside the container is lost.\n"
+			if tc.named {
+				want += "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.\n"
+			}
+			if !strings.Contains(errw.String(), want+"Recreate now? [y/N]") {
+				t.Errorf("%s, %v:\n%s", tc.name, kind, errw.String())
+			}
+		}
 	}
 }
 

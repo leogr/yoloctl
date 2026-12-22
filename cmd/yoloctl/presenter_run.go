@@ -346,6 +346,10 @@ func presentWarning(method string, flags map[string][]string, t runTarget) []str
 		if flagOn(flags, "clear-cache") {
 			out = append(out, warnCache)
 		}
+		// The new container follows the declaration, not the old container.
+		if t.DeclaredPrivileged && !t.Continuable {
+			out = append(out, warnPrivilegedStart)
+		}
 	case "box.cache.clear":
 		out = append(out, warnCache)
 	case "box.list":
@@ -742,14 +746,16 @@ type runTarget struct {
 	ID     string `json:"id,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	// Running: the container runs. Privileged: declared privileged or a
-	// running privileged runtime. Unverified: a running runtime that is
+	// running privileged runtime. DeclaredPrivileged: the declaration alone,
+	// which a recreate launches. Unverified: a running runtime that is
 	// not positively confined. Server: the space's chat server.
 	// Ephemeral: its /workdir is VM-local.
-	Running    bool `json:"running,omitempty"`
-	Privileged bool `json:"privileged,omitempty"`
-	Unverified bool `json:"unverified,omitempty"`
-	Server     bool `json:"server,omitempty"`
-	Ephemeral  bool `json:"ephemeral,omitempty"`
+	Running            bool `json:"running,omitempty"`
+	Privileged         bool `json:"privileged,omitempty"`
+	DeclaredPrivileged bool `json:"declared_privileged,omitempty"`
+	Unverified         bool `json:"unverified,omitempty"`
+	Server             bool `json:"server,omitempty"`
+	Ephemeral          bool `json:"ephemeral,omitempty"`
 	// Continuable: a running privileged launch on the current endpoint
 	// protocol, which an operator may restart (currentPrivilegedLaunch).
 	Continuable     bool   `json:"continuable,omitempty"`
@@ -788,6 +794,7 @@ func verdictRunTarget(box boxstate.Box, room *managedchat.Room, details *contain
 	t.Running = details != nil && details.Running
 	t.Server = protectedManagedServerTarget(room, box.Name, details)
 	t.Privileged = box.Config.Privileged
+	t.DeclaredPrivileged = box.Config.Privileged
 	t.Ephemeral = !box.Config.Workdir.IsHost()
 	if details != nil {
 		t.container = details.ID

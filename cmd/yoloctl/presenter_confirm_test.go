@@ -3,12 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -86,6 +90,7 @@ func TestPresentWarning(t *testing.T) {
 		{"unforced destroy of a VM-local workdir (destroy refuses)", "box.destroy", flags(), local, []string{warnContainer, warnCache, warnBoxData, warnDeclaration}},
 		{"recreate", "box.recreate", flags("force", "true", "no-attach", "true"), host, []string{warnContainerFiles}},
 		{"recreate clearing the cache", "box.recreate", flags("clear-cache", "true"), host, []string{warnContainerFiles, warnCache}},
+		{"recreate of a box declared privileged", "box.recreate", flags("clear-cache", "true"), runTarget{Privileged: true, DeclaredPrivileged: true}, []string{warnContainerFiles, warnCache, warnPrivilegedStart}},
 		{"cache clear", "box.cache.clear", flags(), host, []string{warnCache}},
 		{"exec in the chat server", "box.exec", flags(), runTarget{Server: true}, []string{warnServer}},
 		{"exec in a privileged chat server", "box.exec", flags(), runTarget{Server: true, Privileged: true}, []string{warnServer, warnPrivileged}},
@@ -135,6 +140,99 @@ func TestRunTargetFacts(t *testing.T) {
 	local.Config.Workdir = agentbox.Workdir{}
 	if got := verdictRunTarget(local, nil, confinedDetails()); !got.Ephemeral {
 		t.Fatalf("a VM-local workdir: %+v", got)
+	}
+}
+
+// A recreate launches what the declaration says, whatever the old container
+// was; only a running launch on the current endpoint is continued.
+func TestRecreateWarnsOfAPrivilegedLaunch(t *testing.T) {
+	launch := func(protocol string, running bool) *container.Details {
+		return privilegedTestRuntime(strings.Repeat("a", 64), protocol, protocol, running)
+	}
+	for _, tc := range []struct {
+		name       string
+		privileged bool // the declaration
+		details    *container.Details
+		warns      bool
+	}{
+		{"confined to privileged", true, confinedDetails(), true},
+		{"declared privileged, no container", true, nil, true},
+		{"stopped privileged launch", true, launch(boxendpoint.ProtocolVersion, false), true},
+		{"running launch on an older protocol", true, launch("0", true), true},
+		{"running current launch", true, launch(boxendpoint.ProtocolVersion, true), false},
+		{"privileged to confined, running", false, launch(boxendpoint.ProtocolVersion, true), false},
+		{"privileged to confined, stopped", false, launch(boxendpoint.ProtocolVersion, false), false},
+		{"confined", false, confinedDetails(), false},
+	} {
+		got := presentWarning("box.recreate", nil, verdictRunTarget(declared(testBoxID, tc.privileged), nil, tc.details))
+		want := []string{warnContainerFiles}
+		if tc.warns {
+			want = append(want, warnPrivilegedStart)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, want)
+		}
+	}
+}
+
+// The person confirmed the recreate of a confined box. When its declaration
+// becomes privileged after the popup was drawn, the check under the lock
+// refuses before the launch.
+func TestConfirmedRecreateRefusesABoxMadePrivilegedSince(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		t.Run(map[bool]string{false: "as confirmed", true: "privileged since"}[changed], func(t *testing.T) {
+			dir := setupAgentStartFixtureFor(t, "none", "none")
+			cfg, err := agentbox.Load("default", "coder")
+			if err != nil {
+				t.Fatal(err)
+			}
+			confirmed := &controller.Present{Class: controller.PresentConfirm, DiskID: testDisk, BoxID: cfg.ID,
+				Warning: presentWarning("box.recreate", nil, verdictRunTarget(declared(cfg.ID, false), nil, confinedDetails()))}
+			if changed {
+				cfg.Privileged = true
+				if err := cfg.Save(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			previousTargets, previousApplier, previousEndpoint := observeRunTargetsFn, directRecreateApplier, agentbox.InspectEndpointBinaryFn
+			t.Cleanup(func() {
+				observeRunTargetsFn, directRecreateApplier, agentbox.InspectEndpointBinaryFn = previousTargets, previousApplier, previousEndpoint
+			})
+			agentbox.InspectEndpointBinaryFn = func(context.Context, *container.Client) (agentbox.EndpointBinary, error) {
+				return agentbox.EndpointBinary{SHA256: strings.Repeat("a", 64)}, nil
+			}
+			observeRunTargetsFn = func(_ context.Context, space string, names []string) ([]runTarget, error) {
+				now, err := agentbox.Load(space, names[0])
+				if err != nil {
+					return nil, err
+				}
+				return []runTarget{verdictRunTarget(boxstate.Box{Name: now.Name, Declaration: boxstate.DeclarationDeclared, Config: now}, nil, confinedDetails())}, nil
+			}
+			launched := false
+			directRecreateApplier = func(*container.Client, io.Writer) agentbox.Applier {
+				return managedApplier{
+					inner: &chatMemberEventApplier{start: func(context.Context) error {
+						launched = true
+						return os.WriteFile(filepath.Join(dir, "started"), nil, 0o600)
+					}},
+					inspect: func(context.Context, string) (*container.Details, error) { return confinedDetails(), nil },
+					cleanup: func(context.Context, *agentbox.Config) (bool, error) { return true, nil },
+				}
+			}
+			root := &cobra.Command{Use: "yoloctl", SilenceUsage: true, SilenceErrors: true}
+			box := &cobra.Command{Use: "box"}
+			box.AddCommand(newAgentboxRecreateCmd())
+			root.AddCommand(box)
+			registerSpaceOperations(root)
+			root.SetContext(withPresentedRequest(t.Context(), confirmed))
+			out := runStartCommand(t, root, []string{"box", "recreate", "coder", "--space", "default", "--force", "--no-attach", "--no-autoupdate"})
+			if launched == changed {
+				t.Fatalf("launched %v: %v\n%s", launched, out.err, out.output)
+			}
+			if changed && (out.err == nil || !strings.Contains(out.err.Error(), "now also starting a privileged box. Nothing was run or removed")) {
+				t.Fatalf("the refusal: %v", out.err)
+			}
+		})
 	}
 }
 
