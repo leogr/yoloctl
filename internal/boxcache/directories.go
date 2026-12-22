@@ -17,11 +17,21 @@ func PrepareDirectories(ctx context.Context, name string, uid, gid int, dirs []s
 	return prepareDirectories(ctx, Root, name, uid, gid, dirs)
 }
 
+// VerifyExistingDirectories checks existing components without creating or
+// changing them. An empty list checks only the leaf, as for cache clearing.
+func VerifyExistingDirectories(ctx context.Context, name string, uid, gid int, dirs []string) error {
+	return checkDirectories(ctx, Root, name, uid, gid, dirs, false)
+}
+
 func prepareDirectories(ctx context.Context, root, name string, uid, gid int, dirs []string) error {
+	return checkDirectories(ctx, root, name, uid, gid, dirs, true)
+}
+
+func checkDirectories(ctx context.Context, root, name string, uid, gid int, dirs []string, create bool) error {
 	if err := validateDirectoryPaths(dirs); err != nil {
 		return err
 	}
-	if len(dirs) == 0 {
+	if create && len(dirs) == 0 {
 		return ctx.Err()
 	}
 	if _, err := Path(name); err != nil {
@@ -49,20 +59,23 @@ func prepareDirectories(ctx context.Context, root, name string, uid, gid int, di
 	}
 	defer func() { _ = leaf.Close() }()
 	for _, dir := range dirs {
-		if err := prepareDirectoryPath(ctx, int(leaf.Fd()), strings.Split(dir, "/"), uid, gid); err != nil {
+		if err := prepareDirectoryPath(ctx, int(leaf.Fd()), strings.Split(dir, "/"), uid, gid, create); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func prepareDirectoryPath(ctx context.Context, parent int, parts []string, uid, gid int) error {
+func prepareDirectoryPath(ctx context.Context, parent int, parts []string, uid, gid int, create bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	name := parts[0]
 	fd, err := unix.Openat(parent, name, directoryFlags, 0)
 	if errors.Is(err, unix.ENOENT) {
+		if !create {
+			return nil
+		}
 		created := false
 		if err = unix.Mkdirat(parent, name, 0o700); err == nil {
 			created = true
@@ -94,11 +107,14 @@ func prepareDirectoryPath(ctx context.Context, parent int, parts []string, uid, 
 		return errors.New("feature cache directory ownership or mode differs from the space user")
 	}
 	if len(parts) > 1 {
-		if err := prepareDirectoryPath(ctx, fd, parts[1:], uid, gid); err != nil {
+		if err := prepareDirectoryPath(ctx, fd, parts[1:], uid, gid, create); err != nil {
 			return err
 		}
 	}
-	return unix.Fsync(fd)
+	if create {
+		return unix.Fsync(fd)
+	}
+	return nil
 }
 
 func validateDirectoryPaths(dirs []string) error {

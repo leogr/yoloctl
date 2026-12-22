@@ -10,6 +10,7 @@ import (
 )
 
 var prepareFeatureCacheDirectories = boxcache.PrepareDirectories
+var verifyFeatureCacheDirectories = boxcache.VerifyExistingDirectories
 
 func requiredCacheDirectories(c *Config) ([]string, error) {
 	if c.Privileged {

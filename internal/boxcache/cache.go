@@ -134,18 +134,38 @@ func verifyLeaf(r *os.Root, name string, uid, gid int) error {
 	return nil
 }
 
+// VerifyExisting checks the cache leaf without creating it. A missing cache
+// is left for the normal start or create preparation.
+func VerifyExisting(name string, uid, gid int) error {
+	return ensureOrVerify(Root, name, uid, gid, false)
+}
+
 func ensure(root, name string, uid, gid int) error {
+	return ensureOrVerify(root, name, uid, gid, true)
+}
+
+func ensureOrVerify(root, name string, uid, gid int, create bool) error {
 	if _, err := Path(name); err != nil {
 		return err
 	}
 	if uid < 1 || gid < 1 {
 		return errors.New("cache leaf requires the positive space UID/GID")
 	}
-	r, err := openParent(root, true)
+	r, err := openParent(root, create)
+	if !create && errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("open box cache parent: %w", err)
 	}
 	defer func() { _ = r.Close() }()
+	if !create {
+		err := verifyLeaf(r, name, uid, gid)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
 	if err := r.Mkdir(name, 0o700); err == nil {
 		if err := r.Chown(name, uid, gid); err != nil {
 			return err

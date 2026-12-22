@@ -153,3 +153,57 @@ func TestRustCacheDirectoriesRetainToolchainsUntilClear(t *testing.T) {
 		}
 	}
 }
+
+func TestCacheVerificationLeavesMissingComponentsMissing(t *testing.T) {
+	root, uid, gid := cacheFixture(t)
+	dirs := []string{"cargo/git", "cargo/registry"}
+	if err := ensureOrVerify(root, "one", uid, gid, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDirectories(t.Context(), root, "one", uid, gid, dirs, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(root); !os.IsNotExist(err) {
+		t.Fatalf("verification created the cache parent: %v", err)
+	}
+	if err := ensure(root, "one", uid, gid); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDirectories(t.Context(), root, "one", uid, gid, dirs, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "one/cargo")); !os.IsNotExist(err) {
+		t.Fatalf("verification created a feature directory: %v", err)
+	}
+	if err := prepareDirectories(t.Context(), root, "one", uid, gid, dirs); err != nil {
+		t.Fatal(err)
+	}
+	leaf := filepath.Join(root, "one")
+	child := filepath.Join(leaf, "cargo/git")
+	if err := os.Chmod(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := prepareDirectories(t.Context(), root, "one", uid, gid, dirs)
+	if err := checkDirectories(t.Context(), root, "one", uid, gid, dirs, false); err == nil || want == nil || err.Error() != want.Error() {
+		t.Fatalf("verify bad component = %v, prepare = %v", err, want)
+	}
+	if err := checkDirectories(t.Context(), root, "one", uid, gid, nil, false); err != nil {
+		t.Fatalf("clear's leaf-only verification refused a component it will clear: %v", err)
+	}
+	if got, err := os.Stat(child); err != nil || got.Mode().Perm() != 0o755 {
+		t.Fatalf("verification changed the component: %v %v", got, err)
+	}
+	if err := os.Chmod(leaf, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want = ensure(root, "one", uid, gid)
+	if err := ensureOrVerify(root, "one", uid, gid, false); err == nil || want == nil || err.Error() != want.Error() {
+		t.Fatalf("verify bad leaf = %v, ensure = %v", err, want)
+	}
+	if err := checkDirectories(t.Context(), root, "one", uid, gid, nil, false); err == nil || err.Error() != want.Error() {
+		t.Fatalf("clear preflight bad leaf = %v, want %v", err, want)
+	}
+	if got, err := os.Stat(leaf); err != nil || got.Mode().Perm() != 0o755 {
+		t.Fatalf("verification changed the leaf: %v %v", got, err)
+	}
+}

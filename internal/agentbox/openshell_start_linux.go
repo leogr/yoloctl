@@ -24,7 +24,7 @@ func (a LiveApplier) prepareNativeSavedStart(ctx context.Context, c *Config, obs
 	return retainNativePreparedStart(ctx, c, observedForwards, checkpoint, nativePreparedStartActions{
 		programSetVerified: selected.programSetVerified,
 		qualify: func(check context.Context, cfg *Config, policy []byte) (*Config, error) {
-			return a.qualifyNativePolicyRestart(check, cfg, policy, selected, checkpoint)
+			return a.qualifyNativePolicyRestart(check, cfg, policy, selected, checkpoint, true)
 		},
 		preserve: func(check context.Context) error { return CheckStart(check, c, LiveInspector{Client: a.Client}) },
 		launch: func(start context.Context, boot *Config, policy []byte) error {

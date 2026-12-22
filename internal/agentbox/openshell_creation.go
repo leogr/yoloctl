@@ -65,6 +65,9 @@ func (a LiveApplier) PreflightRecreate(ctx context.Context, c *Config, policy []
 	if err := validateReplacementProjectionMounts(c); err != nil {
 		return err
 	}
+	if err := preflightReplacementCache(ctx, c); err != nil {
+		return err
+	}
 	if len(c.Ports) > 0 {
 		if err := a.preflightDeclaredForwards(ctx, c, true); err != nil {
 			return err

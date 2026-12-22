@@ -27,7 +27,7 @@ func (a LiveApplier) restartNativeGeneration(ctx context.Context, c *Config, pol
 	policy = bytes.Clone(policy)
 	return completeNativePolicyRestart(ctx, policy, nativePolicyRestartActions{
 		preflight: func(check context.Context) error {
-			_, err := a.qualifyNativePolicyRestart(check, c, policy, selected, checkpoint)
+			_, err := a.qualifyNativePolicyRestart(check, c, policy, selected, checkpoint, false)
 			return err
 		},
 		withdraw: func(withdraw context.Context) error { return WithdrawNativeForwards(withdraw, a.Client, c.Name) },
@@ -71,10 +71,10 @@ func (a LiveApplier) preflightNativePolicyRestart(ctx context.Context, c *Config
 		return err
 	}
 	defer func() { _ = checkpoint.Close() }()
-	_, err = a.qualifyNativePolicyRestart(ctx, c, policy, selected, checkpoint)
+	_, err = a.qualifyNativePolicyRestart(ctx, c, policy, selected, checkpoint, false)
 	return err
 }
-func (a LiveApplier) qualifyNativePolicyRestart(check context.Context, c *Config, policy []byte, selected OpenShellRuntime, checkpoint *openshell.NativeGeneration) (*Config, error) {
+func (a LiveApplier) qualifyNativePolicyRestart(check context.Context, c *Config, policy []byte, selected OpenShellRuntime, checkpoint *openshell.NativeGeneration, verifyCache bool) (*Config, error) {
 	if c == nil || a.Client == nil || a.VerifyStorage == nil || checkpoint == nil || !nativeLowerHex(selected.ContainerID, 32) {
 		return nil, errors.New("native policy qualification lacks original snapshot/current storage verifier")
 	}
@@ -138,6 +138,9 @@ func (a LiveApplier) qualifyNativePolicyRestart(check context.Context, c *Config
 		d, err := a.Client.Inspect(ctx, selected.ContainerID)
 		if err == nil {
 			err = VerifyDataMountRuntime(c, d)
+		}
+		if err == nil && verifyCache {
+			err = VerifyCacheRuntime(ctx, c, d)
 		}
 		return current, d, err
 	}

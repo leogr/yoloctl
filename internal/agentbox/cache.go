@@ -12,6 +12,7 @@ import (
 )
 
 var ensureCacheDirectory = boxcache.Ensure
+var verifyCacheDirectory = boxcache.VerifyExisting
 var removeCacheDirectory = boxcache.Remove
 
 // ValidateCacheDeclaration checks only cache-target conflicts, without I/O.
@@ -108,6 +109,16 @@ func RemoveCacheRuntime(name string) error {
 // PrepareCacheRuntime verifies retained cache storage before starting a bound
 // container. A pre-D1 container is not changed or retrofitted.
 func PrepareCacheRuntime(c *Config, details *container.Details) error {
+	return prepareOrVerifyCacheRuntime(context.Background(), c, details, true)
+}
+
+// VerifyCacheRuntime checks a retained bind before the restart stops its run.
+// Missing directories are provisioned by the unchanged start path.
+func VerifyCacheRuntime(ctx context.Context, c *Config, details *container.Details) error {
+	return prepareOrVerifyCacheRuntime(ctx, c, details, false)
+}
+
+func prepareOrVerifyCacheRuntime(ctx context.Context, c *Config, details *container.Details, prepare bool) error {
 	if c.Privileged {
 		return nil
 	}
@@ -126,11 +137,48 @@ func PrepareCacheRuntime(c *Config, details *container.Details) error {
 	if err != nil {
 		return err
 	}
-	if err := ensureCacheDirectory(c.Name, native.UID, native.GID); err != nil {
+	leaf, directories := verifyCacheDirectory, verifyFeatureCacheDirectories
+	if prepare {
+		leaf, directories = ensureCacheDirectory, prepareFeatureCacheDirectories
+	}
+	if err := leaf(c.Name, native.UID, native.GID); err != nil {
 		return err
 	}
 	if len(dirs) > 0 {
-		return prepareFeatureCacheDirectories(context.Background(), c.Name, native.UID, native.GID, dirs)
+		return directories(ctx, c.Name, native.UID, native.GID, dirs)
+	}
+	return nil
+}
+
+// Check the cache that creation would retain. An explicitly cleared cache
+// only needs its leaf verified; its feature directories are being replaced.
+func preflightReplacementCache(ctx context.Context, c *Config) error {
+	clear := RecreateCacheClearRequested(ctx)
+	if !spaceenv.Native() || (c.Privileged && !clear) {
+		return nil
+	}
+	if err := spaceenv.RequireSpace(c.Space); err != nil {
+		return err
+	}
+	native := spaceenv.Current()
+	dirs, err := requiredCacheDirectories(c)
+	if clear {
+		if err == nil {
+			err = verifyFeatureCacheDirectories(ctx, c.Name, native.UID, native.GID, nil)
+		}
+		if err != nil {
+			return fmt.Errorf("clear replacement cache: %w", err)
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := verifyCacheDirectory(c.Name, native.UID, native.GID); err != nil {
+		return fmt.Errorf("prepare box cache: %w", err)
+	}
+	if len(dirs) > 0 {
+		return verifyFeatureCacheDirectories(ctx, c.Name, native.UID, native.GID, dirs)
 	}
 	return nil
 }

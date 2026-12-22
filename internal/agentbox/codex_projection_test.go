@@ -716,7 +716,14 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			t.Fatal(err)
 		}
 		oldTeam, oldInstaller := readInstalledCodexTeamText, installBrowserPeersFn
-		t.Cleanup(func() { readInstalledCodexTeamText, installBrowserPeersFn = oldTeam, oldInstaller })
+		oldVerify, oldVerifyDirs := verifyCacheDirectory, verifyFeatureCacheDirectories
+		t.Cleanup(func() {
+			readInstalledCodexTeamText, installBrowserPeersFn = oldTeam, oldInstaller
+			verifyCacheDirectory, verifyFeatureCacheDirectories = oldVerify, oldVerifyDirs
+		})
+		// This projection fixture has no separate cache in its simulated VM.
+		verifyCacheDirectory = func(string, int, int) error { return nil }
+		verifyFeatureCacheDirectories = func(context.Context, string, int, int, []string) error { return nil }
 		team := ""
 		readInstalledCodexTeamText = func(*Config) (string, error) { return team, nil }
 		installBrowserPeersFn = func(context.Context) (string, error) { return "", nil }

@@ -23,6 +23,10 @@ rejects the conflict before image/runtime preparation or old-runtime teardown.
 [2](#source-2) [4](#source-4) [5](#source-5) [10](#source-10) [11](#source-11)
 
 [FACT] Stop, start, restart and ordinary recreate preserve the directory.
+Replacement qualification and the saved-policy start preflight for an ordinary
+restart verify existing cache ownership, modes and required feature directories
+before retirement. Missing paths are left for normal creation. An explicit
+clear checks only the leaf, not feature directories due to be cleared.
 A subsequent start verifies the bound source before launching; an unbound
 older container is left alone. Destroy removes only the named owned cache
 leaf after container removal, without following links into other storage.
@@ -94,11 +98,11 @@ the system-disk cache. [23](#source-23)
 ## Sources
 
 1. <a id="source-1"></a> [cache.go](../../internal/boxcache/cache.go#L1) — `Ensure`, `Remove`, descriptor-relative parent/leaf validation.
-2. <a id="source-2"></a> [cache.go](../../internal/agentbox/cache.go#L1) — cache option assembly, overlap and retained-bind checks.
+2. <a id="source-2"></a> [cache.go](../../internal/agentbox/cache.go#L1) — cache option assembly, overlap, `preflightReplacementCache`, `VerifyCacheRuntime` and retained-bind checks; `PreflightRecreate` in openshell_creation.go, `prepareNativeSavedStart` in openshell_start_linux.go.
 3. <a id="source-3"></a> [openshell_create_linux.go](../../internal/agentbox/openshell_create_linux.go#L1) — native creation adds the cache bind after image/storage qualification.
 4. <a id="source-4"></a> [live.go](../../internal/agentbox/live.go#L1) — `LiveInspector` separates cache mounts, `Create` shares cache assembly.
 5. <a id="source-5"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L730-L732) — `Config.Validate` rejects overlapping declarations.
-6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2740-L2742) — existing-container start prepares the retained cache.
+6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2791-L2793) — existing-container start prepares the retained cache; `VerifyExisting` and `VerifyExistingDirectories` in internal/boxcache keep preflight read-only.
 7. <a id="source-7"></a> [agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L1) — explicit destroy cache cleanup before declaration removal.
 8. <a id="source-8"></a> [cache_test.go](../../internal/boxcache/cache_test.go#L1) — filesystem retention, ownership, links and exact removal.
 9. <a id="source-9"></a> [cache_test.go](../../internal/agentbox/cache_test.go#L1) — mount assembly, overlap, policy and drift controls.
