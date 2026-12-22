@@ -104,14 +104,19 @@ there is no universal promise that every usage error exits one. [7](#source-7)
 and YOLOCTL_TUI is not set to `1`; otherwise it renders help. TUI completion
 runs the current executable's Cobra `__complete` entry point with a two-second
 deadline, parsing values, descriptions and the directive line. The palette
-uses whitespace-separated argv, not shell quoting or expansion. [8](#source-8)
-[9](#source-9) [10](#source-10)
+uses whitespace-separated argv, not shell quoting or expansion. The palette
+restores the flag spelling around a value completed as `--flag=value`. [8](#source-8)
+[9](#source-9) [10](#source-10) [39](#source-39)
 
 [FACT] Entity completion uses a bounded controller query, without booting. Host
 path completion uses local grants/filesystem. Operator path completion maps only
 its actual granted binds. All-space completion combines reachable controllers
-within one deadline. Unavailable spaces yield no entity suggestions.
-[15](#source-15)
+within one deadline. Unavailable spaces yield no entity suggestions. Audit
+logs and export complete their running-space positional from the host when
+`--space` is absent, while `--box` uses the controller for the explicit
+positional or flag, or the usual selected space. Host `box list --workdir` completion
+projects the declared paths returned by controllers into the caller’s path
+spelling (including `~/` and relative paths). [15](#source-15) [40](#source-40)
 
 [FACT] Chat box/member completion uses that worker and existing operator method allowlist.
 Enroll suggests declarations except the owned server; connect/disconnect suggest
@@ -190,3 +195,5 @@ adding a new command. [3](#source-3) [11](#source-11)
 36. <a id="source-36"></a> [Prompt views](../../cmd/yoloctl/prompt_text_view.go#L14-L69) — `writePromptTextLine` and `observeShowPromptText`.
 37. <a id="source-37"></a> [Show views](../../cmd/yoloctl/agentbox.go#L576-L606) — tmpfs lines after the bind table; JSON `mountJSON` at L716-L815; `tmpfsMountLine` in mount_view.go.
 38. <a id="source-38"></a> [Inspect views](../../cmd/yoloctl/agentbox_inspect.go#L308-L318) — `inspectMount`; declaration and runtime rendering at L1048 and L1149; tests in tmpfs_mount_test.go.
+39. <a id="source-39"></a> [Palette value matching](../../internal/tui/tui.go#L1998) — `matchCandidates`, shared by displayed suggestions and the delayed Tab. Regression in `palette_equals_completion_test.go`.
+40. <a id="source-40"></a> [Host completion scope](../../cmd/yoloctl/completion_host_scope_test.go#L21) — running audit space selection, operator and box-filter controls, actual equals completion protocol, native worker workdir projection.

@@ -51,6 +51,19 @@ func controllerCompletion(flag string, local cobra.CompletionFunc) cobra.Complet
 		if operator == nil && method == "box.template.show" {
 			return local(cmd, args, prefix)
 		}
+		if operator == nil && (method == "audit.logs" || method == "audit.export") {
+			if flag == "" {
+				if flagChanged(cmd, "space") {
+					return nil, none
+				}
+				return local(cmd, args, prefix)
+			}
+			// The audit argument validator resolves a positional SPACE into
+			// the shared space flag and rejects conflicting or invalid targets.
+			if flag == "box" && cmd.Args(cmd, args) != nil {
+				return nil, none
+			}
+		}
 		if operator == nil && (flag == "mount" || flag == "workdir" && method != "box.list") {
 			// Host filesystem completion uses the host-owned grants. It needs
 			// neither a controller boot nor access to native declarations.
@@ -126,7 +139,14 @@ func controllerCompletion(flag string, local cobra.CompletionFunc) cobra.Complet
 				}
 			}
 		}
-		data, err := json.Marshal(completionRequest{Command: strings.ReplaceAll(method, ".", " "), Flag: flag, Prefix: prefix})
+		// Declared workdirs are controller-owned, but a host's relative or
+		// home-relative spelling must be resolved against the host process.
+		hostWorkdir := operator == nil && flag == "workdir" && method == "box.list"
+		queryPrefix := prefix
+		if hostWorkdir {
+			queryPrefix = ""
+		}
+		data, err := json.Marshal(completionRequest{Command: strings.ReplaceAll(method, ".", " "), Flag: flag, Prefix: queryPrefix})
 		if err != nil {
 			return nil, none
 		}
@@ -154,6 +174,9 @@ func controllerCompletion(flag string, local cobra.CompletionFunc) cobra.Complet
 			}
 			values = append(values, result.Values...)
 			directive |= result.Directive
+		}
+		if hostWorkdir {
+			return projectLiteralPaths(values, prefix), directive
 		}
 		if len(targets) > 1 {
 			slices.Sort(values)
