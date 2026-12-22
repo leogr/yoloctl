@@ -117,6 +117,13 @@ deadlines win; this readiness policy never replays a build or explicit startup r
 Pre-Solve connection failure reports not started. Its RPCs strip containerd's
 namespace header; direct containerd calls use default. [29](#source-29) [37](#source-37) [38](#source-38)
 
+[FACT] `image prune`, and the pass of `image pull` or `image refresh` that
+publishes prepared images, ask apply permission at the wrapper's ordinary gate,
+after the native space lock, like every other gated command. Their
+image-store reservation therefore never waits behind a box command that holds
+the lock and reads that store. The cold pass that only reports what to prepare
+asks none. [4](#source-4) [58](#source-58)
+
 [FACT] Only the controller publishes public tags after apply permission, scope
 expansion and the native guard. A newly prepared managed base is published under its canonical name with its composed output. Different recipes retain separate results. Create passes the retained OCI target digest to nerdctl; `yoloctl.runtime_image` records the desired recipe reference for drift.
 Later tag movement cannot substitute another job's bytes. The last consumer
@@ -239,3 +246,4 @@ not retry. Lost application replies retain the normal fence contract.
 
 56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L1008-L1019) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.
 57. <a id="source-57"></a> [Native policy and port worker regression](../../cmd/yoloctl/box_edit_native_warm_test.go#L96) — `TestNativeBoxPolicyAndPortEditsPrepareBeforeAdmission` exercises image retention, the effect gate, reconcile preflight and post-save recovery.
+58. <a id="source-58"></a> [Image gate order](../../cmd/yoloctl/image_gate_order_test.go#L1) — `TestImageCommandsAndALockHolderBothFinish` and `TestImageCommandsArePermittedOnceUnderTheLock`; `publishesPreparedImages` in controller_images.go. Verified at `b2a4c8191` and accompanying changes.

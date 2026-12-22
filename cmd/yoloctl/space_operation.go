@@ -190,16 +190,6 @@ func registerSpaceOperations(root *cobra.Command) {
 				return finishAttach(attachToSession(cmd.Context(), space, args[0]), space, args[0])
 			}
 		}
-		if path == "image prune" {
-			if err := beginOperationEffects(cmd, path, space, args); err != nil {
-				return err
-			}
-		}
-		if state, ok := cmd.Context().Value(warmKey{}).(*imageWarmState); ok && (path == "image pull" || path == "image refresh") && len(state.entries) != 0 {
-			if err := beginOperationEffects(cmd, path, space, args); err != nil {
-				return err
-			}
-		}
 		spaces := []string{space}
 		if path == "box copy" && !spaceenv.Native() {
 			if f := cmd.Flag("from-space"); f != nil && f.Value.String() != "" && f.Value.String() != space {
@@ -324,7 +314,11 @@ func registerSpaceOperations(root *cobra.Command) {
 		// Every gated mutation durably records its footprint and receives
 		// permission here, after the native lock and before any effect,
 		// including the deferred role synchronization below.
-		lazy := warmingPath(path) && cmd.Context().Value(warmKey{}) != nil
+		// The pass of image pull or refresh that publishes prepared images is
+		// gated here like any other command, never before the lock: an image
+		// reservation taken while waiting for the lock would wait for the
+		// holder, and the holder's own gate for that reservation.
+		lazy := warmingPath(path) && cmd.Context().Value(warmKey{}) != nil && !publishesPreparedImages(cmd.Context(), path)
 		if teamBoxPreview(cmd.Context()) {
 			return original(cmd, args)
 		}

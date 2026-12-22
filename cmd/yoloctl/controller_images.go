@@ -62,6 +62,14 @@ func sameContext(a, b agentboximage.PreparedContext) bool {
 	return bytes.Equal(x, y)
 }
 func imageWarmPending(err error) bool { var e *imageWarmNeeded; return errors.As(err, &e) }
+
+// publishesPreparedImages reports the pass of image pull or refresh that
+// returns with prepared images to publish.
+func publishesPreparedImages(ctx context.Context, path string) bool {
+	state, ok := ctx.Value(warmKey{}).(*imageWarmState)
+	return ok && (path == "image pull" || path == "image refresh") && len(state.entries) != 0
+}
+
 func warmingPath(path string) bool {
 	switch path {
 	case "box create", "box copy", "box recreate", "box restart", "box set", "box start", "box reconcile", "box attach", "attach", "port forward", "port unforward", "image build", "image prepare", "image refresh", "image pull":
