@@ -25,7 +25,7 @@ import (
 func TestAuditMetadataPublicationUsesObservedIDsAndHolds(t *testing.T) {
 	scenario := os.Getenv("YOLOCTL_TEST_AUDIT_METADATA")
 	if scenario == "" {
-		for _, scenario := range []string{"known", "unconfined", "privileged", "startup-order", "disabled", "observation-failed", "audit-held", "audit-interrupted", "lock-failed", "duplicate"} {
+		for _, scenario := range []string{"known", "unconfined", "privileged", "startup-order", "disabled", "observation-failed", "audit-held", "audit-interrupted", "duplicate"} {
 			t.Run(scenario, func(t *testing.T) {
 				cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAuditMetadataPublicationUsesObservedIDsAndHolds$")
 				cmd.Env = append(os.Environ(), "YOLOCTL_TEST_AUDIT_METADATA="+scenario)
@@ -63,32 +63,15 @@ func TestAuditMetadataPublicationUsesObservedIDsAndHolds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	held, observed, unlocked := false, false, false
-	published := make(chan struct{}, 1)
+	observed := false
 	sentinel := errors.New("unavailable")
 	auditAcquire = func(_ context.Context, space string, write bool) (func(), error) {
-		if space != c.Space || (write && scenario != "startup-order") {
-			t.Fatal("metadata did not use the native read guard")
+		if space != c.Space || !write || scenario != "startup-order" {
+			t.Error("metadata took the space lock")
 		}
-		if scenario == "lock-failed" {
-			return nil, sentinel
-		}
-		held = true
-		return func() {
-			held = false
-			unlocked = true
-			if scenario == "startup-order" && !write {
-				select {
-				case published <- struct{}{}:
-				default:
-				}
-			}
-		}, nil
+		return func() {}, nil
 	}
 	auditObserveLabels = func(context.Context, string) ([]container.AuditLabelObservation, error) {
-		if !held {
-			t.Fatal("observation outside native lock")
-		}
 		observed = true
 		if scenario == "observation-failed" {
 			return nil, sentinel
@@ -141,24 +124,24 @@ func TestAuditMetadataPublicationUsesObservedIDsAndHolds(t *testing.T) {
 		}
 		stop := startAuditRetention(t.Context(), &controller.Server{})
 		defer stop()
-		select {
-		case <-published:
-		case <-time.After(3 * time.Second):
-			t.Fatal("metadata did not start after audit reconciliation")
+		for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if raw, err := os.ReadFile(target); err == nil && string(raw) != "old observation" {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("metadata did not start after audit reconciliation")
+			}
 		}
 		stop()
 	} else {
 		err = publishAuditMetadata(t.Context(), fixtureLiveAuditCheck(scenario))
 	}
 	success := scenario == "audit-interrupted" || scenario == "known" || scenario == "unconfined" || scenario == "privileged" || scenario == "startup-order"
-	wantErr := !success && scenario != "disabled"
+	wantErr := !success && scenario != "disabled" && scenario != "audit-held"
 	if (err != nil) != wantErr {
 		t.Fatal(err, wantErr)
 	}
-	if held || (scenario != "lock-failed" && !unlocked) {
-		t.Fatal("native guard leaked")
-	}
-	if (scenario == "disabled" || scenario == "audit-held" || scenario == "lock-failed") && observed {
+	if (scenario == "disabled" || scenario == "audit-held") && observed {
 		t.Fatal("observation preceded admission")
 	}
 	after, err := os.ReadFile(target)

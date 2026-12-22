@@ -86,8 +86,11 @@ func TestAuditControllerUpgradeKeepsExistingSpacesOff(t *testing.T) {
 	if _, err := reconcileNativeAudit(t.Context(), func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if checked, err := maintainNativeAudit(t.Context(), true, func() error { return nil }); err != nil || !checked {
-		t.Fatal(checked, err)
+	if err := pruneInactiveAudit(t.Context(), func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishAuditMetadata(t.Context(), func() error { return nil }); err != nil {
+		t.Fatal(err)
 	}
 	cfg, err := spaceconfig.Load(c.Space)
 	if err != nil || nativeAuditDesired(cfg).Enabled {

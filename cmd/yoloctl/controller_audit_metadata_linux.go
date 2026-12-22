@@ -20,21 +20,19 @@ var auditObserveLabels = func(ctx context.Context, space string) ([]container.Au
 }
 var auditMetadataPath = layout.AuditMetadataPath
 
+// publishAuditMetadata takes no space lock: it reads the settings and the fixed
+// labels of each container, and replaces the snapshot in one step. A running
+// audit operation holds it back, which is no failure.
 func publishAuditMetadata(ctx context.Context, check func() error) error {
 	c := spaceenv.Current()
 	if c == nil {
 		return errors.New("audit metadata requires the native controller")
 	}
-	release, err := auditAcquire(ctx, c.Space, false)
-	if err != nil {
-		return err
-	}
-	defer release()
 	if check == nil {
 		return errors.New("live controller audit check unavailable")
 	}
-	if err := check(); err != nil {
-		return err
+	if check() != nil {
+		return nil
 	}
 	cfg, err := spaceconfig.Load(c.Space)
 	if err != nil {
@@ -77,17 +75,4 @@ func publishAuditMetadata(ctx context.Context, check func() error) error {
 	}
 	path := auditMetadataPath()
 	return safepath.WriteFile(filepath.Dir(path), filepath.Base(path), raw, 0600)
-}
-
-// maintainNativeAudit shares one admission with retention. A metadata failure
-// must not prevent expiry, and two aligned background tickers must not compete.
-func maintainNativeAudit(ctx context.Context, expiryDue bool, check func() error) (bool, error) {
-	var expiryErr error
-	if expiryDue {
-		expiryErr = pruneInactiveAudit(ctx, check)
-	}
-	attempt, stop := context.WithTimeout(ctx, 5*time.Second)
-	defer stop()
-	metadataErr := publishAuditMetadata(attempt, check)
-	return expiryDue && expiryErr == nil, errors.Join(expiryErr, metadataErr)
 }

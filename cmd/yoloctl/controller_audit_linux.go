@@ -495,23 +495,28 @@ func startAuditRetention(parent context.Context, server *controller.Server) func
 			return !admitted || yielded
 		}
 		pending := reconcile()
-		// One owner prevents metadata refresh from taking retention's admission.
-		// Keep expiry due after a busy/failed attempt instead of skipping a minute.
+		// This loop is the only writer of the metadata snapshot. Keep expiry due
+		// after a busy/failed attempt instead of skipping a minute.
 		nextExpiry := time.Now().Add(time.Minute)
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		for {
-			expiryDue := !time.Now().Before(nextExpiry)
-			checked := false
-			_, err := server.RunMaintenance(ctx, func(ctx context.Context) error {
-				var err error
-				checked, err = maintainNativeAudit(ctx, expiryDue, server.CheckAuditReconcile)
-				return err
-			})
-			if checked {
-				nextExpiry = time.Now().Add(time.Minute)
+			var expiryErr error
+			if !time.Now().Before(nextExpiry) {
+				var admitted bool
+				admitted, expiryErr = server.RunMaintenance(ctx, func(ctx context.Context) error {
+					return pruneInactiveAudit(ctx, server.CheckAuditReconcile)
+				})
+				if admitted && expiryErr == nil {
+					nextExpiry = time.Now().Add(time.Minute)
+				}
 			}
-			if err != nil && ctx.Err() == nil {
+			// The snapshot goes stale within seconds, so running work does not
+			// delay it.
+			metadataErr := server.RunObservation(ctx, func(ctx context.Context) error {
+				return publishAuditMetadata(ctx, server.CheckAuditReconcile)
+			})
+			if (expiryErr != nil || metadataErr != nil) && ctx.Err() == nil {
 				cliWarn(logging.Audit, "Maintenance deferred")
 			}
 			select {

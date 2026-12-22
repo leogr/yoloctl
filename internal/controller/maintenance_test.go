@@ -61,6 +61,38 @@ func TestMaintenanceYieldsToMutationAndDrain(t *testing.T) {
 	}
 }
 
+func TestObservationRunsBesideWorkAndDelaysNoDrain(t *testing.T) {
+	for _, s := range []*Server{{draining: true}, {RecoveryRequired: true}, {receiptFailure: errors.New("disk failure")}, {nativeStorageFailure: errors.New("other disk")}} {
+		if err := s.RunObservation(t.Context(), func(context.Context) error { t.Fatal("must not observe"); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Server{Receipts: Receipts{t.TempDir()}, Hello: hello()}
+	release, _, err := s.admit(request("agent.update"), Principal{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := false
+	err = s.RunObservation(t.Context(), func(ctx context.Context) error {
+		ran = true
+		release()
+		later, _, err := s.admit(Request{ID: "a-change-during-the-read", Method: "box.create", Space: s.Hello.Space}, Principal{}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		later()
+		drain, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		if err := s.Drain(drain); err != nil {
+			t.Fatal("a drain waited for the read", err)
+		}
+		return ctx.Err()
+	})
+	if err != nil || !ran {
+		t.Fatal("running work, a change or a drain stopped the read", ran, err)
+	}
+}
+
 func TestRejectedMutationDoesNotInterruptMaintenance(t *testing.T) {
 	s := &Server{Receipts: Receipts{t.TempDir()}, Hello: hello()}
 	req := request("box.exec")

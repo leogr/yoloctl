@@ -8,7 +8,7 @@ import "context"
 // user operations retain the normal receipt/recovery contract.
 func (s *Server) RunMaintenance(ctx context.Context, run func(context.Context) error) (bool, error) {
 	s.mu.Lock()
-	if s.draining || s.active != 0 || s.RecoveryRequired || s.receiptFailure != nil || s.nativeStorageFailure != nil {
+	if s.active != 0 || s.withholdsBackground() {
 		s.mu.Unlock()
 		return false, nil
 	}
@@ -28,4 +28,22 @@ func (s *Server) RunMaintenance(ctx context.Context, run func(context.Context) e
 		s.mu.Unlock()
 	}()
 	return true, run(ctx)
+}
+
+// RunObservation runs a background read beside any running operation. It is
+// not counted as work: no mutation cancels it and no drain waits for it. It is
+// withheld where RunMaintenance is, except for running work.
+func (s *Server) RunObservation(ctx context.Context, run func(context.Context) error) error {
+	s.mu.Lock()
+	withheld := s.withholdsBackground()
+	s.mu.Unlock()
+	if withheld {
+		return nil
+	}
+	return run(ctx)
+}
+
+// withholdsBackground is called with s.mu held.
+func (s *Server) withholdsBackground() bool {
+	return s.draining || s.RecoveryRequired || s.receiptFailure != nil || s.nativeStorageFailure != nil
 }
