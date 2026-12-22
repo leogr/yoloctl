@@ -1419,8 +1419,11 @@ func restartPrivilegedForMainSession(ctx context.Context, c *container.Client, s
 		warnStartModeOnce(ctx, agentbox.RestartWarning(name))
 		return false, nil
 	}
+	if err := restartForMainSessionFn(ctx, c, space, name, errw); err != nil {
+		return true, err
+	}
 	cliInfo(logging.Box, "box %s was restarted to run this yoloctl version", name)
-	return true, restartForMainSessionFn(ctx, c, space, name, errw)
+	return true, nil
 }
 
 // otherContainerProcessesFn counts a container's other processes; tests
