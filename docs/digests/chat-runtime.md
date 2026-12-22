@@ -71,9 +71,10 @@ selection remains unchanged. [9](#source-9)
 service for a new room on either adapter. Existing rooms retain their saved
 service spelling. Status and member connect observe the unit without starting
 it. An inactive service permits setup; a failed service needs explicit
-recovery through chat ensure. The controller verifies the daemon's PID,
+recovery through chat ensure. Without a room, status names the ensure command
+for the space it read, for an operator with the `--human NAME` it needs. The controller verifies the daemon's PID,
 executable and mapped identity. See [VM chat service](chat-service.md).
-[11](#source-11) [12](#source-12)
+[1](#source-1) [11](#source-11) [12](#source-12)
 
 [FACT] Enrollment verifies the actual target and native folder identities
 before publishing credentials. Revocation applies the desired withdrawal to the

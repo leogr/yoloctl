@@ -225,8 +225,20 @@ func chatTargetReplyForID(ctx context.Context, target controllerTarget, id, meth
 }
 
 func runChatCommand(cmd *cobra.Command, method string, input chatRuntimeRequest) error {
-	status, err := callChatController(cmd.Context(), cmd, method, input)
+	target, err := controllerTargetForCommand(cmd.Context(), cmd)
 	if err != nil {
+		return err
+	}
+	var status managedchat.Status
+	if err := callChatTargetInto(cmd.Context(), target, method, input, &status, cmd.ErrOrStderr()); err != nil {
+		return err
+	}
+	if jsonOutput, _ := cmd.Flags().GetBool("json"); !jsonOutput && status.Room == nil {
+		human := ""
+		if target.Operator {
+			human = "--human NAME " // a box's username is not the person's name
+		}
+		_, err := fmt.Fprintf(cmd.OutOrStdout(), "No managed room. Create it with: yoloctl chat ensure %s--space %s\n", human, target.Space)
 		return err
 	}
 	return writeChatStatus(cmd, status)
@@ -255,8 +267,7 @@ func writeChatStatus(cmd *cobra.Command, status managedchat.Status) error {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(status)
 	}
 	if status.Room == nil {
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), "No managed room. Create it with: yoloctl chat ensure")
-		return err
+		return nil // only a failed change has no room, and its error says why
 	}
 	state := "pending"
 	if status.RuntimeApplied {
