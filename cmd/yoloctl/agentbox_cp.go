@@ -105,7 +105,7 @@ container root; PATH/. copies directory contents. An existing host directory
 receives the source basename. Existing directories merge; file collisions refuse
 unless --overwrite replaces a regular file. Destination links are never followed.
 
-Extraction stages the whole archive beside DEST before publication, requiring
+Extraction stages the whole archive before publication, requiring
 proportional free space. Safe relative links and ordinary mode/mtime are retained;
 VM ownership, setid bits and extended attributes are not. Absolute/escaping links,
 special files and unsafe archive names are refused. A merge can publish a prefix
