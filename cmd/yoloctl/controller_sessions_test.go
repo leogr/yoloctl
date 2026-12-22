@@ -112,7 +112,16 @@ func TestSessionRestartPromptDefaultsToNo(t *testing.T) {
 			t.Fatalf("answer %q restarted %v:\n%s", answer, *restarted, errw)
 		}
 	}
-	o, restarted, errw := sessionOfferFixture(t, true, "yes\n")
+	// Ctrl+C at the question ends the command, with the same way to go on.
+	ctx, cancel := context.WithCancel(t.Context())
+	o, restarted, errw := sessionOfferFixture(t, true, "")
+	silent, answer := io.Pipe()
+	defer func() { _ = answer.Close() }()
+	o.in = readerFunc(func(p []byte) (int, error) { cancel(); return silent.Read(p) })
+	if err := offerSessionRestarts(ctx, "work", *o, false); !errors.Is(err, context.Canceled) || len(*restarted) != 0 || !strings.Contains(errw.String(), "Left running") {
+		t.Fatalf("Ctrl+C restarted %v, %v:\n%s", *restarted, err, errw)
+	}
+	o, restarted, errw = sessionOfferFixture(t, true, "yes\n")
 	if err := offerSessionRestarts(context.Background(), "work", *o, false); err != nil {
 		t.Fatal(err)
 	}

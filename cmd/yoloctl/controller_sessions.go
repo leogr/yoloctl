@@ -318,13 +318,10 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 			commands("Nothing was restarted. To restart them:")
 			return nil
 		}
-		ok, err := promptYesNo(fmt.Sprintf("Restart %s now? [y/N]: ", boxCount(len(stale))), o.in, o.errw)
-		if err != nil {
-			return err
-		}
+		ok, err := promptYesNo(ctx, fmt.Sprintf("Restart %s now? [y/N]: ", boxCount(len(stale))), o.in, o.errw)
 		if !ok {
 			commands("Left running. To restart them later:")
-			return nil
+			return err
 		}
 	}
 	restarted := 0

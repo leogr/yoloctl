@@ -70,22 +70,33 @@ func standaloneSetup(scenario string, client bool) int {
 	}
 	err := callControllerTerminal(cmd, target, controller.Request{ID: rand.Text(), Method: "box.attach", Space: "fixture", Args: []string{"coder"}, Flags: map[string][]string{}, Dash: -1})
 	if err != nil && !client {
-		fmt.Fprintln(os.Stderr, "WINDOW-ENDED:", err)
+		fmt.Fprintln(os.Stderr, "COMMAND-ENDED:", err)
 	}
 	return classifyError(err)
 }
 
-// standaloneWindow drives that command on a terminal of its own.
+// terminalCommand is this test binary as a command on a terminal of its own.
+type terminalCommand struct {
+	t      *testing.T
+	child  *exec.Cmd
+	master *os.File
+	mu     sync.Mutex
+	output bytes.Buffer
+}
+
+// standaloneWindow drives the window that way.
 type standaloneWindow struct {
-	t       *testing.T
-	child   *exec.Cmd
-	master  *os.File
+	*terminalCommand
 	release string
-	mu      sync.Mutex
-	output  bytes.Buffer
 }
 
 func startStandaloneWindow(t *testing.T, scenario string) *standaloneWindow {
+	t.Helper()
+	release := filepath.Join(t.TempDir(), "release")
+	return &standaloneWindow{release: release, terminalCommand: startOnTerminal(t, "window", standaloneSetupEnv+"="+scenario, standaloneReleaseEnv+"="+release, "XDG_CONFIG_HOME="+t.TempDir())}
+}
+
+func startOnTerminal(t *testing.T, arg string, env ...string) *terminalCommand {
 	t.Helper()
 	master, slave, err := pty.Open()
 	if err != nil {
@@ -94,8 +105,8 @@ func startStandaloneWindow(t *testing.T, scenario string) *standaloneWindow {
 	if err := pty.Setsize(master, &pty.Winsize{Rows: 24, Cols: 80}); err != nil {
 		t.Fatal(err)
 	}
-	w := &standaloneWindow{t: t, master: master, release: filepath.Join(t.TempDir(), "release"), child: exec.Command(os.Args[0], "window")}
-	w.child.Env = append(os.Environ(), standaloneSetupEnv+"="+scenario, standaloneReleaseEnv+"="+w.release, "XDG_CONFIG_HOME="+t.TempDir(), "TERM=xterm-256color", "YOLOCTL_TUI=", "GOMAXPROCS=2")
+	w := &terminalCommand{t: t, master: master, child: exec.Command(os.Args[0], arg)}
+	w.child.Env = append(append(os.Environ(), "TERM=xterm-256color", "YOLOCTL_TUI=", "GOMAXPROCS=2"), env...)
 	w.child.Stdin, w.child.Stdout, w.child.Stderr = slave, slave, slave
 	w.child.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := w.child.Start(); err != nil {
@@ -117,29 +128,29 @@ func startStandaloneWindow(t *testing.T, scenario string) *standaloneWindow {
 	return w
 }
 
-func (w *standaloneWindow) shown() string {
+func (w *terminalCommand) shown() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.output.String()
 }
 
-func (w *standaloneWindow) await(text string) {
+func (w *terminalCommand) await(text string) {
 	w.t.Helper()
 	for deadline := time.Now().Add(15 * time.Second); !strings.Contains(w.shown(), text); time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(deadline) || strings.Contains(w.shown(), "WINDOW-ENDED:") && !strings.Contains(w.shown(), text) {
+		if time.Now().After(deadline) || strings.Contains(w.shown(), "COMMAND-ENDED:") && !strings.Contains(w.shown(), text) {
 			w.t.Fatalf("%s never shown: %q", text, w.shown())
 		}
 	}
 }
 
-func (w *standaloneWindow) press(keys string) {
+func (w *terminalCommand) press(keys string) {
 	w.t.Helper()
 	if _, err := io.WriteString(w.master, keys); err != nil {
 		w.t.Fatal(err)
 	}
 }
 
-func (w *standaloneWindow) signal(sig syscall.Signal) {
+func (w *terminalCommand) signal(sig syscall.Signal) {
 	w.t.Helper()
 	if err := signalOnce(w.child.Process, sig); err != nil {
 		w.t.Fatal(err)
@@ -147,7 +158,7 @@ func (w *standaloneWindow) signal(sig syscall.Signal) {
 }
 
 // ends expects the shell to get this status, and never a reattach hint.
-func (w *standaloneWindow) ends(status int, text string) {
+func (w *terminalCommand) ends(status int, text string) {
 	w.t.Helper()
 	done := make(chan struct{})
 	go func() { _ = w.child.Wait(); close(done) }()
@@ -156,8 +167,8 @@ func (w *standaloneWindow) ends(status int, text string) {
 	case <-time.After(15 * time.Second):
 		w.t.Fatalf("the window stays: %q", w.shown())
 	}
-	w.await("WINDOW-ENDED:")
-	_, result, _ := strings.Cut(w.shown(), "WINDOW-ENDED:")
+	w.await("COMMAND-ENDED:")
+	_, result, _ := strings.Cut(w.shown(), "COMMAND-ENDED:")
 	if got := w.child.ProcessState.ExitCode(); got != status || !strings.Contains(result, text) || strings.Contains(w.shown(), "the session keeps running") {
 		w.t.Fatalf("status %d, want %d with %q; result %q", got, status, text, result)
 	}

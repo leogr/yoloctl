@@ -360,7 +360,7 @@ func runCatalogDestroy(cmd *cobra.Command, k catalogKind, name string, force boo
 	}
 
 	if !force {
-		ok, perr := promptYesNo(
+		ok, perr := promptYesNo(cmd.Context(),
 			fmt.Sprintf("destroy custom %s %q? [y/N]: ", k.name, name),
 			cmd.InOrStdin(), cmd.ErrOrStderr())
 		if perr != nil {

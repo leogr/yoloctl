@@ -511,34 +511,84 @@ func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req con
 		req.View = true
 		streams.View = view
 	}
+	if req.Method == "account.secret.set" {
+		streams.In = nil // already captured locally; no terminal or second read
+	}
+	if _, ok := localTerminal(streams.In); ok {
+		req.Terminal = true
+		req.HostTerminal = !req.View && os.Getenv("YOLOCTL_TUI") != "1"
+	}
+	if !target.Operator && os.Getenv("YOLOCTL_TUI") != "1" && term.IsTerminal(int(os.Stdout.Fd())) {
+		prefs, err := config.LoadTUI()
+		if err != nil {
+			return err
+		}
+		noticeLog := logging.Logger()
+		if !processStderr {
+			// Match relayed records: a caller-selected error writer gets
+			// plain records rather than the process terminal's formatting.
+			noticeLog = prettylog.New(errOut, logging.Presentation(prettylog.Options{Format: prettylog.FormatPlain, Verbosity: logging.Verbosity()}))
+		}
+		filter := termio.NewOSC52Filter(streams.Out, func(event termio.OSC52) {
+			sequence, notice := termio.EvaluateOSC52(event, prefs.ClipboardEnabled())
+			if sequence != "" {
+				_, _ = io.WriteString(cmd.OutOrStdout(), sequence)
+			}
+			if notice != "" {
+				noticeLog.Slog().Warn(notice, prettylog.Actor(logging.Session))
+			}
+		})
+		defer func() { _ = filter.Flush() }()
+		streams.Out = filter
+	}
+	if err := publishControllerResumeTarget(cmd, target, req); err != nil {
+		return err
+	}
+	err = callWithImageRetry(ctx, cmd, req, streams, func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
+		return callOnTerminal(ctx, cmd, target, req, streams, ordinaryRead)
+	})
+	var remote *controller.ExitError
+	if errors.As(err, &remote) && remote.Message == "" {
+		// The shared remote CLI has already printed its error. Preserve the
+		// status without adding a second generic "command exited" message.
+		cmd.SilenceErrors = true
+	}
+	return err
+}
+
+// localTerminal returns in when a person is at it and at stdout.
+func localTerminal(in io.Reader) (*os.File, bool) {
+	input, ok := in.(*os.File)
+	return input, ok && term.IsTerminal(int(input.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+}
+
+// callOnTerminal sends one request. The terminal's raw mode, its reader and
+// the forwarded signals last as long as the request: a question that follows
+// it is asked on an ordinary terminal, where Enter answers and Ctrl+C ends.
+func callOnTerminal(ctx context.Context, cmd *cobra.Command, target controllerTarget, req controller.Request, streams controller.ClientIO, ordinaryRead bool) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errOut := cmd.ErrOrStderr()
+	processStderr := errOut == io.Writer(os.Stderr)
 	if !ordinaryRead {
 		signals := make(chan int, 4)
 		streams.Signals = signals
-		stopSignals := forwardCommandSignals(ctx, signals)
-		defer stopSignals()
+		defer forwardCommandSignals(ctx, signals)()
 		if req.View && req.Method == "box.attach" {
 			defer forwardDetachRequests(signals)()
 		}
 	}
-	if req.Method == "account.secret.set" {
-		streams.In = nil // already captured locally; no terminal or second read
+	input, terminal := localTerminal(streams.In)
+	if ordinaryRead {
+		streams.In = nil
 	}
-	input, ok := streams.In.(*os.File)
-	localTerminal := ok && term.IsTerminal(int(input.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
-	if localTerminal {
-		req.Terminal = true
-		req.HostTerminal = !req.View && os.Getenv("YOLOCTL_TUI") != "1"
-		cols, rows, err := term.GetSize(int(input.Fd()))
+	if terminal {
+		fd := int(input.Fd())
+		cols, rows, err := term.GetSize(fd)
 		if err != nil {
 			return err
 		}
 		req.Cols, req.Rows = uint16(cols), uint16(rows)
-	}
-	if ordinaryRead {
-		streams.In = nil
-	}
-	if localTerminal {
-		fd := int(input.Fd())
 		if ordinaryRead {
 			// A read has no interactive input, so keep Ctrl+C local while
 			// passing the worker PTY's output and resize messages through.
@@ -607,45 +657,12 @@ func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req con
 			}
 		}()
 	}
-	if !target.Operator && os.Getenv("YOLOCTL_TUI") != "1" && term.IsTerminal(int(os.Stdout.Fd())) {
-		prefs, err := config.LoadTUI()
-		if err != nil {
-			return err
-		}
-		noticeLog := logging.Logger()
-		if !processStderr {
-			// Match relayed records: a caller-selected error writer gets
-			// plain records rather than the process terminal's formatting.
-			noticeLog = prettylog.New(errOut, logging.Presentation(prettylog.Options{Format: prettylog.FormatPlain, Verbosity: logging.Verbosity()}))
-		}
-		filter := termio.NewOSC52Filter(streams.Out, func(event termio.OSC52) {
-			sequence, notice := termio.EvaluateOSC52(event, prefs.ClipboardEnabled())
-			if sequence != "" {
-				_, _ = io.WriteString(cmd.OutOrStdout(), sequence)
-			}
-			if notice != "" {
-				noticeLog.Slog().Warn(notice, prettylog.Actor(logging.Session))
-			}
-		})
-		defer func() { _ = filter.Flush() }()
-		streams.Out = filter
-	}
-	if err := publishControllerResumeTarget(cmd, target, req); err != nil {
-		return err
-	}
 	closeViews := func() error { return nil }
 	if req.Method == "box.logs" {
 		closeViews = viewBoxLogs(&streams, cmd.OutOrStdout(), errOut, req.Terminal)
 	}
-	err = callWithImageRetry(ctx, cmd, req, streams, target.Call)
-	err = errors.Join(err, closeViews())
-	var remote *controller.ExitError
-	if errors.As(err, &remote) && remote.Message == "" {
-		// The shared remote CLI has already printed its error. Preserve the
-		// status without adding a second generic "command exited" message.
-		cmd.SilenceErrors = true
-	}
-	return err
+	err := target.Call(ctx, req, streams)
+	return errors.Join(err, closeViews())
 }
 
 // Only typed controller evidence that both job and request lacked permission
@@ -660,9 +677,9 @@ func callWithImageRetry(ctx context.Context, cmd *cobra.Command, req controller.
 		if !stdinIsTerminal(cmd.InOrStdin()) || !writerIsTerminal(cmd.OutOrStdout()) {
 			return err
 		}
-		again, promptErr := promptYesNo("retry? [y/N]: ", cmd.InOrStdin(), cmd.ErrOrStderr())
+		again, promptErr := promptYesNo(ctx, "retry? [y/N]: ", cmd.InOrStdin(), cmd.ErrOrStderr())
 		if promptErr != nil {
-			return promptErr
+			return errors.Join(err, promptErr) // the reason of the interrupted build stays
 		}
 		if !again {
 			return err

@@ -179,7 +179,9 @@ and generic fallback after owner death. Advisory data never grants permission.
 [FACT] An interactive retry prompt requires typed controller evidence that the
 image job and this request never received effect permission. `y` sends a new
 request ID through normal admission; N, EOF, non-TTY and caller cancellation do
-not retry. Lost application replies retain the normal fence contract.
+not retry. The terminal's raw mode and reader and the forwarded signals last one
+request, so Ctrl+C or a signal at the question ends the command. Lost
+application replies retain the normal fence contract.
 [2](#source-2) [11](#source-11) [22](#source-22)
 
 ## Sources
@@ -194,7 +196,7 @@ not retry. Lost application replies retain the normal fence contract.
 8. <a id="source-8"></a> [receipts.go](../../internal/controller/receipts.go#L1) — recovery and eviction.
 9. <a id="source-9"></a> [holds.go](../../internal/controller/holds.go#L1) — image overlap and abandonment.
 10. <a id="source-10"></a> [controller_storage.go](../../cmd/yoloctl/controller_storage.go#L1) — preflight worker.
-11. <a id="source-11"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L1) — interactive retry.
+11. <a id="source-11"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L670) — `callWithImageRetry`, interactive retry.
 12. <a id="source-12"></a> [recipe.go](../../internal/imagejob/recipe.go#L1) — canonical copied inputs.
 13. <a id="source-13"></a> [image_channel.go](../../internal/controller/image_channel.go#L1) — private transport.
 14. <a id="source-14"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1) — lifecycle preflight.

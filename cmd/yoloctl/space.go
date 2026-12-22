@@ -567,7 +567,7 @@ func confirmSpaceMountRestart(cmd *cobra.Command, name string, yes bool) (bool, 
 	if yes {
 		return true, nil
 	}
-	ok, err := promptYesNo(
+	ok, err := promptYesNo(ctx,
 		fmt.Sprintf("restart space %s and apply the mount change? [y/N]: ", name),
 		cmd.InOrStdin(), cmd.ErrOrStderr())
 	if err != nil {
@@ -950,7 +950,7 @@ Use space recreate for a fresh VM that preserves accounts and declarations.
 				return err
 			}
 			if !force {
-				ok, err := promptYesNo(fmt.Sprintf("destroy space %s and ALL its accounts and declarations? Use space recreate to preserve them. [y/N]: ", name), cmd.InOrStdin(), cmd.ErrOrStderr())
+				ok, err := promptYesNo(cmd.Context(), fmt.Sprintf("destroy space %s and ALL its accounts and declarations? Use space recreate to preserve them. [y/N]: ", name), cmd.InOrStdin(), cmd.ErrOrStderr())
 				if err != nil {
 					return err
 				}
@@ -1003,7 +1003,7 @@ sessions do not. Start boxes explicitly afterward. --force skips confirmation.`,
 				}
 			}
 			if !force {
-				ok, err := promptYesNo(fmt.Sprintf("recreate space %s? Accounts and manifests survive; VM-local workdirs and sessions are lost. [y/N]: ", name), cmd.InOrStdin(), cmd.ErrOrStderr())
+				ok, err := promptYesNo(cmd.Context(), fmt.Sprintf("recreate space %s? Accounts and manifests survive; VM-local workdirs and sessions are lost. [y/N]: ", name), cmd.InOrStdin(), cmd.ErrOrStderr())
 				if err != nil {
 					return err
 				}

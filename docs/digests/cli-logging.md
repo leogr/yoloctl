@@ -65,7 +65,8 @@ inline step view and resume after returning terminal ownership. They add no
 input reader. Exec/attach/chat-stream output and dry-run data bypass added
 command outcomes; their stream bytes are not parsed as logs. A signalled attach
 client retains its separate notice and status 75, never a mutation-uncertainty
-label. [1](#source-1) [3](#source-3) [6](#source-6)
+label. A yes/no question of `promptYesNo` ends with its command: Ctrl+C or a
+signal returns the cancellation there. [1](#source-1) [3](#source-3) [6](#source-6)
 
 [FACT] Installer warning/result records use the shared logger; generated shell
 instructions stay on their data writer without embedded palette escapes.
@@ -95,7 +96,7 @@ notice's existing once-per-attachment rule are unchanged.
 3. <a id="source-3"></a> [Controller routing](../../cmd/yoloctl/controller_client.go#L134) — `routeControllerCommands`, `reportClientDetached`; internal/controller/client.go `ExitError.State`, `OutcomeRendered`.
 4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/cli_logging_test.go#L47) — finalization, error identity/status, uncertainty, sink rejection, JSON/raw command routing and warning separation.
 5. <a id="source-5"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L78) — `hostControllerLifecycle`, `createControllerSpace`; controller_deploy.go `startControllerSpaceImpl`, `stopControllerSpace`; space_archive.go export/import wrappers.
-6. <a id="source-6"></a> [Input boundary](../../cmd/yoloctl/agent.go#L337) — `promptYesNo`; agentbox_reconcile.go `runEditor`, session_client.go `attachToSession`, controller_mounts.go `controllerSpaceShell`, install_migration.go `confirmInstall`.
+6. <a id="source-6"></a> [Input boundary](../../cmd/yoloctl/agent.go#L338) — `promptYesNo`, `awaitLine`; agentbox_reconcile.go `runEditor`, session_client.go `attachToSession`, controller_mounts.go `controllerSpaceShell`, install_migration.go `confirmInstall`.
 7. <a id="source-7"></a> [Installer output](../../cmd/yoloctl/install_output.go#L34) — `paint`, `ok`, `warn`, `bad`; install.go command outcome wrapper.
 8. <a id="source-8"></a> [Authority warnings](../../cmd/yoloctl/privileged_operator.go#L67) — `guardPrivilegedLaunch`, `warnBoxAuthority`; controller_operator.go `warnBoxOperator`; CLI regression `TestCLIPrivilegedAuthoritySurvivesMessageCap`.
 

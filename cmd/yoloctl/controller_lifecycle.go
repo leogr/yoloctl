@@ -257,7 +257,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					if action == "recreate" {
 						prompt = fmt.Sprintf("recreate space %s? Declarations and accounts survive; sessions and VM-local workdirs are lost. [y/N]: ", space)
 					}
-					ok, err := promptYesNo(prompt, cmd.InOrStdin(), cmd.ErrOrStderr())
+					ok, err := promptYesNo(cmd.Context(), prompt, cmd.InOrStdin(), cmd.ErrOrStderr())
 					if err != nil {
 						return err
 					}

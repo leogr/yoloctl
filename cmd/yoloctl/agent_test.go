@@ -89,7 +89,7 @@ func TestPromptYesNo(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var out bytes.Buffer
 			in := strings.NewReader(c.input)
-			yes, err := promptYesNo("test? [y/N]: ", in, &out)
+			yes, err := promptYesNo(t.Context(), "test? [y/N]: ", in, &out)
 			if err != nil {
 				t.Fatalf("unexpected err: %v", err)
 			}

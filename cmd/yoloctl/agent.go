@@ -278,7 +278,7 @@ func preflightAgentRunning(cmd *cobra.Command, spaceName, agentboxName, containe
 		"  pre-flight: no %q process running in box %q; another binary may be in use here.\n"+
 			"  update anyway? [y/N]: ",
 		agentCommand, agentboxName)
-	return promptYesNo(prompt, in, errw)
+	return promptYesNo(cmd.Context(), prompt, in, errw)
 }
 
 // agentProcessRunning returns true when `pgrep -f <agentCommand>`
@@ -331,22 +331,47 @@ func interpretPgrepExit(err error) (bool, error) {
 // promptYesNo writes prompt to out, reads one line from in, returns
 // true for "y"/"yes" (case-insensitive). Anything else (including
 // empty input) returns false — matches the "[y/N]" convention where
-// pressing Enter is "no". Pure I/O: the caller is responsible for
-// deciding whether the input is interactive enough to prompt at all
+// pressing Enter is "no". It ends with ctx: a question must not keep a
+// command that Ctrl+C or a signal has cancelled. The caller is responsible
+// for deciding whether the input is interactive enough to prompt at all
 // (see isInteractive + preflightAgentRunning).
-func promptYesNo(prompt string, in io.Reader, out io.Writer) (bool, error) {
+func promptYesNo(ctx context.Context, prompt string, in io.Reader, out io.Writer) (bool, error) {
 	resumeSteps := suspendCLISteps()
 	defer resumeSteps()
 	_, _ = fmt.Fprint(out, prompt)
-	scanner := bufio.NewScanner(in)
-	if !scanner.Scan() {
-		if err := scanner.Err(); err != nil {
-			return false, err
-		}
-		return false, nil
+	line, err := awaitLine(ctx, func() (string, error) {
+		scanner := bufio.NewScanner(in)
+		scanner.Scan()
+		return scanner.Text(), scanner.Err()
+	})
+	if ctx.Err() != nil {
+		return false, ctx.Err()
 	}
-	answer := strings.ToLower(strings.TrimSpace(scanner.Text()))
+	if err != nil {
+		return false, err
+	}
+	answer := strings.ToLower(strings.TrimSpace(line))
 	return answer == "y" || answer == "yes", nil
+}
+
+// awaitLine waits for read and ends with ctx. The read itself cannot be
+// interrupted for every kind of input; a cancelled command leaves it behind.
+func awaitLine(ctx context.Context, read func() (string, error)) (string, error) {
+	type result struct {
+		line string
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		line, err := read()
+		done <- result{line, err}
+	}()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case result := <-done:
+		return result.line, result.err
+	}
 }
 
 // isInteractive reports whether r is a terminal, so that prompting the user

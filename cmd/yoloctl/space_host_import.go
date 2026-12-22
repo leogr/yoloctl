@@ -464,21 +464,7 @@ func readImportConfirmation(cmd *cobra.Command, reader *bufio.Reader, prompt str
 }
 
 func readImportLine(ctx context.Context, reader *bufio.Reader) (string, error) {
-	type result struct {
-		line string
-		err  error
-	}
-	done := make(chan result, 1)
-	go func() {
-		line, err := reader.ReadString('\n')
-		done <- result{line, err}
-	}()
-	select {
-	case <-ctx.Done():
-		return "", ctx.Err()
-	case result := <-done:
-		return result.line, result.err
-	}
+	return awaitLine(ctx, func() (string, error) { return reader.ReadString('\n') })
 }
 
 func printHostDefinitionDiff(out io.Writer, key string, local, incoming []hostdefinitions.Item) {

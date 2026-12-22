@@ -3432,7 +3432,7 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 	errw := cmd.ErrOrStderr()
 	state, _ := cmd.Context().Value(warmKey{}).(*imageWarmState)
 	if !force && (state == nil || !state.recreateApproved) {
-		proceed, err := promptYesNo(fmt.Sprintf(
+		proceed, err := promptYesNo(cmd.Context(), fmt.Sprintf(
 			"this will stop+remove box %q and re-create it from %s.\n"+
 				"workdir and account state are preserved; "+
 				"any in-container state outside bind mounts is lost.\n"+

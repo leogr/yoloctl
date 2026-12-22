@@ -91,7 +91,7 @@ func controllerMountChange(action string) func(*cobra.Command, []string) error {
 		}
 		yes, _ := cmd.Flags().GetBool("yes")
 		if !yes {
-			ok, err := promptYesNo(fmt.Sprintf("restart space %s and stop its box sessions to apply mount changes? [y/N]: ", space), cmd.InOrStdin(), cmd.ErrOrStderr())
+			ok, err := promptYesNo(cmd.Context(), fmt.Sprintf("restart space %s and stop its box sessions to apply mount changes? [y/N]: ", space), cmd.InOrStdin(), cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}

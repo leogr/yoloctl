@@ -614,7 +614,7 @@ func runAccountDestroy(cmd *cobra.Command, space, name string, force, yes bool) 
 	if !force && !yes {
 		prompt := fmt.Sprintf("destroy account %s in space %s (secrets + every per-agent state leaf)? [y/N]: ", name, space)
 
-		ok, perr := promptYesNo(prompt, cmd.InOrStdin(), stderr)
+		ok, perr := promptYesNo(cmd.Context(), prompt, cmd.InOrStdin(), stderr)
 		if perr != nil {
 			return perr
 		}
