@@ -170,7 +170,7 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 25. <a id="source-25"></a> [Native endpoint reservation](../../internal/managedchat/endpoint_reservation.go#L14) — `EndpointRoom` and `PreparePublicEndpoint`.
 26. <a id="source-26"></a> [Member store verification](../../internal/managedchat/client_store.go#L49) — `participantClientStore`.
 27. <a id="source-27"></a> [Native participant allocation](../../internal/managedchat/participant_layout.go#L152-L177) — `ReadParticipantFolders`, `CheckParticipantAllocation` (L225–236) and `PrepareParticipantAllocation` (L302–319).
-28. <a id="source-28"></a> [Native remap state](../../internal/spacearchive/chat_import.go#L120-L257) — `accountMap`, `FinishChatImport`, and the committed database proof. Verified on `2b9b74d69` and accompanying changes.
+28. <a id="source-28"></a> [Native remap state](../../internal/spacearchive/chat_import.go#L124-L284) — `accountMap`, `FinishChatImport`, and the committed database proof. Verified on `4870cc3d` and accompanying changes.
 29. <a id="source-29"></a> [Activation](../../cmd/yoloctl/controller_deployment.go#L100-L116) — `activateNativeStore` completes the import under the native lock.
 30. <a id="source-30"></a> [Offline AIRC projection](../../internal/vmguest/chat_import_linux.go#L24-L33) — `chatImportProjections` keeps the executable and configs read-only and permits SQLite sidecars in the stopped destination.
 31. <a id="source-31"></a> [Independent room identity and backend](../../internal/controller/chat.go#L88-L111) — `ImportedChatRoom`.

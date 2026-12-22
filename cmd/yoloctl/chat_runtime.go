@@ -352,6 +352,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		if err := store.RemoveLegacyRoleProjections(status.Room); err != nil {
 			cliWarn(logging.Chat, "could not remove older role instructions: %v", err)
 		}
+		if err := inviteImportedMembers(ctx, store, inventory, boxes); err != nil {
+			return true, err
+		}
 	}
 
 	return true, json.NewEncoder(out).Encode(status)

@@ -166,6 +166,16 @@ func TestChatImportRemapsOnceAndCanExportBeforeFirstUse(t *testing.T) {
 	if done, err := loadChatImport(meta); err != nil || !done.Finished || done.SourceHuman != "" || done.SourceMembers != nil {
 		t.Fatalf("completed remap retained the account map: %+v, %v", done, err)
 	}
+	// The interrupted first run had already moved the grants.
+	invites, refused := 0, errors.New("fixture refused an invitation")
+	for _, want := range []error{refused, nil, nil} {
+		if err := InviteAfterChatImport(store, func() error { invites++; return want }); !errors.Is(err, want) {
+			t.Fatalf("invitations after the import = %v, want %v", err, want)
+		}
+	}
+	if invites != 2 {
+		t.Fatalf("invited %d times, want one failure and one success", invites)
+	}
 	var exported bytes.Buffer
 	if err := WriteState(t.Context(), &exported, store.Disk, boot); err != nil {
 		t.Fatal(err)
@@ -258,6 +268,9 @@ func TestChatImportKeepsLegacyAndAbsentDatabaseOnTheirExistingPath(t *testing.T)
 			})
 			if err != nil || queries != tc.wantQueries {
 				t.Fatalf("legacy/absent import = %v, %d queries", err, queries)
+			}
+			if err := InviteAfterChatImport(store, func() error { return errors.New("invited without a remap") }); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

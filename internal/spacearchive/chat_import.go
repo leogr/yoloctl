@@ -33,6 +33,7 @@ type chatImport struct {
 	DestinationRoom string   `json:"destination_room"`
 	HasDatabase     bool     `json:"has_database"`
 	Finished        bool     `json:"finished,omitempty"`
+	InviteAgain     bool     `json:"invite_again,omitempty"`
 	SourceHuman     string   `json:"source_human,omitempty"`
 	SourceMembers   []string `json:"source_members,omitempty"`
 }
@@ -215,16 +216,41 @@ func FinishChatImport(ctx context.Context, store managedchat.Store, offline chat
 			if err := pending.remap(ctx, room, state, accounts, offline); err != nil {
 				return err
 			}
+			pending.InviteAgain = true
 		}
 	}
 	// Retire the source identities atomically. Keep the copy and destination
 	// proof so a second export can include the room before its first start.
 	pending.Finished, pending.SourceHuman, pending.SourceMembers = true, "", nil
-	raw, err := json.Marshal(pending)
+	return pending.write(meta)
+}
+
+func (p chatImport) write(meta string) error {
+	raw, err := json.Marshal(p)
 	if err != nil {
 		return err
 	}
 	return safepath.WriteFile(meta, chatImportFile, raw, 0600)
+}
+
+// InviteAfterChatImport runs invite once for an import that moved channel
+// grants. The remap clears open invitations and an imported box starts with
+// an empty client store, so no client joins by itself. A failed invite is
+// tried again on the next call.
+func InviteAfterChatImport(store managedchat.Store, invite func() error) error {
+	meta := filepath.Join(store.Disk, ".controller")
+	state, err := loadChatImport(meta)
+	if errors.Is(err, os.ErrNotExist) || err == nil && !state.InviteAgain {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := invite(); err != nil {
+		return err
+	}
+	state.InviteAgain = false
+	return state.write(meta)
 }
 
 func (p chatImport) remap(ctx context.Context, room *managedchat.Room, state chatRemapStatus, accounts map[string]string, offline chatImportCommand) error {

@@ -145,6 +145,18 @@ chat database's account map against aircd's committed room marker. It derives ea
 export can include the restored database before chat starts. The private
 import metadata stays on the destination disk. [27](#source-27) [28](#source-28)
 
+[FACT] The remap clears open invitations, and an imported box starts with an
+empty chat client store, so no box would join by itself. The same metadata
+records that invitations are due, also when an interrupted earlier run had
+already remapped the database. As its last step, `chat ensure` invites each
+enrolled, declared box again to every active channel it has a grant for. It
+adds no grant and skips revoked members and members without a box. Then it
+removes the record; after a failure the next `chat ensure` repeats the step.
+A box that had left a channel but kept its grant is invited too, since the
+archive holds grants and not who was joined. Spaces imported by earlier builds
+have no record.
+[27](#source-27) [33](#source-33)
+
 [FACT] A private host initialization seed and checked `import-state.tar` remain
 until native restore and controller activation complete. Import publishes the
 complete payload before the bootstrap. Before a bootstrap exists, retrying
@@ -197,9 +209,10 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L151-L163) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
 25. <a id="source-25"></a> [Creation projection](../../internal/agentbox/codex_projection.go#L335-L368) — `prepareCodexProjection`, verified at `df91933d7` and accompanying changes.
 26. <a id="source-26"></a> [Overwrite and notice](../../internal/agentbox/codex_projection.go#L755-L815) — `writeCodexProjection`, verified at `df91933d7` and accompanying changes.
-27. <a id="source-27"></a> [Restore completion and recovery](../../internal/spacearchive/chat_import.go#L172-L257) — `FinishChatImport` and its database proof, verified on `2b9b74d69` and accompanying changes.
-28. <a id="source-28"></a> [Second export regression](../../internal/spacearchive/chat_import_test.go#L72-L176) — completed import exports before chat starts.
+27. <a id="source-27"></a> [Restore completion and recovery](../../internal/spacearchive/chat_import.go#L173-L284) — `FinishChatImport`, its database proof and `InviteAfterChatImport`, verified on `4870cc3d` and accompanying changes.
+28. <a id="source-28"></a> [Second export regression](../../internal/spacearchive/chat_import_test.go#L72-L186) — completed import exports before chat starts.
 29. <a id="source-29"></a> [Old server folders](../../internal/spacearchive/box_data.go#L157-L303) — `restoreBoxData` classifies the archived server folder with `ArchivedChatServer`; `restoreRetiredChatServerData`; `TestRC5LegacyRoomJourney` in cmd/yoloctl/chat_rc5_journey_test.go runs an AIRC rc.5 room through export, both restore paths and repeat exports.
 30. <a id="source-30"></a> [Declaration checks](../../internal/controller/store.go#L77) — `StoreBundle.Documents`; `requireAccountForLifecycle` in cmd/yoloctl/agentauth.go refuses the start.
 31. <a id="source-31"></a> [Export stop](../../cmd/yoloctl/stop_workloads.go#L53) — `stopWorkloadsRequest.stop`, verified at `b2a4c8191` with these changes.
 32. <a id="source-32"></a> [Native export](../../cmd/yoloctl/space_archive_internal.go#L92) — `checkExportSchema`, verified at `b2a4c8191` with these changes.
+33. <a id="source-33"></a> [Invitations after an import](../../cmd/yoloctl/chat_import_invites.go#L12-L59) — `inviteImportedMembers`, called at the end of `chat.ensure` in chat_runtime.go; `TestImportedBoxesAreInvitedOnceToTheChannelsTheyHaveAGrantFor` and `TestChatEnsureInvitesImportedBoxesLast`. Verified on `4870cc3d` and accompanying changes.
