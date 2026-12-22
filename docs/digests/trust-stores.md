@@ -71,7 +71,7 @@ boxes change only through an explicit rebuild/recreate.
 1. <a id="source-1"></a> [Ubuntu changes](https://launchpad.net/ubuntu/+archive/primary/+files/ca-certificates_20260816ubuntu0.24.04.1_source.changes) — noble-security upload, G3 blacklist and Mozilla 2.90.
 2. <a id="source-2"></a> [Runtime pins](../../assets/vm/firecracker/runtime-pins.json#L2-L5) — `ca-certificates.deb` URL and SHA-256.
 3. <a id="source-3"></a> [Trust store](../../internal/firecracker/truststore_linux.go#L54) — `distrustedRoots`, `dropManagedCertificates` at L65, `rebuildTrustStore` at L91, `opensslSubjectHash` at L225.
-4. <a id="source-4"></a> [Assembly order](../../internal/firecracker/assemble_linux.go#L699-L712) — drop before package extraction, regenerate after.
+4. <a id="source-4"></a> [Assembly order](../../internal/firecracker/assemble_linux.go#L710-L723) — drop before package extraction, regenerate after.
 5. <a id="source-5"></a> [Recipe identity](../../internal/firecracker/recipe_linux.go#L22) — `imageRecipeVersion`, `defaultRecipe` and `recipeIdentity` include the version in the hashed cache identity.
 6. <a id="source-6"></a> [Hash and store tests](../../internal/firecracker/truststore_linux_test.go#L29) — `TestOpenSSLSubjectHash`, `TestTrustStoreRegeneration` at L121, `TestTrustStoreRefusals` at L211, `TestRecipePinsPatchedCACertificates` at L263.
 7. <a id="source-7"></a> [Real-input check](../../internal/firecracker/assemble_linux_test.go#L125) — `verifyImageContents` from `TestPortableImageAssembly`.
@@ -79,7 +79,7 @@ boxes change only through an explicit rebuild/recreate.
 9. <a id="source-9"></a> [Provisioning tests](../../internal/lima/provision_test.go#L125) — `TestCACertificatesProvisioningUpgrade`.
 10. <a id="source-10"></a> [Lima templates](../../cmd/yoloctl/space.go#L691-L725) — create-time template; a missing instance is created at L775-L784.
 11. <a id="source-11"></a> [nerdctl v2.4.2 release](https://github.com/containerd/nerdctl/releases/tag/v2.4.2) — archive inventory and included tool versions; `go version -m` on the pinned binary members.
-12. <a id="source-12"></a> [Guest containerd configuration](../../internal/firecracker/assemble_linux.go#L785).
+12. <a id="source-12"></a> [Guest containerd configuration](../../internal/firecracker/assemble_linux.go#L796).
 13. <a id="source-13"></a> [Guest BuildKit configuration](../../internal/vmguest/buildkit_linux.go#L24).
 14. <a id="source-14"></a> [Lima containerd selection](../../assets/lima/yoloctl.yaml.tmpl#L29-L31).
 15. <a id="source-15"></a> [Lima container stack](lima-stack.md) — archive pins and debugger exclusion.

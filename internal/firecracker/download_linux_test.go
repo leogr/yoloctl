@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -136,5 +137,55 @@ func TestImageInputsShareAConnection(t *testing.T) {
 	}
 	if n := dials.Load(); n != 1 {
 		t.Fatalf("two inputs opened %d connections, want 1", n)
+	}
+}
+
+// A failed download names its link, and a retry only where it can help.
+func TestImageInputFailureNamesTheNextStep(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/missing.deb":
+			w.WriteHeader(http.StatusNotFound)
+		case "/removed.deb":
+			w.WriteHeader(http.StatusGone)
+		case "/busy.deb":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "/cut.deb":
+			w.Header().Set("Content-Length", "100")
+			_, _ = w.Write([]byte("start"))
+		}
+	}))
+	t.Cleanup(server.Close)
+	oldDial, oldTLS := imageDownloadDial, imageDownloadTLS
+	t.Cleanup(func() { imageDownloadDial, imageDownloadTLS = oldDial, oldTLS })
+	imageDownloadTLS = server.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	fetch := func(ctx context.Context, name string) string {
+		client := imageDownloadClient(ctx, "input")
+		defer client.CloseIdleConnections()
+		_, err := fetchImageInput(ctx, client, t.TempDir(), imagePin{URL: server.URL + name, SHA256: strings.Repeat("0", 64)})
+		if err == nil {
+			t.Fatalf("%s: the download succeeded", name)
+		}
+		return err.Error()
+	}
+	const gone = ". The file is no longer there. Update yoloctl; if you have the newest release, please report this link."
+	for name, want := range map[string]string{
+		"/missing.deb": "input download: HTTP 404 from " + server.URL + "/missing.deb" + gone,
+		"/removed.deb": "input download: HTTP 410 from " + server.URL + "/removed.deb" + gone,
+		"/busy.deb":    "input download: HTTP 503 from " + server.URL + "/busy.deb. Retry the command.",
+		"/cut.deb":     "input download: unexpected EOF from " + server.URL + "/cut.deb. Retry the command.",
+	} {
+		if got := fetch(t.Context(), name); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	imageDownloadDial = func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no route to host") }
+	if got, want := fetch(t.Context(), "/offline.deb"), `input download: Get "`+server.URL+`/offline.deb": no route to host. Retry the command.`; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := fetch(canceled, "/busy.deb"); strings.Contains(got, "Retry") {
+		t.Errorf("advice after Ctrl+C: %q", got)
 	}
 }

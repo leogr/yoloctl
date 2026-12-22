@@ -533,11 +533,18 @@ func fetchImageInput(ctx context.Context, client *http.Client, cache string, pin
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		if ctx.Err() != nil {
+			return "", err
+		}
+		return "", fmt.Errorf("input download: %w. Retry the command.", err) //nolint:staticcheck // approved sentence; the cause names the link
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("input download: HTTP %d", resp.StatusCode)
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound, http.StatusGone:
+		return "", fmt.Errorf("input download: HTTP %d from %s. The file is no longer there. Update yoloctl; if you have the newest release, please report this link.", resp.StatusCode, pin.URL) //nolint:staticcheck // approved sentence
+	default:
+		return "", fmt.Errorf("input download: HTTP %d from %s. Retry the command.", resp.StatusCode, pin.URL) //nolint:staticcheck // approved sentence
 	}
 	f, err := os.CreateTemp(cache, ".download-")
 	if err != nil {
@@ -547,7 +554,11 @@ func fetchImageInput(ctx context.Context, client *http.Client, cache string, pin
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, (2<<30)+1))
 	if err != nil {
-		return "", err
+		var local *fs.PathError // a failed write to the cache
+		if ctx.Err() != nil || errors.As(err, &local) {
+			return "", err
+		}
+		return "", fmt.Errorf("input download: %w from %s. Retry the command.", err, pin.URL) //nolint:staticcheck // approved sentence
 	}
 	if n > 2<<30 || hex.EncodeToString(h.Sum(nil)) != pin.SHA256 {
 		return "", errors.New("input checksum or size mismatch")

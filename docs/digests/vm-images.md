@@ -59,7 +59,8 @@ media. Pinned input and VM image release downloads follow their caller: dial
 and TLS setup have no limit of their own, so the command's deadline or Ctrl+C
 ends a slow handshake. The inputs of one preparation share their connections
 to a host, so a slow handshake is paid once; each download keeps its
-15-minute bound. [35](#source-35) Build inputs/logs live under cache-root `vm-build/firecracker`, separate
+15-minute bound. A failed input download names its link and the next step: a
+retry, or a yoloctl update when the server no longer has the file. [35](#source-35) Build inputs/logs live under cache-root `vm-build/firecracker`, separate
 from installed media. Existing preparation logs retain a 1 MiB current generation
 and one previous generation; no new stored composed-image log is added. Host grants reject these managed paths.
 [1](#source-1) [4](#source-4) [6](#source-6) [7](#source-7)
@@ -181,7 +182,7 @@ earlier. [32](#source-32)
 2. <a id="source-2"></a> [Recipe identity](../../internal/firecracker/recipe_linux.go#L24) — `defaultRecipe`, inputs/version.
 3. <a id="source-3"></a> [Init verification](../../internal/guestbinary/binary.go#L24) — `ResolveInit`.
 4. <a id="source-4"></a> [Preparation](../../internal/firecracker/prepare_linux.go#L23) — `imageLock`, `prepareLocalImage`.
-5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L655) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
+5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L666) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L32) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
 8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L22) — `recreateSpaceImage`, `replaceSpaceImage`.
@@ -210,9 +211,9 @@ earlier. [32](#source-32)
 31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L142-L173) — `SetInstanceMounts` preserves provisioning.
 32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L130) — both guest invocations, context errors and bounded stderr.
 33. <a id="source-33"></a> [VM pins](../../assets/vm/firecracker/pins.json#L10-L13) — `nerdctl.tgz` URL and digest.
-34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L721) — remaps the archive without `bin/buildg`.
+34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L732) — remaps the archive without `bin/buildg`.
 35. <a id="source-35"></a> [Image downloads](../../internal/firecracker/download_linux.go#L1) — `imageDownloadClient` used by `fetchImageInput` (assemble_linux.go) and the VM image release download (images_linux.go); `internal/callerhttp` `Shared`, `Dial`; tests `download_linux_test.go`, `download_sites_linux_test.go`, and `callerhttp/transport_test.go` for the one-request and shared transports.
 36. <a id="source-36"></a> [AIRC archive](../../internal/firecracker/airc_linux.go#L20) — the shared `internal/aircrelease` pin and selected guest files.
 37. <a id="source-37"></a> [Init dependencies](../../internal/firecracker/init_identity_linux_test.go#L18-L29) — `TestVMInitDoesNotDependOnFeatures`.
-38. <a id="source-38"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `dropPython` and its call after the package loop in `assembleLocalImage` (L709); `imageRecipeVersion` 5 in recipe_linux.go; `TestAssemblyDropsPython`; verified at `fec8b391` and accompanying changes.
+38. <a id="source-38"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `dropPython` and its call after the package loop in `assembleLocalImage` (L720); `imageRecipeVersion` 5 in recipe_linux.go; `TestAssemblyDropsPython`; verified at `fec8b391` and accompanying changes.
 39. <a id="source-39"></a> [Inspect record](../../internal/container/container.go#L851-L886) — `inspectBind` embedded in `inspectEntry.Mounts`; init SHA256 `ed6c0b713fcfebee69f739c67e48a163e9acdc4ae25f5c9c93fdf3f1640681d7` on `a95644f7856d929890704d80f6652933cad1ff4e` and with the accompanying changes, built with the Makefile `build-vm-init` flags.
