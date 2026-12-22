@@ -1,0 +1,44 @@
+--- a/text/reader.go
++++ b/text/reader.go
+@@ -94,7 +94,11 @@ type reader struct {
+ 	pos          Segment
+ 	head         int
+ 	lineOffset   int
+-	decoder      Decoder
++	// colAt and col are a column already counted on the head line: col is
++	// the column of byte colAt, so LineOffset counts on from there instead
++	// of from the head (colAt < 0: none).
++	colAt, col int
++	decoder    Decoder
+ }
+ 
+ // NewReader return a new Reader that can read UTF-8 bytes, decoding
+@@ -157,14 +161,18 @@ func (r *reader) ReadRune() (rune, int, error) {
+ 
+ func (r *reader) LineOffset() int {
+ 	if r.lineOffset < 0 {
+-		v := 0
+-		for i := r.head; i < r.pos.Start; i++ {
++		v, i := 0, r.head
++		if r.colAt >= r.head && r.colAt <= r.pos.Start {
++			v, i = r.col, r.colAt
++		}
++		for ; i < r.pos.Start; i++ {
+ 			if r.source[i] == '\t' {
+ 				v += util.TabWidth(v)
+ 			} else {
+ 				v++
+ 			}
+ 		}
++		r.colAt, r.col = r.pos.Start, v
+ 		r.lineOffset = v - r.pos.Padding
+ 	}
+ 	return r.lineOffset
+@@ -253,6 +261,7 @@ func (r *reader) AdvanceToEOL() {
+ 
+ func (r *reader) AdvanceLine() {
+ 	r.lineOffset = -1
++	r.colAt = -1
+ 	r.peekedLine = nil
+ 	r.pos.Start = r.pos.Stop
+ 	r.head = r.pos.Start

@@ -8,6 +8,9 @@ replace github.com/charmbracelet/ultraviolet => ./third_party/ultraviolet
 // Pinned server with two reviewed fixes; v1 remains an independent test client.
 replace github.com/pkg/sftp/v2 => ./third_party/sftp-v2
 
+// Pinned Markdown parser with a linear column count for nested TAB markers; see third_party/README.md.
+replace github.com/yuin/goldmark/v2 => ./third_party/goldmark
+
 require (
 	charm.land/bubbletea/v2 v2.0.10
 	github.com/charmbracelet/colorprofile v0.4.3
@@ -37,6 +40,7 @@ require (
 	github.com/spf13/pflag v1.0.10
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/tonistiigi/fsutil v0.0.0-20260716115106-30cd4fc5d911
+	github.com/yuin/goldmark/v2 v2.1.17
 	golang.org/x/crypto v0.59.0
 	golang.org/x/mod v0.42.0
 	golang.org/x/sys v0.50.0

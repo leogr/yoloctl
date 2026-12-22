@@ -5,7 +5,7 @@
   "source_sets": {
     "go": {
       "manifest": "go.mod",
-      "sha256": "2ffed575319601cf0353cba4550f4ee6b96810b89d9ccecfe42b4056647e338f"
+      "sha256": "cdc1c8abe26f4c91fcf4ad4fd62a4b9c9054e7dcf33a8be28778a529e32ae3f3"
     },
     "airc": {
       "revision": "af49a9587eaef682df893c23c2bcd1a9e8500d3c",
@@ -21,8 +21,8 @@
     }
   },
   "classification_note": "Go file classifications are evidence heuristics, not complete SPDX elections; read the full text, including mixed/by-file terms. Rust license expressions are upstream Cargo metadata, not certification of all bundled code.",
-  "bundle_sha256": "2447454bd8c7218958862f78deb699c9c1f00b0750034989ec802aa962f73355",
-  "unique_texts": 581,
+  "bundle_sha256": "28b9cfc3a24fbcb259cf6a0435861b5e6ca1d8edd3af79b9739818c2130bd3f1",
+  "unique_texts": 582,
   "go_modules": [
     {
       "module": "charm.land/bubbletea/v2",
@@ -2349,6 +2349,26 @@
       ],
       "source": "https://proxy.golang.org/github.com/xo/terminfo/@v/v1.0.0.zip",
       "archive_sha256": "64619407a02afce2f1fb1ba6889c134c73f1be573678d7db75045487e7833a8d",
+      "source_spdx": [],
+      "notice_files": []
+    },
+    {
+      "module": "github.com/yuin/goldmark/v2",
+      "version": "v2.1.17",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "c1d6f653c38c80294dc7994647ba0dcc508ce64a86996303c804efa2f7982bff",
+          "classification": "MIT",
+          "bundle": "THIRD_PARTY_LICENSES.txt",
+          "payload_offset": 2029556,
+          "payload_bytes": 1071,
+          "copyright_statements": [
+            "Copyright (c) 2019 Yusuke Inuzuka"
+          ]
+        }
+      ],
+      "source": "third_party/goldmark",
       "source_spdx": [],
       "notice_files": []
     },

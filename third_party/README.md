@@ -66,6 +66,39 @@ When upstream fixes these boundaries, evaluate a pinned upgrade using those
 regressions and the terminal corpus, then remove this replacement and patch.
 Do not edit other upstream files in this copy.
 
+## Pinned Markdown parser
+
+`goldmark/` contains the production Go sources, module files and license from
+[Goldmark v2.1.17](https://github.com/yuin/goldmark/tree/v2.1.17), with only
+[goldmark.patch](goldmark.patch) applied. The module version and checksum are
+pinned by [vendor-goldmark.py](../scripts/vendor-goldmark.py). The root
+[go.mod](../go.mod) pins this copy for the shared rendered Markdown grammar.
+
+The patch makes `text.reader.LineOffset` count a line's columns once. Upstream
+forgets the counted column whenever the reader advances over a TAB and then
+counts again from the line head, so a line of N nested containers separated by
+TABs (`-\t-\t…x`, `1.\t1.\t…x`) costs O(N²): chat's 1 MiB message limit filled
+that way took minutes to parse. The reader now remembers the last column it
+counted on the head line and counts on from there; the memory is dropped where
+the head changes (`AdvanceLine`). The sum is over the same bytes as before, so
+every offset is unchanged. The regression is `TestNestedTabMarkersParseInLinearTime`
+in [tab_markers_test.go](../internal/markdownview/tab_markers_test.go). It times
+Goldmark's default parser, because yoloctl's own reader stops opening lists after
+ten and would pass without the patch.
+Nested quotes separated by TABs (`>\t>\t…`) have a second quadratic cost in
+upstream's `PeekLine`, which copies the rest of a padded line per level; this
+patch does not change it.
+
+`python3 scripts/vendor-goldmark.py --check --test`, run by `make check`,
+compares every vendored file with the pinned upstream module plus the patch
+and runs upstream's test suite, CommonMark's examples included, on the patched
+module. Omit both flags to regenerate. Both need Go and `patch`, and may fetch
+the checksum-verified upstream module. Upstream tests are not vendored.
+
+When upstream fixes `LineOffset`, evaluate a pinned upgrade with the
+conformance record and the regression above, then remove this replacement and
+patch. Do not edit other upstream files in this copy.
+
 ## Pinned terminal core
 
 The embedded Ghostty WASM uses the archive, Zig version and bridge recorded by
