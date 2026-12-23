@@ -89,3 +89,46 @@ func TestEqualsCompletionMenuAndPendingTab(t *testing.T) {
 		}
 	}
 }
+
+// The palette splits its line at spaces. A name with a space in it would
+// arrive as two arguments, so the menu and Tab leave it out.
+func TestPaletteOffersOnlyNamesItsLineCarries(t *testing.T) {
+	oldComplete, oldAsk := completeCLI, askCompletion
+	t.Cleanup(func() { completeCLI, askCompletion = oldComplete, oldAsk })
+	noSpace := yoloctlcli.Directive(cobra.ShellCompDirectiveNoSpace)
+	for _, tc := range []struct {
+		offered   []string
+		directive yoloctlcli.Directive
+		want      string
+	}{
+		{[]string{"/d/my notes.md"}, 0, "follow --host /d/my"},
+		{[]string{"/d/my\u00a0notes.md"}, 0, "follow --host /d/my"},
+		{[]string{"/d/my notes.md", "/d/mynotes.md"}, 0, "follow --host /d/mynotes.md "},
+		// The folder left out is still why Cobra asked for no space.
+		{[]string{"/d/my dir/", "/d/mynotes.md"}, noSpace, "follow --host /d/mynotes.md "},
+	} {
+		completeCLI = func(context.Context, []string, string, []string) ([]yoloctlcli.Candidate, yoloctlcli.Directive) {
+			return candidates(tc.offered...), tc.directive
+		}
+		for _, shown := range []bool{false, true} {
+			m := newTestModel(t, 80, 24)
+			m.focusPalette = true
+			m.pal.Insert("follow --host /d/my")
+			m.clearSuggestions()
+			var pending []tea.Cmd
+			askCompletion = func(_ *model, request tea.Cmd) { pending = append(pending, request) }
+			if shown {
+				words, last, _ := m.pal.CompletionInput()
+				line, _ := m.pal.Line()
+				_, _ = m.Update(m.suggestionsCommand(line, words, last, false)())
+			}
+			m.completePalette()
+			for _, request := range pending {
+				_, _ = m.Update(request())
+			}
+			if line, _ := m.pal.Line(); line != tc.want {
+				t.Errorf("%q, menu shown %v: Tab gives %q, want %q", tc.offered, shown, line, tc.want)
+			}
+		}
+	}
+}

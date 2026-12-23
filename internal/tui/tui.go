@@ -2041,13 +2041,13 @@ func (m *model) suggestionsCommand(line string, words []string, last string, nav
 	return func() tea.Msg {
 		items, directive := completeCLI(context.Background(), words, last, env)
 		matched := matchCandidates(items, words, last)
-		return suggestionsMsg{Generation: generation, Shown: shown, Line: line, Items: matched, Nav: nav, NoSpace: noSpaceGoverns(matched, directive)}
+		return suggestionsMsg{Generation: generation, Shown: shown, Line: line, Items: matched, Nav: nav, NoSpace: noSpaceGoverns(items, directive)}
 	}
 }
 
 // matchCandidates keeps the completions whose value extends the token
 // under the cursor (cobra returns flag/subcommand candidates for an empty
-// token too, so the palette filters by prefix on its side).
+// token too) and is one word when the palette splits its line.
 func matchCandidates(items []yoloctlcli.Candidate, words []string, last string) []yoloctlcli.Candidate {
 	// Cobra returns only the value when completing a flag written with =.
 	// Restore the flag spelling before comparing and inserting the token.
@@ -2058,7 +2058,7 @@ func matchCandidates(items []yoloctlcli.Candidate, words []string, last string) 
 	matched := make([]yoloctlcli.Candidate, 0, len(items))
 	for _, c := range items {
 		c.Value = flagPrefix + c.Value
-		if strings.HasPrefix(c.Value, last) {
+		if strings.HasPrefix(c.Value, last) && len(strings.Fields(c.Value)) < 2 {
 			matched = append(matched, c)
 		}
 	}
@@ -2095,7 +2095,7 @@ func (m *model) completePalette() {
 		msg := tabCompletionMsg{Generation: generation, Shown: shown, Line: line}
 		if matched := matchCandidates(items, words, last); len(matched) > 0 {
 			v := matched[0].Value
-			msg.Value = v + completionTerminator(v, noSpaceGoverns(matched, directive))
+			msg.Value = v + completionTerminator(v, noSpaceGoverns(items, directive))
 		}
 		return msg
 	})

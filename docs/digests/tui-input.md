@@ -13,7 +13,8 @@ submits `strings.Fields` argv without shell interpretation. Completion runs the
 same binary's Cobra `__complete`, parses descriptions/directives and uses a
 two-second deadline, always off the event loop: Tab with no matching shown
 suggestion completes when its answer arrives for the same line, unless the
-menu was steered since. A new word shows no list until its own arrives.
+menu was steered since. A new word shows no list until its own arrives. The
+menu and Tab leave out a value with white space, which the line would split.
 [2](#source-2) [3](#source-3) [20](#source-20) [39](#source-39)
 
 [FACT] The palette ends with the bold, right-aligned `(space)` label. Command
@@ -171,5 +172,5 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L470) — `View` formats its title using `opts.Space`.
 37. <a id="source-37"></a> [Space view window title](../../internal/tui/spaceview/model.go#L733) — `View` formats its title using `opts.Space`.
 38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L451-L476) — `callControllerTerminal` passes `req.Space` to `RunAttached`.
-39. <a id="source-39"></a> [Tab completion](../../internal/tui/tui.go#L2002-L2030) — `completePalette` asks `askCompletion`; `tabCompletionMsg` applies only to its line; `TestTabCompletionRunsOffTheUpdateLoop` in palette_tab_async_test.go.
+39. <a id="source-39"></a> [Tab completion](../../internal/tui/tui.go#L2051-L2102) — `matchCandidates`; `TestPaletteOffersOnlyNamesItsLineCarries`; `completePalette` asks `askCompletion`; `tabCompletionMsg` applies only to its line; `TestTabCompletionRunsOffTheUpdateLoop` in palette_tab_async_test.go.
 40. <a id="source-40"></a> [Host palette cursor](../../internal/tui/tui.go#L2298-L2313) — `hostCursor` maps the edit point to displayed cells (`TestBughuntF4PaletteCursorFollowsWideText` and `TestPaletteCursorFollowsWindowedText` in `palette_cursor_test.go`).
