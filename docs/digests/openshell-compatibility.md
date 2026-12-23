@@ -279,9 +279,11 @@ upstream pair on a cache miss requires rustup, Zig and cargo-zigbuild.
 [FACT] Rust PID 1 opens the installed runtime pair at `/.openshell/runtime`.
 The supervisor and boundary each receive that directory on FD 6 and verify its
 owner, mode, device and inode before constructing their private views.
-Linux `make check` builds the Rust test peers and runs every `TestRust…` test
-of `internal/openshell` with them, including the check of which directory both
-children actually receive. [47](#source-47)
+Linux `make check` builds the Rust test peers and runs the crate's own tests and
+every `TestRust…` test of `internal/openshell`, including the check of which
+directory both children actually receive. Where the system refuses
+`memfd_create`, as a box does, it skips the one test that needs it and says so.
+[47](#source-47)
 
 [FACT] Withdrawing a box's port forwards (destroy, and the stop/recreate path
 through `port.UnforwardAgentbox`) follows the lost-reply rule: a failed stop
@@ -347,7 +349,7 @@ operator-box case was not rerun separately. [26](#source-26)
 47. <a id="source-47"></a> [Parent handoff](../../helpers/openshell-rust/src/spawn.rs#L133) — `start_children` selects the directory passed to both roles.
     [Child check](../../helpers/openshell-rust/src/handoff.rs#L134-L150), `verify_artifacts`.
     [FD 6 regression](../../internal/openshell/helper_rust_spawn_linux_test.go#L122), `TestRustPID1PassesRuntimePairFDToBothChildren`.
-    [Linux gate](../../Makefile#L523-L530) and [peer selection](../../scripts/test-openshell-handoff.py#L16-L39) in the kept Cargo directory under `RUST_TEST_ROOT`.
+    [Linux gate](../../Makefile#L523-L530) and [peer selection](../../scripts/test-openshell-handoff.py#L18-L49) in the kept Cargo directory under `RUST_TEST_ROOT`.
 48. <a id="source-48"></a> [Host recreation offer](../../cmd/yoloctl/recreate_offer.go#L90-L125) — `offerRecreateWithin`, `startsManagedSession`, `boxRecreateOffer`;
     [effective agent session mode](../../cmd/yoloctl/agentbox_inspect.go#L624-L628) and [session worker refusal](../../cmd/yoloctl/session_client.go#L515-L516).
     [verified family comparison](../../internal/agentbox/openshell_policy_read.go#L69) — `HelperFamilyChange`.

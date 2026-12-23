@@ -1,4 +1,5 @@
-"""Run the Linux tests of the Rust helper with peers built from this checkout.
+"""Run the Linux tests of the Rust helper: the crate's own, and the Go tests with
+peers built from this checkout.
 
 The only argument is the Cargo directory, kept between runs so Cargo reuses
 compiled work.
@@ -11,6 +12,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATE = ROOT / "helpers/openshell-rust"
+MEMFD_TEST = "child_channel::tests::exact_bytes_survive_seek_and_refuse_foreign_files"
 
 
 def main():
@@ -32,6 +34,14 @@ def main():
         artifact = json.loads(line)
         if artifact.get("executable") and artifact["profile"]["test"]:
             peers[artifact["target"]["name"]] = artifact["executable"]
+    # The crate's own tests are in the library's program.
+    own = [peers["yoloctl_openshell_helper"]]
+    try:
+        os.close(os.memfd_create("yoloctl-test"))
+    except OSError as err:
+        print(f"skipping {MEMFD_TEST}: it needs memfd_create, which this system refuses: {err.strerror}", flush=True)
+        own += ["--skip", MEMFD_TEST]
+    subprocess.run(own, cwd=CRATE, env=env, check=True)
     env.update(YOLOCTL_RUST_LIBRARY_TEST=peers["yoloctl_openshell_helper"],
                YOLOCTL_RUST_SPAWN_TEST=peers["spawn_peer"],
                YOLOCTL_RUST_ACTIVATION_TEST=peers["activation_peer"])
