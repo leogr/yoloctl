@@ -13,6 +13,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/spf13/cobra"
 )
 
@@ -184,6 +185,46 @@ func TestBughuntI7WorkdirFilterCompletesHomePaths(t *testing.T) {
 	for typed, want := range map[string]string{home + "/s": workdir, "~/s": "~/src/project", "src/p": "src/project"} {
 		if got := hostCompletion(t, "box", "list", "--space", "work", "--workdir", typed); !slices.Equal(got, []string{want, fmt.Sprintf(":%d", cobra.ShellCompDirectiveNoFileComp)}) {
 			t.Errorf("--workdir %s<Tab> offers %q, want %q", typed, got, want)
+		}
+	}
+}
+
+// Cobra trims every candidate it prints. A saved folder with a space at its end
+// would arrive as another folder, so both commands that offer one leave it out.
+func TestSavedFolderCompletionLeavesOutNamesThatCobraWouldTrim(t *testing.T) {
+	stubOperatorClient(t, nil)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	folders := []string{root + "/notes", root + "/notes ", root + "/notes a", root + "/old "}
+	var mounts []spaceconfig.Mount
+	for _, folder := range folders {
+		mounts = append(mounts, spaceconfig.Mount{Source: folder, Writable: true})
+	}
+	saveSpaceForTest(t, "work", folders[0], mounts...)
+	boot := saveSpaceLookupFixture(t, "granted")
+	boot.Mounts = mounts
+	if err := boot.Save(); err != nil {
+		t.Fatal(err)
+	}
+	for i, folder := range folders {
+		saveCompletionBoxAt(t, "work", fmt.Sprintf("box%d", i), folder)
+	}
+	old := selectCompletionTarget
+	t.Cleanup(func() { selectCompletionTarget = old })
+	selectCompletionTarget = func(context.Context, *cobra.Command) (controllerTarget, error) {
+		return controllerTarget{Space: "work", Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
+			return runControllerCompletionInto(ctx, controller.Principal{}, req, streams.Out)
+		}}, nil
+	}
+	want := []string{folders[0], folders[2], fmt.Sprintf(":%d", cobra.ShellCompDirectiveNoFileComp)}
+	for _, typed := range []string{"", root + "/"} {
+		for _, command := range [][]string{
+			{"box", "list", "--space", "work", "--workdir"},
+			{"space", "mount", "remove", "granted"},
+		} {
+			if got := hostCompletion(t, append(command, typed)...); !slices.Equal(got, want) {
+				t.Errorf("%q %q offers %q, want %q", command, typed, got, want)
+			}
 		}
 	}
 }

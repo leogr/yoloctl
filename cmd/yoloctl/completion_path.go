@@ -259,7 +259,7 @@ func projectLiteralPaths(paths []string, toComplete string) []cobra.Completion {
 		seen := make(map[string]bool, len(paths))
 		out := make([]cobra.Completion, 0, len(paths))
 		for _, path := range paths {
-			if path == "" || strings.ContainsAny(path, "\t\r\n") || seen[path] {
+			if path == "" || !completable(path) || seen[path] {
 				continue
 			}
 			seen[path] = true
@@ -290,7 +290,7 @@ func projectLiteralPaths(paths []string, toComplete string) []cobra.Completion {
 			continue
 		}
 		cand := literalParent + rel
-		if !strings.HasPrefix(cand, toComplete) || strings.ContainsAny(cand, "\t\r\n") || seen[cand] {
+		if !strings.HasPrefix(cand, toComplete) || !completable(cand) || seen[cand] {
 			continue
 		}
 		seen[cand] = true
