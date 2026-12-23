@@ -147,9 +147,9 @@ replacement open and requests at most one restart and one kickoff.
     [Adapter lookup](../../internal/agentprofile/adapter.go#L37-L52), [new-session recipe reader](../../cmd/yoloctl/recipe_new_session.go#L151-L178).
 16. <a id="source-16"></a> [Pre-attach declaration check](../../cmd/yoloctl/recipe_run.go#L269).
 17. <a id="source-17"></a> [Status wait recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy` and `statusReadPhase` name the applicable recovery.
-18. <a id="source-18"></a> [Read-only session inspection](../../cmd/yoloctl/box_session.go#L48-L118) — `newAgentboxSessionCmd` and `readBoxSession`.
+18. <a id="source-18"></a> [Read-only session inspection](../../cmd/yoloctl/box_session.go#L52-L119) — `newAgentboxSessionCmd` and `readBoxSession`.
 19. <a id="source-19"></a> [Attachment exit fixture](../../cmd/yoloctl/recipe_new_session_test.go#L530) — `TestNewSessionCodexStatusWaitAfterTerminalExit`. `TestNewSessionKickoffFitsTheDefaultHolder` in `internal/recipe/new_session_test.go` covers queued echoes and interrupted phases.
-20. <a id="source-20"></a> [Busy draft remedy](../../internal/recipe/stop_remedy.go#L96) — `setBusyStatusDraftRemedy` requires the proven unsent draft.
+20. <a id="source-20"></a> [Busy draft remedy](../../internal/recipe/stop_remedy.go#L104) — `setBusyStatusDraftRemedy` requires the proven unsent draft.
 21. <a id="source-21"></a> [Native foreground](../../cmd/yoloctl/recipe_new_session.go#L334-L344) — `recipeNativeWaitForeground` reads agy's activity on the current launch generation.
 22. <a id="source-22"></a> [Wake capture and handoff](../../internal/recipe/new_session.go#L250-L338) — selection, verified replacement and mismatch.
 23. <a id="source-23"></a> [Replacement consumer proof](../../internal/recipe/new_session_proof.go#L120-L135) — same client, foreground, PID, registration time, kind and wake.
@@ -158,7 +158,7 @@ replacement open and requests at most one restart and one kickoff.
 26. <a id="source-26"></a> [Restart check](../../cmd/yoloctl/recipe_new_session_test.go#L722-L743) — `TestNewSessionStopCheckRechecksCursorRendition`.
 27. <a id="source-27"></a> [Named client status](../../cmd/yoloctl/recipe_new_session.go#L350-L397) — `parseNewSessionStatus` checks the authenticated account and reads the consumer.
 28. <a id="source-28"></a> [Fresh Pi holder](../../cmd/yoloctl/session_identity_test.go#L1091-L1167) — `TestTrackedLaunchPiModelOnlyOnFreshConversation` checks reattachment, UUID resume and the fresh launch override.
-29. <a id="source-29"></a> [Launch witness](../../internal/agentsession/observe/launch.go#L206-L222) — `ReadRecipeForeground` and `TestNewSessionUntrackedSourceNeedsThisLaunch` in cmd/yoloctl/recipe_new_session_test.go.
+29. <a id="source-29"></a> [Launch witness](../../internal/agentsession/observe/launch.go#L214-L230) — `ReadRecipeForeground` and `TestNewSessionUntrackedSourceNeedsThisLaunch` in cmd/yoloctl/recipe_new_session_test.go.
 30. <a id="source-30"></a> [Fresh restart](../../cmd/yoloctl/recipe_new_session_restart.go#L349-L388) — `finishNewSessionRestart`, `newSessionReplacement` and `TestNewSessionPiUsesCapturedWakeAndReportsNarrowRecovery` in internal/recipe/new_session_pi_test.go.
 
 31. <a id="source-31"></a> [OpenCode route](../../cmd/yoloctl/recipe_new_session.go#L106-L143) — `openCodeRecipeForeground` and `openCodeRecipeActivity`.

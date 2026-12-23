@@ -125,7 +125,8 @@ An all-stopped match succeeds with a notice. An empty match keeps the
 existing error. Explicit `--agentbox` selection checks the label, refuses a
 confirmed stopped box with its space-qualified start command, and attempts
 the named box for other statuses. A named container without an agent label is
-refused with the `box recreate` that adds it. [12](#source-12) [25](#source-25) [26](#source-26)
+refused with the `box recreate` that adds it, or with `box destroy` and a new
+create when its settings are missing. [12](#source-12) [25](#source-25) [26](#source-26)
 [27](#source-27)
 
 [FACT] An agent profile with an npm package adds `fs.agent-npm.read`
@@ -162,10 +163,10 @@ governs registry dial, TLS and response reads. [21](#source-21)
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L86-L90) — `NPMGlobalPrefix`, the box user's prefix.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L128-L147) — `AgentNpmPackage`.
 4. <a id="source-4"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L31-L74) — `RuntimeFeatures`.
-5. <a id="source-5"></a> [internal/features/agentnpm.go](../../internal/features/agentnpm.go#L1-L138) — runtime feature name, `LookupRuntime`, `npmInstaller`, `recipe`, `agentNpmInstallDockerfile`, `agentNpmFinalPath`.
+5. <a id="source-5"></a> [internal/features/agentnpm.go](../../internal/features/agentnpm.go#L1-L145) — runtime feature name, `LookupRuntime`, `npmInstaller`, `recipe`, `agentNpmInstallDockerfile`, `agentNpmFinalPath`.
 6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L424-L497) — `renderDockerfile`.
 7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L152) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
-8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L125-L196) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
+8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L124-L195) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
 9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L116-L201) — `nativeInstallArgs` uses the shared exec builder.
 10. <a id="source-10"></a> [Maintenance argv regression](../../cmd/yoloctl/autoupdate_test.go#L19-L76) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`, `TestNpmAgentMaintenanceEndsOptionsBeforeThePackage`.
 11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L72-L237) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
@@ -177,24 +178,24 @@ governs registry dial, TLS and response reads. [21](#source-21)
 16. <a id="source-16"></a> [Image regression](../../internal/agentbox/resolved_image_test.go#L112-L197) — `TestResolvedImage_AgentNpmPackageSelectsTheManagedPrefix`, `TestResolvedImage_UnsuppliedAgentNpmInstallFollowsOCIFeatures`.
 17. <a id="source-17"></a> [scripts/smoke/image-ensure.sh](../../scripts/smoke/image-ensure.sh#L23-L27) — managed and user package paths, write refusal and forced update.
 18. <a id="source-18"></a> [scripts/smoke/common.sh](../../scripts/smoke/common.sh#L105-L128) — `smoke_check_image_identity` managed-prefix owner and mode.
-19. <a id="source-19"></a> [Package names](../../internal/agentnpm/agentnpm.go#L121-L141) — `ValidatePackage`, `ShellQuote`; used by `Profile.Validate` and the runtime-name parser; regressions in agentnpm_test.go and profile_test.go `TestValidate`.
+19. <a id="source-19"></a> [Package names](../../internal/agentnpm/agentnpm.go#L120-L140) — `ValidatePackage`, `ShellQuote`; used by `Profile.Validate` and the runtime-name parser; regressions in agentnpm_test.go and profile_test.go `TestValidate`.
 20. <a id="source-20"></a> [OCI alias check](../../internal/ocifeature/runtime_env.go#L318-L344) — `networkToolPrefixes`; regression `TestAliasGuardLeavesTheManagedNpmPrefixToLinkGuard`.
 21. <a id="source-21"></a> [Prepared lookups](../../cmd/yoloctl/autoupdate_prepare.go#L50) — optional npm preparation and fallback.
 22. <a id="source-22"></a> [Status rows and shared latest budget](../../cmd/yoloctl/agent_status.go#L119).
 23. <a id="source-23"></a> [Registry transport](../../internal/callerhttp/transport.go#L1) — request ownership and cancellation; `agentRegistryTransport` in cmd/yoloctl/agent_distribution.go.
-24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L28-L123) — soft lookup errors and caller cancellation.
+24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L27-L122) — soft lookup errors and caller cancellation.
 25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L189-L244).
 26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L76) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
 27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L131-L149).
 28. <a id="source-28"></a> [npm registry lookups](../../cmd/yoloctl/agent.go#L480-L516) — version-only lifecycle reply and metadata with publish times.
 29. <a id="source-29"></a> [Agentless rows skipped](../../cmd/yoloctl/agent_status.go#L137-L141) — covered by `TestAgentStatusSkipsAgentlessBoxes`.
 30. <a id="source-30"></a> [Codex capture recipe](../../internal/features/codex.go#L47-L63) — `codexCatalogDockerfile`.
-31. <a id="source-31"></a> [Managed install and capture](../../internal/features/agentnpm.go#L103-L132) — the managed Codex package alone adds the capture after npm and before returning to root.
+31. <a id="source-31"></a> [Managed install and capture](../../internal/features/agentnpm.go#L105-L139) — the managed Codex package alone adds the capture after npm and before returning to root.
 32. <a id="source-32"></a> [Runtime Codex update](../../cmd/yoloctl/codex_catalog.go#L36-L178) — shared install sequence, invalidation, old-installation comparison and restore.
 33. <a id="source-33"></a> [Confined Codex capture](../../cmd/yoloctl/codex_catalog.go#L200-L264) — run gate, managed executable and catalog decoding.
-34. <a id="source-34"></a> [Installed catalog selection and requirements writer](../../internal/agentbox/codex_projection.go#L653-L815).
-35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L233-L265) — publication verification and `inspectPublishedCodexDefaults`;
+34. <a id="source-34"></a> [Installed catalog selection and requirements writer](../../internal/agentbox/codex_projection.go#L674-L835).
+35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L254-L286) — publication verification and `inspectPublishedCodexDefaults`;
     [`buildInspectReport`](../../cmd/yoloctl/agentbox_inspect.go#L509-L525) reports it without a declared model request.
-36. <a id="source-36"></a> [Image selection](../../internal/controller/image_agent_models.go#L49-L94) — marked Pi installations.
+36. <a id="source-36"></a> [Image selection](../../internal/controller/image_agent_models.go#L49-L98) — marked Pi installations.
 37. <a id="source-37"></a> [Maintenance](../../cmd/yoloctl/pi_catalog.go#L33-L96) — `installPiWithCatalog`.
 38. <a id="source-38"></a> [Install after a cut](../../internal/agentnpm/agentnpm.go#L57-L122) — `installScript`, `InstallCommand`, `Busy`, `retiredFolder`; install_test.go runs a real npm killed after the move, the leftover rules, a running first install, npm's own status and an image without `flock`. `Client.ShellUnless` in internal/container reads the answer; `errNpmInstallRunning` in cmd/yoloctl/autoupdate.go, its sentence in `installAgentLatest`; `TestInstallWhileAnotherRunsSaysSo` with a stand-in that ends like nerdctl.

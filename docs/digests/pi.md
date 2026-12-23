@@ -174,7 +174,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 1. <a id="source-1"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1) — adapter declarations.
 2. <a id="source-2"></a> [TUI icon](../../internal/config/tui.go#L216) — `DefaultAgentIcons`.
 3. <a id="source-3"></a> [Installer](../../internal/features/pi.go#L20) — latest npm and search-tool recipe.
-4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/pi_test.go#L16) — launch, maintenance, import, completion.
+4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/pi_test.go#L23) — launch, maintenance, import, completion.
 5. <a id="source-5"></a> [Capability](../../internal/capabilities/capabilities.go#L238-L254).
 6. <a id="source-6"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15).
 7. <a id="source-7"></a> [Pi smoke](../../scripts/smoke/pi.sh#L1) — `check_pi_launch` at L56–68, verified at `3cf969c09` and accompanying changes.
@@ -198,16 +198,16 @@ discovery of personal and project prompt sources. [37](#source-37)
 25. <a id="source-25"></a> [Profile copy](../../cmd/yoloctl/agent_catalog.go#L84-L94) — `copyAgent`; `holder_failure` rule in `Profile.Validate` (internal/agentprofile/profile.go); `TestAgentCopyKeepsTheWholeProfile` in cmd/yoloctl/catalog_test.go.
 26. <a id="source-26"></a> [Pi v1.9.1 selector](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/main.ts#L433-L461) — local ID, cross-project fork and absent session.
 27. <a id="source-27"></a> [Pi v1.9.1 storage](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/core/session-manager.ts#L549-L564) — default path and header.
-28. <a id="source-28"></a> [Saved ID report](../../internal/features/pi-recipe-observe.mjs#L63-L79) — `reportSaved`. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
+28. <a id="source-28"></a> [Saved ID report](../../internal/features/pi-recipe-observe.mjs#L88-L104) — `reportSaved`. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L468-L601) — live holder before the fresh-launch guard.
-30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L14-L51) — exact UUID or fork from the requested transcript.
+30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L15-L52) — exact UUID or fork from the requested transcript.
 31. <a id="source-31"></a> [Pi launch wrapper](../../cmd/yoloctl/session_pi_observe.go#L46-L69) — required validator for managed resume.
 32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L392-L420) — launch scope and host-visible Pi recovery.
 33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L424-L470) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
-35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L363-L405) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1313-L1338) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
+35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L363-L405) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1318-L1343) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
 36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L280-L323) — `listen` and `registerCommand` use the launch default or the exact requested mode.
-37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69, `trackedLaunch.launch` (cmd/yoloctl/session_identity.go L364-L412) and `resolveSessionArgvWithPiBinding` (cmd/yoloctl/session_client.go L1028-L1071). Verified at `821c3af0d2fa`.
+37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69, `trackedLaunch.launch` (cmd/yoloctl/session_identity.go L364-L412) and `resolveSessionArgvWithPiBinding` (cmd/yoloctl/session_client.go L1031-L1074). Verified at `821c3af0d2fa`.
 38. <a id="source-38"></a> [Pi instruction extension](../../assets/instructions-v1/hooks/pi.mjs#L21-L42) — stable append and prompt reminder.
 39. <a id="source-39"></a> [Pi v1.10.0 extension runner](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/extensions/runner.ts#L1357-L1403) — per-run append options.
 40. <a id="source-40"></a> [Pi listener admission](../../internal/features/pi-airc-listener.mjs#L15-L106) — `parseAIRCStatus`, `deliveryPending`, `consumerRow`, `registrationTime`; `start` (L218-L277) checks before spawn and polls for the registration; `promptable` and `accept` (L138-L185) hold a batch; `session_start` and `session_shutdown` (L195-L216) carry the listener over.
@@ -219,9 +219,9 @@ discovery of personal and project prompt sources. [37](#source-37)
 46. <a id="source-46"></a> [Pi 1.10.0 options](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/cli/args.ts#L119-L305) — `parseArgs`.
 47. <a id="source-47"></a> [Pi 1.10.0 session selection](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/main.ts#L357-L410) — `validateSessionIdFlags` and `createSessionManager`.
 48. <a id="source-48"></a> [Pi 1.10.0 command exits](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/main.ts#L678-L707) — diagnostics, version and export. Help and model listing exit at L975–987.
-49. <a id="source-49"></a> [Manual Pi arguments](../../cmd/yoloctl/session_pi_attach_test.go#L254-L279) — `TestPiManualCommandLeavesArgumentsAlone`, verified at `6c31be062` and accompanying changes.
+49. <a id="source-49"></a> [Manual Pi arguments](../../cmd/yoloctl/session_pi_attach_test.go#L255-L280) — `TestPiManualCommandLeavesArgumentsAlone`, verified at `6c31be062` and accompanying changes.
 
 50. <a id="source-50"></a> [Pi extension](../../internal/features/pi-recipe-observe.mjs#L68-L222) — Foreground selection and settled-turn evidence. Re-read on `b2a4c8191` and accompanying changes.
 51. <a id="source-51"></a> [Pi reporter](../../helpers/agent-observe/src/pi.rs#L9-L72) — `record`, `hook`. Re-read on `b2a4c8191` and accompanying changes.
 
-52. <a id="source-52"></a> [Pi saved-foreground fold](../../internal/agentsession/apply.go#L471-L487) — `applyLine` keeps the complete pair for the already reported foreground when the saved ID is learned. `TestPiSavingTheSelectedConversationKeepsTheSelection` in internal/agentsession/selection_test.go. Checked on tree `010bab544c0e` and accompanying changes.
+52. <a id="source-52"></a> [Pi saved-foreground fold](../../internal/agentsession/apply.go#L476-L492) — `applyLine` keeps the complete pair for the already reported foreground when the saved ID is learned. `TestPiSavingTheSelectedConversationKeepsTheSelection` in internal/agentsession/selection_test.go. Checked on tree `010bab544c0e` and accompanying changes.

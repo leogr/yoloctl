@@ -105,7 +105,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 
 ## Sources
 
-1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L166-L228) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
+1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L166-L222) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
 2. <a id="source-2"></a> [policy.go](../../internal/agentsession/policy.go#L122-L202) — `SavedSelection`, `Carried` and `CarryArgs`.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L78-L117) — `Argv`.
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L79-L99) — Codex resume declaration.
@@ -113,37 +113,37 @@ the image and account catalogs when their versions are known. [36](#source-36)
 6. <a id="source-6"></a> [session_model.go](../../cmd/yoloctl/session_model.go#L34-L137) — `resolveLaunchModel`, `openCodeComparable` and `modelNotice`.
 7. <a id="source-7"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1035-L1074) — `untrackedArgv`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats`.
-9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L212) — `buildInspectModelResolution`, `inspectModelObservation`, `buildInspectReport` (cmd/yoloctl/agentbox_inspect.go L507-L537) and `LiveLaunch` (internal/agentsession/status.go L241, holder proof L475-L495). Verified at `821c3af0d2fa`.
+9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L198-L233) — `buildInspectModelResolution`, `inspectModelObservation`, `buildInspectReport` (cmd/yoloctl/agentbox_inspect.go L538-L558) and `LiveLaunch` (internal/agentsession/status.go L279, holder proof L628-L667). Verified at `821c3af0d2fa`.
 10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L275-L415) — `trackedLaunch.launch` and `verifiedAgyCarry` at L525.
 11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L284-L291) — the holder stores the same stats-session digest that it reports through its socket.
 12. <a id="source-12"></a> [Real holder test](../../internal/session/stats_test.go#L410) — `TestModelSelectionMatchesRealHolderStats` compares the published marker and socket response.
-13. <a id="source-13"></a> [Image lookup for inspect](../../cmd/yoloctl/agentbox_inspect.go#L214-L260) — `inspectCodexImageModels`.
-14. <a id="source-14"></a> [Codex table normalization](../../internal/modelcatalog/catalog.go#L44-L92) — `NormalizeCodex`.
-15. <a id="source-15"></a> [Installed catalog registration](../../internal/modelcatalog/registry.go#L104-L214) — `Registry.Save`, `Registry.Load` and `CodexPublication`. See `internal/modelcatalog/pi.go` L192–221 for `validIndex` and `cmd/yoloctl/session_client.go` L715–743 for the launch lookup.
+13. <a id="source-13"></a> [Image lookup for inspect](../../cmd/yoloctl/agentbox_inspect.go#L235-L281) — `inspectCodexImageModels`.
+14. <a id="source-14"></a> [Codex table normalization](../../internal/modelcatalog/catalog.go#L49-L93) — `NormalizeCodex`.
+15. <a id="source-15"></a> [Installed catalog registration](../../internal/modelcatalog/registry.go#L105-L220) — `Registry.Save`, `Registry.Load` and `CodexPublication`. See `internal/modelcatalog/pi.go` L192–221 for `validIndex` and `cmd/yoloctl/session_client.go` L718–746 for the launch lookup.
 16. <a id="source-16"></a> [Codex image requirements path](../../internal/features/codex.go#L19-L44) — `codexRequirementsDockerfile`.
-17. <a id="source-17"></a> [Initial projection](../../internal/agentbox/codex_projection.go#L335-L368) — prepared selection and registry fallback.
+17. <a id="source-17"></a> [Initial projection](../../internal/agentbox/codex_projection.go#L336-L371) — prepared selection and registry fallback.
 18. <a id="source-18"></a> [codex_requirements.go](../../internal/modelcatalog/codex_requirements.go#L1) — `ApplyCodexNewThread`.
 19. <a id="source-19"></a> [Codex managed new-thread defaults](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/tui/src/managed_new_thread_defaults.rs#L6-L33) — native CLI overrides take precedence over the managed pair.
-20. <a id="source-20"></a> [Prepared model inputs](../../internal/modelcatalog/registry.go#L45-L68) — restored and passed to the image worker by digest and platform.
+20. <a id="source-20"></a> [Prepared model inputs](../../internal/modelcatalog/registry.go#L47-L70) — restored and passed to the image worker by digest and platform.
 21. <a id="source-21"></a> [agy.yaml](../../internal/agentprofile/builtin/agy.yaml#L45) — label carry.
-22. <a id="source-22"></a> [Managed launch refresh](../../internal/agentbox/codex_projection.go#L469-L496) — `RefreshCodexTeam`.
+22. <a id="source-22"></a> [Managed launch refresh](../../internal/agentbox/codex_projection.go#L472-L503) — `RefreshCodexTeam`.
 23. <a id="source-23"></a> [codex_projection.go](../../internal/agentbox/codex_projection.go#L770-L894) — `writeCodexProjection` and `renderCodexProjection`.
 24. <a id="source-24"></a> [Launch rendering and catalog selection](../../internal/agentbox/codex_projection.go#L618-L769) — `RepublishCodexProjection`, `CodexProjectionReason`, `PublishCodexUpdate` and `RestoreCodexUpdate`.
 25. <a id="source-25"></a> [session_pi_observe.go](../../cmd/yoloctl/session_pi_observe.go#L41-L70) — `piRecipeLaunchShell` and `piRecipeArgv`.
 26. <a id="source-26"></a> [OpenCode default model](../../cmd/yoloctl/opencode_launch.go#L157-L189) — `openCodeModelProfile` and `literalOpenCodeConfigString`, called by `resolveLaunchModel`; `TestOpenCodeRequestIsOnlyInTheConfiguration` and `TestOpenCodeProfileKeepsItsOwnModel` in cmd/yoloctl/opencode_test.go. Verified on tree `20012a22035f2d59e9a2ef5f3a59785b12a56c26` with these changes.
-27. <a id="source-27"></a> [Change publication](../../cmd/yoloctl/agentbox_reconcile.go#L1085-L1118) — `applyBoxChange` and `savedModelNotice` in session_model.go.
+27. <a id="source-27"></a> [Change publication](../../cmd/yoloctl/agentbox_reconcile.go#L1091-L1124) — `applyBoxChange` and `savedModelNotice` in session_model.go.
 28. <a id="source-28"></a> [agy account models](../../internal/modelcatalog/agy.go#L81-L130) — `AgyCatalog.Table` and `Resolve`.
 29. <a id="source-29"></a> [Common lookup](../../internal/modelcatalog/lookup.go#L18-L135) — `Resolve`, `Report` and `Display`.
 30. <a id="source-30"></a> [Offline Pi capture](../../internal/modelcatalog/pi.go#L49-L190) — `PiFiles`, `NormalizePi`, `CapturePi` and `Registry.Pi`.
 31. <a id="source-31"></a> [Pi maintenance](../../cmd/yoloctl/pi_catalog.go#L15-L96) — `installedPiModels` and `installPiWithCatalog`.
 
-32. <a id="source-32"></a> [Comparison](../../internal/agentsession/comparison.go#L118-L236) — `finishComparison`, `reportedSelection`. Re-read on `b2a4c8191` and accompanying changes.
-33. <a id="source-33"></a> [Origin association](../../internal/agentsession/apply.go#L220-L288) — `apply`. Re-read on `b2a4c8191` and accompanying changes.
+32. <a id="source-32"></a> [Comparison](../../internal/agentsession/comparison.go#L118-L237) — `finishComparison`, `reportedSelection`. Re-read on `b2a4c8191` and accompanying changes.
+33. <a id="source-33"></a> [Origin association](../../internal/agentsession/apply.go#L220-L292) — `apply`. Re-read on `b2a4c8191` and accompanying changes.
 34. <a id="source-34"></a> [Retention](../../internal/agentsession/last_launch.go#L302-L351) — `saveLastLaunchSample`. Re-read on `b2a4c8191` and accompanying changes.
 
-35. <a id="source-35"></a> [Shutdown catalog](../../cmd/yoloctl/stop_workloads.go#L58-L103) — `stopWorkloadsRequest.run` and `stop`, `withShutdownCatalog`; `readAgySelection` in cmd/yoloctl/agy_models.go L24–38. Verified on `cf93a9f69e97` with these changes.
-36. <a id="source-36"></a> [Selection and provenance](../../internal/agentsession/comparison.go#L339-L424) — `ObservedView.ReportLines` and `writeInspectHuman` in cmd/yoloctl/agentbox_inspect.go L892. Verified with the changes on tree `175ecfa98aec`.
-37. <a id="source-37"></a> [Selection on resume](../../internal/agentsession/apply.go#L337-L542) — `applySelection` and `applyLine`, exercised by `TestCarryAfterModelSwitch` in internal/agentsession/carry_test.go. Checked on tree `c963d21bda6d` with these changes.
+35. <a id="source-35"></a> [Shutdown catalog](../../cmd/yoloctl/stop_workloads.go#L58-L103) — `stopWorkloadsRequest.run` and `stop`, `withShutdownCatalog`; `readAgySelection` in cmd/yoloctl/agy_models.go L24–41. Verified on `cf93a9f69e97` with these changes.
+36. <a id="source-36"></a> [Selection and provenance](../../internal/agentsession/comparison.go#L340-L425) — `ObservedView.ReportLines` and `writeInspectHuman` in cmd/yoloctl/agentbox_inspect.go L895. Verified with the changes on tree `175ecfa98aec`.
+37. <a id="source-37"></a> [Selection on resume](../../internal/agentsession/apply.go#L341-L550) — `applySelection` and `applyLine`, exercised by `TestCarryAfterModelSwitch` in internal/agentsession/carry_test.go. Checked on tree `c963d21bda6d` with these changes.
 38. <a id="source-38"></a> [OpenCode model schema](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/schema/src/config/model.ts#L8-L39) — the object form, the short form and the excluded `#`.
 39. <a id="source-39"></a> [OpenCode new-conversation model](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/tui/src/context/local.tsx#L190-L236) — the agent's own valid model before the configured default, and that before recent choices.
 40. <a id="source-40"></a> [OpenCode inline configuration](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/config.ts#L349-L360) — `OPENCODE_CONFIG_CONTENT` passes through variable substitution before parsing.

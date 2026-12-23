@@ -78,11 +78,11 @@ ends and the helper reports a failure.
 8. <a id="source-8"></a> [AIRC v0.4.0-rc.10 consumer registration](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1732) — refuses an active consumer; a plain subscriber with a pending batch registers and saves the skip.
 9. <a id="source-9"></a> [Codex 0.177.1 queue backend race](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/session_queue_commands.rs#L41-L59).
 10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L343-L347) — passes the replacement box's owner context.
-11. <a id="source-11"></a> [Running-holder shortcut](../../cmd/yoloctl/session_client.go#L474-L489).
+11. <a id="source-11"></a> [Running-holder shortcut](../../cmd/yoloctl/session_client.go#L469-L504).
 12. <a id="source-12"></a> [Native projection](../../internal/managedchat/projection.go#L44-L87) — excludes revoked, reused and unrelated identities.
 13. <a id="source-13"></a> [Receipt capability](../../internal/browserbridge/install_linux.go#L95-L100).
 14. <a id="source-14"></a> [Packaged receipt producer](../../helpers/browser-bridge/build.py#L110-L125).
-15. <a id="source-15"></a> [Unit argument](../../internal/session/unit.go#L107-L121).
+15. <a id="source-15"></a> [Unit argument](../../internal/session/unit.go#L109-L129).
 16. <a id="source-16"></a> [Holder start](../../internal/session/holder.go#L293-L321).
 17. <a id="source-17"></a> [Connection teardown](../../internal/session/holder.go#L394-L434).
 18. <a id="source-18"></a> [Codex 0.177.1 saved queue test](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server/tests/suite/v2/thread_queue.rs#L554-L641).

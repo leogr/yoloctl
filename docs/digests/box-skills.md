@@ -71,11 +71,11 @@ through the SessionStart hook. [12](#source-12) [15](#source-15)
 8. <a id="source-8"></a> [Private installation](../../internal/agentbox/prompt_text_create.go#L36-L121) — `installPromptText`.
 9. <a id="source-9"></a> [Version and rendering](../../internal/agentbox/prompt_text_render.go#L28-L108) — `version` and `renderPrompt`.
 10. <a id="source-10"></a> [Record](../../internal/agentbox/prompt_text.go#L47-L77) — `PromptRecord`.
-11. <a id="source-11"></a> [Installation checks](../../internal/agentbox/prompt_text.go#L179-L318) — `loadObservedPromptText` and `verifyPromptText`.
+11. <a id="source-11"></a> [Installation checks](../../internal/agentbox/prompt_text.go#L183-L322) — `loadObservedPromptText` and `verifyPromptText`.
 12. <a id="source-12"></a> [Launch](../../cmd/yoloctl/box_prompt.go#L22-L51) — `prepareSessionPrompt`.
-13. <a id="source-13"></a> [Reminder](../../internal/agentbox/prompt_text.go#L331-L400) — `prepareLaunch` and `RefreshPromptSelectors`.
-14. <a id="source-14"></a> [Runtime comparison](../../internal/agentbox/diff.go#L230-L253) — `diff`.
+13. <a id="source-13"></a> [Reminder](../../internal/agentbox/prompt_text.go#L335-L404) — `prepareLaunch` and `RefreshPromptSelectors`.
+14. <a id="source-14"></a> [Runtime comparison](../../internal/agentbox/diff.go#L237-L260) — `diff`.
 15. <a id="source-15"></a> [Profile routes](../../internal/agentprofile/default_prompt.go#L16-L82) — `WithDefaultPrompt`.
 16. <a id="source-16"></a> [Route selection](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`.
-17. <a id="source-17"></a> [Exclusive delivery](../../internal/agentprofile/profile.go#L580-L592) — `Validate`.
+17. <a id="source-17"></a> [Exclusive delivery](../../internal/agentprofile/profile.go#L574-L586) — `Validate`.
 18. <a id="source-18"></a> [SessionStart](../../helpers/agent-observe/src/prompt.rs#L10-L52) — `hook`.

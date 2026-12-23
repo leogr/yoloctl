@@ -81,12 +81,12 @@ narrow sizes, the idle legend and standalone. PTY tests skip without `fs.pty.all
 1. <a id="source-1"></a> [Config](../../internal/config/tui.go#L19-L189) — `PanePrefix`, `DefaultPanePrefix`, `GetPanePrefix`; the documented default in `defaultTUIYAML`.
 2. <a id="source-2"></a> [Chords](../../internal/tui/keys.go#L56-L170) — `chord`, `parseChord`, `matches`, `controlByte`, `resolvePanePrefix`; `Run` reports the notice.
 3. <a id="source-3"></a> [Prefix](../../internal/tui/pane_prefix.go#L1-L369) — `prefixLayer`, `armPrefix`, `disarmPrefix`, `checkPrefix`, `prefixedKey`, `forwardPrefix`, `takeConsumedRelease`, `resizeBorder`, `startNewTab`, `cancelNewTab`, `endNewTab`; `dispatch` and `inputLine` in tui.go.
-4. <a id="source-4"></a> [Key table](../../internal/tui/pane_prefix.go#L371) — `paneBinding`, `paneKeys`, `splitAct`; disarm calls in `Update` and `handleMouse`.
+4. <a id="source-4"></a> [Key table](../../internal/tui/pane_prefix.go#L383) — `paneBinding`, `paneKeys`, `splitAct`; disarm calls in `Update` and `handleMouse`.
 5. <a id="source-5"></a> [Layout](../../internal/tui/panes/layout.go#L624-L720) — `FocusNext`, `SwapFocused` through `Swap`, `ResizeFocused`; `fits` at L962.
 6. <a id="source-6"></a> [Prefix tests](../../internal/tui/pane_prefix_test.go#L1-L971) — `TestConsumedKeysStayConsumedThroughRepeatAndRelease`, `TestResizeRepeatWindow`, `TestOverlaysFollowTheRenderedLayout`, `TestPaneKeyTableIsTheMapping` and others.
 7. <a id="source-7"></a> [Tab picker](../../internal/tui/tab_picker.go#L1-L265) — `tabPicker`, `checkPicker`, `pickerOverlay`, `pickerKey`, `pickerClick`.
 8. <a id="source-8"></a> [Layout and input tests](../../internal/tui/panes/layout_test.go#L129-L176) — `TestKeyboardResizeKeepsNestedMinimum`, `TestFocusNextAndSwap`; `TestPrefixPaneKeys` in pane_input_test.go.
 
-9. <a id="source-9"></a> [Early key routes](../../internal/tui/tui.go#L1316-L1344) — `Update` records keys consumed by browser, space picker, close popup and chrome drag. `consumeKey` in internal/tui/pane_prefix.go applies the same modifier and child-owner rule as the prefix. `TestHeldDialogKeyStaysConsumed` in internal/tui/dialog_key_repeat_test.go and `TestConfirmPopupListScrolls` in confirm_close_test.go.
+9. <a id="source-9"></a> [Early key routes](../../internal/tui/tui.go#L1359-L1388) — `Update` records keys consumed by browser, space picker, close popup and chrome drag. `consumeKey` in internal/tui/pane_prefix.go applies the same modifier and child-owner rule as the prefix. `TestHeldDialogKeyStaysConsumed` in internal/tui/dialog_key_repeat_test.go and `TestConfirmPopupListScrolls` in confirm_close_test.go.
 
 10. <a id="source-10"></a> [Standalone keys](../../internal/tui/attach.go#L60-L108) — `attachedKey`; `TestHeldStandaloneBrowserEscapeStaysConsumed` in internal/tui/dialog_key_repeat_test.go. Checked on `79dadfe73870` with this change.

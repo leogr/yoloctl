@@ -89,7 +89,7 @@ through the second RPC. [13](#source-13) [14](#source-14) [15](#source-15)
 2. <a id="source-2"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L67) — `runControllerChatRuntime` (old-room refusal through `requireServiceChatRoom` before roles, limits, invitations, restart or start), `ensureManagedRoom`, `applyManagedMembership`; `ensureManagedChatService` in chat_service.go.
 3. <a id="source-3"></a> [Box projection](../../internal/agentbox/chat.go#L40) — participant discovery, drift and live verification; `RuntimeFeatures` in privileged.go selects the participant runtime for every chat box.
 4. <a id="source-4"></a> [Lifecycle output](../../cmd/yoloctl/chat_runtime_output_test.go#L1) — member recreation, build, preflight image removal and failure; VM subprocesses are stubbed.
-5. <a id="source-5"></a> [Actual ensure wiring](../../cmd/yoloctl/chat_service_test.go#L108) — `TestChatServiceExplicitOpenReachesEffectGateWithoutAnImageRequest` and `TestChatServiceOpenOnlyEnsuresAnInactiveUnit`.
+5. <a id="source-5"></a> [Actual ensure wiring](../../cmd/yoloctl/chat_service_test.go#L109) — `TestChatServiceExplicitOpenReachesEffectGateWithoutAnImageRequest` and `TestChatServiceOpenOnlyEnsuresAnInactiveUnit`.
 6. <a id="source-6"></a> [Operator chat](operator-chat.md) — explicit authority, self-enrollment and transient participant connections.
 7. <a id="source-7"></a> [Observation](../../cmd/yoloctl/chat_observation.go#L30-L165) — bounded snapshot reads.
 8. <a id="source-8"></a> [Open](../../cmd/yoloctl/chat_open.go#L17) — inspect-first decision.

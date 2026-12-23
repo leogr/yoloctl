@@ -108,7 +108,7 @@ when it invokes an entry that uses them. [25](#source-25)
 11. <a id="source-11"></a> [activity.go](../../internal/spacetelemetry/activity.go#L1-L239) — `ActivityCurrent`, `ActivityTracker`; classification rules in the box-activity digest.
 12. <a id="source-12"></a> [theme.go](../../internal/tui/spaceview/theme.go#L110-L171) — `PulseCycle`, `PulseFrame`, `ActiveTone`, `lift`, `Color.rgb`; `Warn` at L20; `slowTick` in model.go L101.
 13. <a id="source-13"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1160-L1196) — `statePill` active dot; LIVE mark in `titleBar` at L247-L261.
-14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L385-L504) — `memberCard`, `listenerPresence`, `listenerDot` and human `presenceDot`. Detail text comes from `roleLine` in marquee.go L67.
+14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L386-L557) — `memberCard`, `listenerPresence`, `listenerDot` and human `presenceDot`. Detail text comes from `roleLine` in marquee.go L67.
 15. <a id="source-15"></a> [space_telemetry_chat_test.go](../../cmd/yoloctl/space_telemetry_chat_test.go#L54-L474) — applied proof, mapping, sharing, validation, ownership and stream; `TestManagedPresenceStatusVerifiesTheServiceControl` and `TestChatPresenceRefusesForeignOwnership`.
 16. <a id="source-16"></a> [presence_test.go](../../internal/spacetelemetry/presence_test.go#L1-L48) — rule and freshness gate.
 17. <a id="source-17"></a> [presence_panel_test.go](../../internal/chatui/presence_panel_test.go#L1-L355) — explicit availability, AWAY/back, participant details, activity and shared waveform.
@@ -118,6 +118,6 @@ when it invokes an entry that uses them. [25](#source-25)
 20. <a id="source-20"></a> [Service control peer](../../cmd/yoloctl/chat_service.go#L107-L140) — `chatServiceControl` and `chatServiceControlForProcess` bind the selected native scope and verify the active unit's control peer.
 21. <a id="source-21"></a> [Listener frame handling](../../internal/chatstream/listener.go#L1-L58) — authenticated reports, bootstrap buffering and invalidation. The viewing capability comes from `ready.listener` in channels_client.go.
 22. <a id="source-22"></a> [Channel events](../../internal/chatstream/channel_events.go#L163-L279) — connection-wide routing to joined rosters. `membershipEvent` resets the applicable roster, and `gap` in channels_client.go clears the view.
-23. <a id="source-23"></a> [Participant card](../../internal/chatui/overlay.go#L911-L983) — `cardRows` uses current roster evidence for the box listener field.
-24. <a id="source-24"></a> [Listener loopback](../../internal/chatstream/airc_channels_integration_test.go#L305) — `TestRealAIRCListenerSnapshotAndWaiterExpiry`, with synthetic roster and UI controls in listener_test.go and presence_panel_test.go. Verified at `8041c3aa` and accompanying changes against AIRC `0363687`.
+23. <a id="source-23"></a> [Participant card](../../internal/chatui/overlay.go#L913-L985) — `cardRows` uses current roster evidence for the box listener field.
+24. <a id="source-24"></a> [Listener loopback](../../internal/chatstream/airc_channels_integration_test.go#L339) — `TestRealAIRCListenerSnapshotAndWaiterExpiry`, with synthetic roster and UI controls in listener_test.go and presence_panel_test.go. Verified at `8041c3aa` and accompanying changes against AIRC `0363687`.
 25. <a id="source-25"></a> [Trigger observation and enrollment](../../cmd/yoloctl/trigger_dispatch_linux.go#L175-L200).

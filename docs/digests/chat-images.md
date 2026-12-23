@@ -94,4 +94,4 @@ authority, AIRC HTTP interoperability or provider image consumption.
 11. <a id="source-11"></a> [Host regressions](../../cmd/yoloctl/chat_image_host_test.go#L40) — clipboard authority, stale drafts, bounds, outcome correlation and no replay.
 12. <a id="source-12"></a> [Upload regressions](../../cmd/yoloctl/chat_image_runtime_test.go#L34) — fixed argv, preflight rejection, bounded outcomes and effect gate.
 13. <a id="source-13"></a> [Metadata regressions](../../internal/chatstream/artifact_test.go#L18) — reserved tags and replay.
-14. <a id="source-14"></a> [Host composer regression](../../cmd/yoloctl/chat_image_host_test.go#L240) — `TestChatPasteStagesEachClipboardSnapshot`.
+14. <a id="source-14"></a> [Host composer regression](../../cmd/yoloctl/chat_image_host_test.go#L258) — `TestChatPasteStagesEachClipboardSnapshot`.

@@ -52,16 +52,16 @@ page marks the beginning at that edge. [13](#source-13) [14](#source-14)
 ## Sources
 
 1. <a id="source-1"></a> [View layout](../../internal/chatui/view.go#L200) — `View`, `place`, `topBar`, `composerDivider`, `composerStatus`, `inputRow`, `stoppedRecoveryShown`, `footer`.
-2. <a id="source-2"></a> [Keys and actions](../../internal/chatui/model.go#L1376) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
+2. <a id="source-2"></a> [Keys and actions](../../internal/chatui/model.go#L1388) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 3. <a id="source-3"></a> [Selection](../../internal/chatui/selection.go#L18) — `selPoint`, `selectedText`, `pointAt`, `copySelection`.
-4. <a id="source-4"></a> [Mouse routing](../../internal/chatui/mouse.go#L176) — `mouseDown`, `mouseMove`, `dragStep`, `mouseUp`.
+4. <a id="source-4"></a> [Mouse routing](../../internal/chatui/mouse.go#L180) — `mouseDown`, `mouseMove`, `dragStep`, `mouseUp`.
 5. <a id="source-5"></a> [Shared copy text](../../internal/markdownview/body.go#L165) — `DisplayLine.CopyText`; shared rows.go owns `HitRun`; chat selection.go owns message/gesture routing.
-6. <a id="source-6"></a> [TUI wheel](../../internal/tui/mouse.go#L392-L419).
+6. <a id="source-6"></a> [TUI wheel](../../internal/tui/mouse.go#L394-L421).
 7. <a id="source-7"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.
 8. <a id="source-8"></a> [Reading regressions](../../internal/chatui/reading_test.go#L25-L79) — jump control.
 9. <a id="source-9"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L71) — actions, jump, padding, lookups.
 10. <a id="source-10"></a> [Width transition and fresh hit coordinates](chat-width.md).
 11. <a id="source-11"></a> [Completed startup replay](../../internal/chatui/latest_history.go#L14-L177) — join and request correlation, server order, overlap, live arrivals and `placeRefused`.
-12. <a id="source-12"></a> [View and wire correlation](../../cmd/yoloctl/chat_view.go#L1197) — current link; `finishHistory` in channel_history.go completes the attributed batch.
+12. <a id="source-12"></a> [View and wire correlation](../../cmd/yoloctl/chat_view.go#L1213) — current link; `finishHistory` in channel_history.go completes the attributed batch.
 13. <a id="source-13"></a> [Live window overlap](../../internal/chatui/window.go#L226) — join through the newest continuous range; `edgePage` rechecks its cursor.
 14. <a id="source-14"></a> [Scroll paging](../../internal/chatui/window.go#L458) — `seedHistoryWindow`, `scrollDown`, `edgePage`; `scrollUp` in model.go; the 900-message fixture in ordinary_history_test.go.

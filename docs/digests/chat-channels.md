@@ -153,7 +153,7 @@ operation itself still reads one manifest. [35](#source-35)
 3. <a id="source-3"></a> [Registry](../../cmd/yoloctl/controller_internal.go#L46) — `controllerOperations`, channel dispatcher.
 4. <a id="source-4"></a> [Catalog](../../internal/managedchat/channels.go#L85-L143) — validation, mutation (L300), enrollment (L283) and remapping (L265).
 5. <a id="source-5"></a> [Native regressions](../../internal/managedchat/channels_test.go#L21) — legacy, ACL, interruption and publication.
-6. <a id="source-6"></a> [Rendering](../../internal/managedchat/render.go#L210) — `buildRender`, `renderChannels`.
+6. <a id="source-6"></a> [Rendering](../../internal/managedchat/render.go#L296) — `buildRender`, `renderChannels`.
 7. <a id="source-7"></a> [Archive regression](../../internal/spacearchive/chat_channels_test.go#L16) — independent credentials/ACLs and recovery.
 8. <a id="source-8"></a> [Reload proof](../../internal/managedchat/channel_control.go#L9) — partial acknowledgment and incarnation checks.
 9. <a id="source-9"></a> [Controller regressions](../../cmd/yoloctl/chat_channels_test.go#L22-L56) — requests, selectors (L145) and one-reload proof (L175).
@@ -161,14 +161,14 @@ operation itself still reads one manifest. [35](#source-35)
 11. <a id="source-11"></a> [Protocol](../../internal/chatstream/protocol.go#L113) — request decoding, `FilterChannels`.
 12. <a id="source-12"></a> [Driver](../../internal/chatstream/channels_client.go#L70) — `RunChannels`, `RunViewChannels`, pending requests, deadlines and gaps. `run` keeps the saved nickname in its catalog.
 13. <a id="source-13"></a> [Controls](../../internal/chatstream/channel_events.go#L40) — actions, membership and topic evidence.
-14. <a id="source-14"></a> [Refresh](../../internal/chatstream/channel_catalog.go#L115) — `receiveCatalog`, `refreshCatalog`.
+14. <a id="source-14"></a> [Refresh](../../internal/chatstream/channel_catalog.go#L125) — `receiveCatalog`, `refreshCatalog`.
 15. <a id="source-15"></a> [Stream regressions](../../internal/chatstream/channels_test.go#L46) — topic/control/history/ACL.
 16. <a id="source-16"></a> [History](../../internal/chatstream/channel_history.go#L35) — page and reference lookup queue/correlation.
 17. <a id="source-17"></a> [Open-stream regression](../../internal/chatstream/channels_loop_test.go#L139) — identity refresh.
 18. <a id="source-18"></a> [Native snapshot](../../internal/managedchat/store.go#L72) — `ReadManifestSnapshot`, shared private manifest reader; mutation callers retain locks.
 19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L23) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations, a saved nickname preference and 8 MiB paste after observed and desired refreshes.
 20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering and fallback, create-first and real refusal correlation.
-21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L970-L1007) — `control` reads and queues JOIN on the captured link.
+21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L986-L1023) — `control` reads and queues JOIN on the captured link.
 22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L27) — JOIN after opening and confirmed send.
 23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L14) — refresh, link deadline and codes.
 24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L74-L75) — the confined-client feature probe sets attachment support independently of room metadata.

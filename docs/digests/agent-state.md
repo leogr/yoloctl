@@ -87,25 +87,25 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 
 ## Sources
 
-1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L485-L493, `wireEvent.context` at L456-L475, `parseLine` at L501-L571.
-2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L1086-L1130) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
-3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L399-L582) — `applyLine`, `applyReportGroups`: the conversation reset, context and state.
-4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L302-L629) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
-5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L818-L1068) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L344-L345.
-6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L199-L231) — `StateView` and `StateText`. Display formatting starts with `ObservedView.Lines` at L755 and uses `ContextView.text` and `Status.Line`.
+1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L110-L138) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L540-L547, `wireEvent.context` at L509-L528, `parseLine` at L562-L664.
+2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L1093-L1137) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
+3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L404-L590) — `applyLine`, `applyReportGroups`: the conversation reset, context and state.
+4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L311-L638) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
+5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L897-L1147) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L423-L424.
+6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L221-L253) — `StateView` and `StateText`. Display formatting starts with `ObservedView.Lines` at L780 and uses `ContextView.text` and `Status.Line`.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L102-L197) — `statusFixture`, `checkConversationShape` with the state keys.
-8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L80-L106) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L344, `runtimeRows` at L363, `stateOf`, `stateText`, `stateTag`, `failureLabels` at L437–510.
-9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L385-L514) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
-10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/agent_state_test.go#L1-L229) — `TestReportedStateRowAndTag`, `TestStateFallsBackToActivity`, `TestParticipantsRendersUnclassifiedFailure` and `TestParticipantsRendersClassifiedFailureAtSidebarWidths`; used-only text in ui_package_test.go `TestRuntimeContextText`.
+8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L85-L114) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L390, `runtimeRows` at L409, `stateOf`, `stateText`, `stateTag`, `failureLabels` at L564-L572.
+9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L386-L567) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
+10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/agent_state_test.go#L1-L230) — `TestReportedStateRowAndTag`, `TestStateFallsBackToActivity`, `TestParticipantsRendersUnclassifiedFailure` and `TestParticipantsRendersClassifiedFailureAtSidebarWidths`; used-only text in ui_package_test.go `TestRuntimeContextText`.
 11. <a id="source-11"></a> [Activity gate](../../internal/chatui/telemetry.go#L137-L152) — `boxActivity`: `participantBox`, `spacetelemetry.ActivityCurrent` and the tracker's `State`.
-12. <a id="source-12"></a> [Claude main prompt evidence](../../helpers/agent-observe/src/claude.rs#L136-L248) — `add_prompt` and `hook`.
-13. <a id="source-13"></a> [Claude failure mappings](../../internal/agentprofile/builtin/claude.yaml#L78-L88) — `session.observe.errors`.
-14. <a id="source-14"></a> [Category labels](../../internal/agentfailure/category.go#L7-L36) — `Category.Labels`, `ValidCode`.
+12. <a id="source-12"></a> [Claude main prompt evidence](../../helpers/agent-observe/src/claude.rs#L141-L253) — `add_prompt` and `hook`.
+13. <a id="source-13"></a> [Claude failure mappings](../../internal/agentprofile/builtin/claude.yaml#L75-L85) — `session.observe.errors`.
+14. <a id="source-14"></a> [Category labels](../../internal/agentfailure/category.go#L7-L49) — `Category.Labels`, `ValidCode`.
 15. <a id="source-15"></a> [Prompt state fold](../../internal/agentsession/prompt_state.go#L10) — `applyReportedState`, `applyCodexTurn` and `classifyPromptFailure`.
-16. <a id="source-16"></a> [Codex failure mappings](../../internal/agentprofile/builtin/codex.yaml#L98) — `session.observe.errors`.
+16. <a id="source-16"></a> [Codex failure mappings](../../internal/agentprofile/builtin/codex.yaml#L94) — `session.observe.errors`.
 17. <a id="source-17"></a> [Codex refresh read](codex-refresh-read.md) — the exact-turn read.
 18. <a id="source-18"></a> [OpenCode failure mappings](../../internal/agentprofile/builtin/opencode.yaml#L44-L58) — `opencode_root_failure` and its built-in categories; the exact set is `ValidOpenCodeCode` in internal/agentfailure/category.go.
 19. <a id="source-19"></a> [OpenCode fold regression](../../internal/agentsession/opencode_failure_test.go#L11) — prompt pair, record reload, unmapped codes, stale samples and fresh activity.
-20. <a id="source-20"></a> [Pi session and settlement](../../internal/features/pi-recipe-observe.mjs#L107-L169) — failure clearing and branch navigation.
+20. <a id="source-20"></a> [Pi session and settlement](../../internal/features/pi-recipe-observe.mjs#L133-L221) — failure clearing and branch navigation.
 21. <a id="source-21"></a> [Pi holder and label](../../cmd/yoloctl/session_pi_observe.go#L84-L126) — `readPiHolderEvidence`, `piFailureView`.
 22. <a id="source-22"></a> [Pi failure mapping](../../internal/agentprofile/builtin/pi.yaml#L35-L39) — `holder_failure`.

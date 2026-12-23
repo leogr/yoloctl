@@ -62,8 +62,8 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 1. <a id="source-1"></a> [Box projection](../../internal/agentbox/chat.go#L40) — participant discovery, drift and live verification; the server branch of `refreshChatProjection` for the old server box.
 2. <a id="source-2"></a> [Native binds](../../internal/managedchat/projection.go#L36) — `Projection`, `EnableRuntime`, `PrepareEndpoints`.
 3. <a id="source-3"></a> [Renderer](../../internal/managedchat/render.go#L22) — accounts, nicknames, identity map, snapshot publication.
-4. <a id="source-4"></a> [Role synchronization](../../cmd/yoloctl/chat_roles.go#L96) — `synchronizeChatRoles` and `syncNativeChatRoles`; `reloadChatService` in chat_service.go.
-5. <a id="source-5"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L67) — dispatcher, `ensureManagedRoom`, `enrollBox` (L362–408), `publishChatMembership` and `applyManagedMembership`; `ensureManagedChatService` and `reloadChatService` in chat_service.go.
+4. <a id="source-4"></a> [Role synchronization](../../cmd/yoloctl/chat_roles.go#L102) — `synchronizeChatRoles` and `syncNativeChatRoles`; `reloadChatService` in chat_service.go.
+5. <a id="source-5"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L67) — dispatcher, `ensureManagedRoom`, `enrollBox` (L376–424), `publishChatMembership` and `applyManagedMembership`; `ensureManagedChatService` and `reloadChatService` in chat_service.go.
 6. <a id="source-6"></a> [Control proof](../../internal/managedchat/control.go#L40) — `Applied`, `Control.Call`.
 7. <a id="source-7"></a> [Observation](../../cmd/yoloctl/chat_status.go#L21) — `observeManagedChat`.
 8. <a id="source-8"></a> [Service peer](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — `verifyChatServicePeer`; `chatServiceControlForProcess` in chat_service.go.

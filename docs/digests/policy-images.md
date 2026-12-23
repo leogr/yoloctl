@@ -99,7 +99,7 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 1. <a id="source-1"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L44-L320) — `ComposePolicy` through `compilePolicy`, including `AgentNpmPackage`.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L167) — `Feature`, builtin install and capability declarations.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L344-L425) — `lintReadWriteDevSymlink` through `lintHostPattern`.
-4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L354) — runtime options, bind mounts and environment.
+4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L355) — runtime options, bind mounts and environment.
 5. <a id="source-5"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L26) — GID-zero guard and identity alignment.
 
 6. <a id="source-6"></a> [assets/embed.go](../../assets/embed.go#L1) — embedded assets; the v0.0.72 `SandboxVersion` pins and legacy Rego embed are removed by the retirement (tree `3cc5e841`), the native runtime, its Rego and the generated qualification selection are embedded through `internal/nativeartifacts` (`embedded/selection/`, git-ignored, written by `make build`); `assets/native_openshell.go` keeps an empty default; `assets/sandbox/sandbox-policy.rego` stays only as a test fixture.
@@ -111,7 +111,7 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 12. <a id="source-12"></a> [Operator implementation](operator.md).
 
 13. <a id="source-13"></a> [Capability authoring](../../internal/capabilities/user.go#L59) — `EgressGrant`, `translate`, `toGrants`, `UserFileError`; starts in cmd/yoloctl/custom_file_start_test.go.
-14. <a id="source-14"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L494) — `toNetworkPolicyFromGrant`.
+14. <a id="source-14"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L511) — `toNetworkPolicyFromGrant`.
 15. <a id="source-15"></a> [Capability display](../../cmd/yoloctl/capability.go#L99) — text and JSON grants.
 16. <a id="source-16"></a> [OpenShell L7 config](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-network/src/l7/mod.rs#L164) — `parse_l7_config`, `expand_access_presets` at L1460.
 17. <a id="source-17"></a> [OpenShell policy preprocessing](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-network/src/opa.rs#L722) — validation and access expansion.

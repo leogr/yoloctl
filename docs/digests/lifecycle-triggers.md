@@ -101,7 +101,7 @@ attempts check the original member and holder before input.
 1. <a id="source-1"></a> [Events and strict declaration types](../../internal/trigger/trigger.go#L15).
 2. <a id="source-2"></a> [Catalog and save-time action validation](../../cmd/yoloctl/triggers.go#L62).
 3. <a id="source-3"></a> [Template overrides](../../cmd/yoloctl/box_template.go#L216).
-4. <a id="source-4"></a> [Declaration-only set](../../cmd/yoloctl/agentbox_reconcile.go#L917-L926) — `prepareBoxChange`; `applySetOptions` replaces the triggers at L1159-L1162.
+4. <a id="source-4"></a> [Declaration-only set](../../cmd/yoloctl/agentbox_reconcile.go#L937-L1034) — `prepareBoxChange`; `applySetOptions` replaces the triggers at L1165-L1168.
 5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L656-L661).
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L29-L55).
 7. <a id="source-7"></a> [Recipe and screen snapshots](../../internal/recipe/snapshot.go#L29).
@@ -115,14 +115,14 @@ attempts check the original member and holder before input.
 15. <a id="source-15"></a> [Holder, enrollment and starter capture](../../cmd/yoloctl/lifecycle_events.go#L137-L193) — `reportSessionStarted` and `sessionListenerStart`.
 16. <a id="source-16"></a> [Observer at release](../../internal/controller/lifecycle_events.go#L108-L149).
 17. <a id="source-17"></a> [Scoped report reader and current launch checks](../../cmd/yoloctl/lifecycle_foreground.go#L16-L109).
-18. <a id="source-18"></a> [Managed recreate completion](../../cmd/yoloctl/managed_applier.go#L135-L199).
+18. <a id="source-18"></a> [Managed recreate completion](../../cmd/yoloctl/managed_applier.go#L140-L204).
 19. <a id="source-19"></a> [Replacement observation and event order](../../cmd/yoloctl/lifecycle_recreate.go#L11-L60).
 20. <a id="source-20"></a> [Foreground-capable reporter features](../../cmd/yoloctl/lifecycle_foreground.go#L111-L114).
 21. <a id="source-21"></a> [Membership recreation run recorder](../../cmd/yoloctl/chat_runtime.go#L135-L139).
 22. <a id="source-22"></a> [Built-in listener branches](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L81) — the `capture` and `armed` reads call `readArmListener`.
 23. <a id="source-23"></a> [new-session advice](../../internal/recipe/stop_remedy.go#L11-L24) — enrolled agy client and validated arguments.
 24. <a id="source-24"></a> [Choosing the matching saved or default action](../../cmd/yoloctl/trigger_dispatch_linux.go#L39-L117) — `dispatchTriggerActions`.
-25. <a id="source-25"></a> [Recipe runtime default](../../cmd/yoloctl/recipe_run.go#L118-L140) — launch mode or live role for a direct run.
+25. <a id="source-25"></a> [Recipe runtime default](../../cmd/yoloctl/recipe_run.go#L119-L142) — launch mode or live role for a direct run.
 26. <a id="source-26"></a> [Saved recipe input binding](../../cmd/yoloctl/trigger_bind.go#L53-L76) — passes the declared inputs to the ordinary command.
 27. <a id="source-27"></a> [Triggered recipe snapshot selection](../../cmd/yoloctl/trigger_client.go#L207-L217) — uses the snapshotted recipe and screens.
 28. <a id="source-28"></a> [Built-in evidence step routing](../../internal/recipe/run.go#L270-L275) — `readArmListener`.

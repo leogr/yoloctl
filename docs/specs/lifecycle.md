@@ -442,8 +442,8 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 41. <a id="source-41"></a> [Managed chat human stream: the launch choice](../digests/chat-stream.md).
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
-44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L126-L207) — detached startup after an actual agent container allocation.
-45. <a id="source-45"></a> [Set and edit apply](../../cmd/yoloctl/agentbox_reconcile.go#L921-L1249) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1433.
+44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L126-L216) — detached startup after an actual agent container allocation.
+45. <a id="source-45"></a> [Set and edit apply](../../cmd/yoloctl/agentbox_reconcile.go#L927-L1255) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1470.
 46. <a id="source-46"></a> [Agent conversations and detached startup](../digests/agent-conversations.md) — ports, create, copy and the pre-native remedy.
 
 47. <a id="source-47"></a> [Team-mode chat membership](../digests/team-chat-membership.md).

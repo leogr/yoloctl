@@ -121,16 +121,16 @@ echo-independent readiness and preserved shell state.
 2. <a id="source-2"></a> [internal/session/dial.go](../../internal/session/dial.go#L21) — `DialVM`.
 3. <a id="source-3"></a> [internal/session/holder.go](../../internal/session/holder.go#L123-L331) — `RunHolder`, initial title before output/admission.
 4. <a id="source-4"></a> [internal/session/session.go](../../internal/session/session.go#L1-L116) — socket/state layout and ring/keepalive defaults.
-5. <a id="source-5"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L370) — holder setup, tuning and finishAttach.
+5. <a id="source-5"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L405) — holder setup, tuning and finishAttach.
 6. <a id="source-6"></a> [internal/session/protocol.go](../../internal/session/protocol.go#L25-L157) — frame types, `readFrame`, `writeFrame`.
 7. <a id="source-7"></a> [internal/session/title.go](../../internal/session/title.go#L1-L312) — `titleRewriter`, `InitialTitle`, `ExpandBoxTitleTemplate`.
 8. <a id="source-8"></a> [scripts/smoke/native-large-append.py](../../scripts/smoke/native-large-append.py#L1-L86) — `record`, `verify`, `append_batch`, `main`.
-9. <a id="source-9"></a> [internal/session/unit.go](../../internal/session/unit.go#L1-L163) — `StartHolderUnit`, holder unit probes and stop.
+9. <a id="source-9"></a> [internal/session/unit.go](../../internal/session/unit.go#L1-L171) — `StartHolderUnit`, holder unit probes and stop.
 10. <a id="source-10"></a> [internal/session/binary.go](../../internal/session/binary.go#L27) — `EnsureVMBinary`, transfer scripts and `guestBinary`.
 11. <a id="source-11"></a> [Makefile](../../Makefile#L16) — shared build identity and host/guest build targets.
 12. <a id="source-12"></a> [scripts/guest-hashes.go](../../scripts/guest-hashes.go#L1-L35) — native hash/linker-flag generation.
 13. <a id="source-13"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L30) — side-effect-free loader check before CLI initialization.
-14. <a id="source-14"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L234) — explicit selected bundle deployment.
+14. <a id="source-14"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L235) — explicit selected bundle deployment.
 15. <a id="source-15"></a> [scripts/smoke/pty-run.py](../../scripts/smoke/pty-run.py#L27) — `diagnostic_output`, `read_pty`, `drain_pty`, `main`.
 16. <a id="source-16"></a> [scripts/test_pty_run.py](../../scripts/test_pty_run.py#L39) — shared smoke fixture, scheduled race, unmocked output/exit, control leakage and timeout regressions.
 17. <a id="source-17"></a> [Authoritative state and compatibility replay](session-replay.md) — canonical snapshots, compatibility limits, output queues and tests.
@@ -138,8 +138,8 @@ echo-independent readiness and preserved shell state.
 19. <a id="source-19"></a> [internal/config/tui.go](../../internal/config/tui.go#L190-L482) — defaults, `GetAgentIcons`, `AgentIconGlyphs`, `LoadTUI` preservation.
 20. <a id="source-20"></a> [title_test.go](../../internal/session/title_test.go#L170) — literal expansion, generic-box and agentless conventional-label contracts.
 21. <a id="source-21"></a> [tabicon_test.go](../../internal/tui/tabicon_test.go#L1-L214) — inactive styles, icon spacing, negotiation, truncation and shared-glyph stability.
-22. <a id="source-22"></a> [tui.go](../../internal/tui/tui.go#L2719-L2917) — `tabSegments`, `tabStripLabels`, `tabStrip`, `tabAt`.
-23. <a id="source-23"></a> [width negotiation](../../internal/tui/tui.go#L1037) — `Update` mirrors renderer mode-2027 support.
+22. <a id="source-22"></a> [tui.go](../../internal/tui/tui.go#L2763-L2961) — `tabSegments`, `tabStripLabels`, `tabStrip`, `tabAt`.
+23. <a id="source-23"></a> [width negotiation](../../internal/tui/tui.go#L1080) — `Update` mirrors renderer mode-2027 support.
 24. <a id="source-24"></a> [Managed view transport](session-views.md) — frontend selection, private descriptors and protocol identities.
 25. <a id="source-25"></a> [holder_title_test.go](../../internal/session/holder_title_test.go#L10) — `TestHolderInitialTitleAndAgentUpdates`: silent startup, templates, live updates and both attachment modes.
 26. <a id="source-26"></a> [internal/vmservice/service.go](../../internal/vmservice/service.go#L1) — guest service selection
@@ -147,7 +147,7 @@ echo-independent readiness and preserved shell state.
 
 28. <a id="source-28"></a> [Guest artifact selection](../../internal/guestbinary/binary.go#L1) — linked hashes, `Resolve`, `LinuxExecutable`, shared by boot-image preparation and session deployment.
 
-29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L1004-L1074) — `waitForAttachSocket`. `startSessionHolder` begins at L1070.
+29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L1202-L1260) — `waitForAttachSocket`. `startSessionHolder` begins at L1282.
 30. <a id="source-30"></a> [session_startup_exit_test.go](../../cmd/yoloctl/session_startup_exit_test.go#L1) — the token proof, exit 0, the mkfifo order, the untracked token and tracked settlement.
 31. <a id="source-31"></a> [session_startup_exit_review_test.go](../../cmd/yoloctl/session_startup_exit_review_test.go#L1) — the worker reports a nonzero exit once; the no-attach restart keeps its failure; incomplete records.
 32. <a id="source-32"></a> [session_startup_exit_review2_test.go](../../cmd/yoloctl/session_startup_exit_review2_test.go#L1) — plain and `--box-use` attach through the controller, 0 and 23; absent or null status; the detached workload restart.

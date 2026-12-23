@@ -61,6 +61,6 @@ metrics sample alone leaves them unavailable. [3](#source-3)
 10. <a id="source-10"></a> [Compact body](../../internal/tui/spaceview/layout.go#L1514) — clickable Usage fallback.
 11. <a id="source-11"></a> [Popup header](../../internal/tui/spaceview/popup.go#L1080-L1099) — title, remaining width and close target.
 12. <a id="source-12"></a> [Profile presentation](../../internal/agentprofile/usage.go#L5-L46) — optional wording and local catalog snapshot.
-13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L179) — reset timestamps and eligibility.
-14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L135) — inline resets, credits and eligibility.
+13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L174) — reset timestamps and eligibility.
+14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L132) — inline resets, credits and eligibility.
 15. <a id="source-15"></a> [Antigravity wording](../../internal/agentprofile/builtin/agy.yaml#L57-L67) — quota, countdown and eligibility.

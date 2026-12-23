@@ -80,7 +80,7 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L51-L611) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
 3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L20) — fixed destination and modal input.
-4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L1171-L1189) — `configureChatBrowser`, validation and cancellation.
+4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L1187-L1205) — `configureChatBrowser`, validation and cancellation.
 5. <a id="source-5"></a> [Scrolling and anchors](../../internal/chatui/render.go#L316) — `moveScroll`, `captureAnchor`; `place` in view.go.
 6. <a id="source-6"></a> [Stream adapter](../../internal/chatstream/client.go#L202) — `Run`, `topicEvent`, `rosterEvent`, `record`, `historyGap`.
 7. <a id="source-7"></a> [Roster, paging and topic regressions](../../internal/chatstream/roster_test.go#L9) — counts, refusals, gaps, `TestTopicEvents`.
@@ -95,6 +95,6 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L111) — rechecks after link loss and fences the result.
 
-14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L581-L584) — Cancel wording.
-15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L591) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` in restyle_panel_test.go and `TestUIRulesHeaderCarriesNoCounts` in ui_rules_test.go.
-16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1258) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.
+14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L583-L586) — Cancel wording.
+15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L597) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` in restyle_panel_test.go and `TestUIRulesHeaderCarriesNoCounts` in ui_rules_test.go.
+16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1266) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.

@@ -128,7 +128,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 2. <a id="source-2"></a> [Official settings docs](https://www.antigravity.google/docs/cli/settings) — user settings path, hooks files; no system layer, read 2026-10-28.
 3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L62-L66) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L133–L137.
 4. <a id="source-4"></a> [Feature regression](../../internal/features/agent_observe_test.go#L121-L127) — `TestAgentObserveAgyInstall`.
-5. <a id="source-5"></a> [Writer](../../helpers/agent-observe/src/agy.rs#L15-L151) — `state`, `record`, `plan_session`, `saved_command`; `read_settings`, `command` and `run` in src/statusline.rs L33-L113.
+5. <a id="source-5"></a> [Writer](../../helpers/agent-observe/src/agy.rs#L15-L149) — `state`, `record`, `plan_session`, `saved_command`; `read_settings`, `command` and `run` in src/statusline.rs L33-L113.
 6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L304) — `TestAgentObserveFixtures` on the agy-docs-synthetic and agy-1.5.25-synthetic payloads; the saved command in `TestAgentObserveStatusLine` (`agy runs the saved command`).
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../helpers/agy-launch/src/main.rs#L36-L63) — `seed_settings`, the seeded `statusLine`.
@@ -137,9 +137,9 @@ it is for Claude. [1](#source-1) [7](#source-7)
 11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest_linux.go#L535-L819) — `parseStrictObject`, `strictValue`, `loadSettings`, `prepareSettings`, `runsCommand`, `statusLine`; dispatch in `accountOperation`; `StatusLine`, `StatusLineFileError` in state.go.
 12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/guest_linux_test.go#L1) — set and restore, raw bytes and member order, both size limits, the legacy stash, refusals and links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L163) — request, outcomes, native repair paths, refusals, registry class, launcher match.
-14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L28-L62) — `session`; `StatusLineIdentity`, `CarryArgs.Format`, `CarryArgs.OmitValueArgs` in profile.go.
-15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L584-L623) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
+14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L40-L55) — `session`; `StatusLineIdentity`, `CarryArgs.Format`, `CarryArgs.OmitValueArgs` in profile.go.
+15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L592-L631) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
 16. <a id="source-16"></a> [Quoting](../../internal/session/shell_join_test.go#L13) — the label stays one argument.
 17. <a id="source-17"></a> [CLI reference](https://antigravity.google/docs/cli/reference), read 2026-11-09; installed 1.5.3 help, report and layout read by a team researcher, not re-executed.
-18. <a id="source-18"></a> [Plan and cost](../../helpers/agent-observe/src/agy.rs#L83-L133) — `BUCKETS`, `plan_session`; unit test `quota_pools`; the first-window fallback in internal/tui/spaceview/layout.go `planRow` L1257-L1281.
+18. <a id="source-18"></a> [Plan and cost](../../helpers/agent-observe/src/agy.rs#L81-L131) — `BUCKETS`, `plan_session`; unit test `quota_pools`; the first-window fallback in internal/tui/spaceview/layout.go `planRow` L1257-L1281.
 19. <a id="source-19"></a> [1.5.25 vectors](../../internal/agentsession/observe/testdata/agy-1.5.25-synthetic/SOURCE.txt#L1) — startup, quota, tier and disabled payloads; read in observe_test.go `TestReadAcceptsTheAgyQuotaPools`.

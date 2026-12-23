@@ -79,10 +79,10 @@ and attaching does not submit them again. See
 9. <a id="source-9"></a> [OpenCode plugin order](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/plugin/supervisor.ts#L25-L92) — additions and removals in list order.
 10. <a id="source-10"></a> [OpenCode plugin lists](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/config/normalize.ts#L207-L212) — `plugin` before `plugins`.
 11. <a id="source-11"></a> [Pairing](../../internal/agentsession/opencode.go#L23) — scoped record and unsupported-ID notice evidence.
-12. <a id="source-12"></a> [Native record](../../internal/agentsession/record.go#L90) — strict schema, validation and format history.
+12. <a id="source-12"></a> [Native record](../../internal/agentsession/record.go#L91) — strict schema, validation and format history.
 13. <a id="source-13"></a> [Session smoke](../../scripts/smoke/opencode-session.py#L1) — native reporters, account sharing and exact resumes.
 14. <a id="source-14"></a> [Compatible controller selection](controller-update-sessions.md) — recovery with existing records.
-15. <a id="source-15"></a> [Observation admission](../../cmd/yoloctl/session_observe.go#L168-L200) — observation bind and generation.
+15. <a id="source-15"></a> [Observation admission](../../cmd/yoloctl/session_observe.go#L234-L266) — observation bind and generation.
 16. <a id="source-16"></a> [Profile reporter](../../internal/agentprofile/builtin/opencode.yaml#L41-L43) — names the feature that installs the reporters.
 17. <a id="source-17"></a> [Launch and resume regression](../../cmd/yoloctl/opencode_test.go#L346-L438) — `TestOpenCodeResumeThroughTrackedLaunch`; unmanaged launches in `TestOpenCodeManualLaunchComposesChatDelivery` at L316.
 18. <a id="source-18"></a> [Plugin order regression](../../cmd/yoloctl/opencode_test.go#L199-L270) — `TestOpenCodeLaunchPreservesConfigAndInheritsTUI`; observation and Chat in the two tests after it.

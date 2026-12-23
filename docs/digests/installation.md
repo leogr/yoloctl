@@ -173,7 +173,7 @@ ends the remaining advice walk. [9](#source-9)
    [CI](../../.github/workflows/ci.yml#L16-L58), OpenShell cache in `build`, which also runs the [Rust release reproduction](../../.github/workflows/ci.yml#L57-L64) with a shared Cargo build directory configured;
    [publication](../../scripts/publish-release.py#L1-L199), `identity`, `verify_artifact`, `main`;
    [archive checks](../../scripts/check-dist.go#L30-L185), `run`, `extract`.
-7. <a id="source-7"></a> [CLI](../../cmd/yoloctl/install.go#L1-L281), `newInstallCmd`, `installDecision`, `installPathHint`, `plainPathRune`; `installContainerSignal` in install_host_linux.go;
+7. <a id="source-7"></a> [CLI](../../cmd/yoloctl/install.go#L1-L282), `newInstallCmd`, `installDecision`, `installPathHint`, `plainPathRune`; `installContainerSignal` in install_host_linux.go;
    [output](../../cmd/yoloctl/install_output.go#L1-L107), `installOut`, `installCommand`.
 8. <a id="source-8"></a> [Publication engine](../../internal/installer/engine.go#L1-L496), `Inspect`, `Publish`, `lock`, `publishDirectory`
    (platform `renameNoReplace`/`noReplaceUnsupported` in rename_linux.go and rename_darwin.go);
@@ -193,6 +193,6 @@ ends the remaining advice walk. [9](#source-9)
 
 13. <a id="source-13"></a> [Ordinary helper selection](../../internal/agentbox/agentbox.go#L340) — `DeclaredHelperFamily`;
     [recorded family](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason`;
-    [reserved server](../../internal/agentbox/chat.go#L123) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.
+    [reserved server](../../internal/agentbox/chat.go#L280) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.
 
-14. <a id="source-14"></a> [Version JSON capability](../../cmd/yoloctl/version.go#L23-L86) — `versionInfo`, `collectVersions`. source check (`cmd/yoloctl/space_upgrade_declarations.go:L41-L102`).
+14. <a id="source-14"></a> [Version JSON capability](../../cmd/yoloctl/version.go#L23-L86) — `versionInfo`, `collectVersions`. source check (`cmd/yoloctl/space_upgrade_declarations.go:L40-L101`).

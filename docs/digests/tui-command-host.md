@@ -72,6 +72,6 @@ words, without `other-space`. [6](#source-6) [7](#source-7)
 4. <a id="source-4"></a> [Destination](../../internal/boxexport/resolve.go#L30) — `Resolve`; `resolveCPDestination`, `cpEffectWords`, `checkPresentedCPDestination` in presenter_run.go; `BeforePublish` in export.go, set in agentbox_cp.go; tests in presenter_cp_test.go and resolve_test.go.
 5. <a id="source-5"></a> [Export binding](../../cmd/yoloctl/agentbox_cp_worker.go#L67) — `exportRetainedBox`; `admitPresentedRequest`'s `box.files.export` branch in presenter_run.go (one copy word, plus other-space for another space).
 6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L391) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.
-7. <a id="source-7"></a> [TUI disk](../../internal/tui/present.go#L51) — `handlePresentRequest`, `PresentDecision.Space`; test in present_test.go.
-8. <a id="source-8"></a> [Disk comparison](../../cmd/yoloctl/presenter_run.go#L956-L963) — `checkPresentedStopDisk`.
+7. <a id="source-7"></a> [TUI disk](../../internal/tui/present.go#L52) — `handlePresentRequest`, `PresentDecision.Space`; test in present_test.go.
+8. <a id="source-8"></a> [Disk comparison](../../cmd/yoloctl/presenter_run.go#L995-L1000) — `checkPresentedStopDisk`.
 9. <a id="source-9"></a> [Host regression](../../cmd/yoloctl/presenter_host_test.go#L97-L219) — `TestPresentedSpaceStopChecksTheDisk`.

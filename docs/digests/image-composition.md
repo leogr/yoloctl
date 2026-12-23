@@ -137,11 +137,11 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 25. <a id="source-25"></a> [Runtime recipe](../../internal/agentbox/privileged.go#L31-L74) — selects setup for managed state.
 26. <a id="source-26"></a> [State parents installer](../../internal/features/agent_state_parents.go#L20-L91) — directory selection and creation.
 27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`; `lookup` at L317–L327 resolves OCI and privileged setup before custom Features.
-28. <a id="source-28"></a> [Runtime lookup](../../internal/features/agentnpm.go#L32-L40) — `lookupRuntime` handles agent npm and state-parent setup before `lookup`.
-29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L37) — `loadUserFeatures` requires strict YAML before publishing an entry.
+28. <a id="source-28"></a> [Runtime lookup](../../internal/features/agentnpm.go#L34-L42) — `lookupRuntime` handles agent npm and state-parent setup before `lookup`.
+29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L49) — `loadUserFeatures` requires strict YAML before publishing an entry.
 30. <a id="source-30"></a> [GitHub capability](../../internal/capabilities/capabilities.go#L257-L273) — `github` and `github-actions-storage` grants.
 31. <a id="source-31"></a> [GitHub feature](../../internal/features/features.go#L219-L227) — required capability. The five profiles in `internal/agentprofile/builtin/` require this feature.
-32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L254-L267) — the byte comparison triggers a restart.
+32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L261-L274) — the byte comparison triggers a restart.
 33. <a id="source-33"></a> [Dockerfile fragment join](../../internal/features/dockerfile.go#L5-L21) — used by `codexInstall`, `opencodeInstall` and `piInstall`.
 34. <a id="source-34"></a> [Desired image preparation](../../cmd/yoloctl/image_prepare.go#L14-L40) — `renderImagePreparation`; compare `ResolvedImage` in `internal/agentbox/resolved_image.go:27–46` and creation in `internal/agentbox/live.go:340–365`. Verified on `06bf98fe667d7231b83c17952a2d963d184b6fc9` and accompanying changes.
 35. <a id="source-35"></a> [Composition context](../../internal/agentboximage/prepare.go#L58-L92) — `RenderComposed`, `BuildContext`. `FeatureBuildFiles` in `internal/agentboximage/feature_context.go:21–30` verifies the packaged installer and calls the locked OCI context loader.

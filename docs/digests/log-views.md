@@ -69,13 +69,13 @@ still read locally. [7](#source-7) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [Log view](../../cmd/yoloctl/space_log_render.go#L24-L178) — `spaceLogOutput.Write`, `Close`, `emit`, `spaceLogRecord` and `space.go` `tailLimaLog`. Continuation tests in `box_log_render_test.go` L177–214 verified at `65fa5b3a84ef` and accompanying changes.
+1. <a id="source-1"></a> [Log view](../../cmd/yoloctl/space_log_render.go#L24-L178) — `spaceLogOutput.Write`, `Close`, `emit`, `spaceLogRecord` and `space.go` `tailLimaLog`. Continuation tests in `box_log_render_test.go` L183–220 verified at `65fa5b3a84ef` and accompanying changes.
 2. <a id="source-2"></a> [Lima adapter](../../cmd/yoloctl/lima_space_log_render.go#L56) — `limaSpaceLogRecord`; `lima_space_log_render_test.go` source isolation, controls and debug.
 3. <a id="source-3"></a> [Lima 2.2.1 event schema](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/hostagent/events/events.go) — host-agent event fields.
 4. <a id="source-4"></a> [Firecracker adapter](../../cmd/yoloctl/firecracker_space_log_render.go#L41) — `newFirecrackerSpaceLogRecord`, `firecrackerRecord`; `firecracker_space_log_render_test.go` with real v1.17.0 console lines in `testdata/firecracker-vm-console.log`.
 5. <a id="source-5"></a> [Firecracker v1.17.0 logger](https://github.com/firecracker-microvm/firecracker/blob/v1.17.0/src/vmm/src/logger/logging.rs) — line format, defaults and stdout target; `src/utils/src/time.rs` `LocalTime`.
 6. <a id="source-6"></a> [Box log view](../../cmd/yoloctl/box_log_render.go#L41) — `newBoxLogRecord`, `viewBoxLogs`; `controller_client.go` box.logs; `box_log_render_test.go` with real OpenShell output in `testdata/box-logs-openshell.txt`.
 7. <a id="source-7"></a> [Unit log view](../../cmd/yoloctl/space.go#L134) — `tailUnitLog`; `unit_log_render.go` `newUnitLogRecord`; `internal/vmservice/service.go` `LogCommand`, `logArgv`, `ErrControllerInVMLog`; `internal/vmwire/unit.go` `ManagedUnitName`; log_command_test.go, tcp_test.go `TestManagedUnitName`.
-8. <a id="source-8"></a> [Host box log routing](../../cmd/yoloctl/controller_client.go#L134) — checks for a confirmed stop after a lost log link.
+8. <a id="source-8"></a> [Host box log routing](../../cmd/yoloctl/controller_client.go#L135) — checks for a confirmed stop after a lost log link.
 9. <a id="source-9"></a> [Container logs](../../internal/container/container.go#L628-L635) — `Client.Logs` calls `nerdctl` at L1135–1143. Only the local log command uses `RunWithRawStderr`. See `TestBoxLogsWorkerKeepsApplicationStderr` in cmd/yoloctl/box_logs_worker_test.go.
 10. <a id="source-10"></a> [Owned stderr pipe](../../internal/lima/stderr.go#L190-L282) — `attachStderr` and `RunWithRawStderr` share `pipeStderr` and `stderrDrainGrace` at L19. Slow output, quiet and writing grandchildren in stderr_test.go L18–93. Verified on tree `65fa5b3a84ef` and accompanying changes.

@@ -196,7 +196,7 @@ application replies retain the normal fence contract.
 8. <a id="source-8"></a> [receipts.go](../../internal/controller/receipts.go#L1) — recovery and eviction.
 9. <a id="source-9"></a> [holds.go](../../internal/controller/holds.go#L1) — image overlap and abandonment.
 10. <a id="source-10"></a> [controller_storage.go](../../cmd/yoloctl/controller_storage.go#L1) — preflight worker.
-11. <a id="source-11"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L695) — `callWithImageRetry`, interactive retry.
+11. <a id="source-11"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L715) — `callWithImageRetry`, interactive retry.
 12. <a id="source-12"></a> [recipe.go](../../internal/imagejob/recipe.go#L1) — canonical copied inputs.
 13. <a id="source-13"></a> [image_channel.go](../../internal/controller/image_channel.go#L1) — private transport.
 14. <a id="source-14"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1) — lifecycle preflight.
@@ -220,17 +220,17 @@ application replies retain the normal fence contract.
 32. <a id="source-32"></a> [image_frontend_test.go](../../internal/controller/image_frontend_test.go#L62) — `TestImageNamedContextsPreserveDockerfileStageInstructions`, actual frontend graph with synthetic metadata and production policy.
 33. <a id="source-33"></a> [box_edit_native_warm_test.go](../../cmd/yoloctl/box_edit_native_warm_test.go#L1) — `TestNativeBoxEditPreEffectCheckRetainsWhatReconcileRequires`, `TestBoxMutationPreEffectChecksUseTheCreationMode`; call sites in `controller_documents.go` (edit apply) and `agentbox_reconcile.go` (`warmBoxChange`, `mutateAndReconcile`) on main `1d265df3` and accompanying changes.
 
-34. <a id="source-34"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L446) — `ensureAgentSession` missing-container warm context.
-35. <a id="source-35"></a> [session_native_image_test.go](../../cmd/yoloctl/session_native_image_test.go#L27) — `TestMissingSessionRetainsExistingImageBeforeApply`.
+34. <a id="source-34"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L575) — `ensureAgentSession` missing-container warm context.
+35. <a id="source-35"></a> [session_native_image_test.go](../../cmd/yoloctl/session_native_image_test.go#L28) — `TestMissingSessionRetainsExistingImageBeforeApply`.
 36. <a id="source-36"></a> [controller_native_images_test.go](../../cmd/yoloctl/controller_native_images_test.go#L353) — creation-mode and post-effect rejection controls.
 
 37. <a id="source-37"></a> [Builder service readiness](../../internal/container/container.go#L534) — `EnsureBuilder`; scoped shared policy in internal/vmapi/readiness.go.
 38. <a id="source-38"></a> [BuildKit connection readiness](../../internal/controller/image_connection.go#L40) — `readyBuilder`, known not-started failure and caller cancellation.
 39. <a id="source-39"></a> [Installer context](../../internal/controller/image_backend.go#L756-L796) — `writeBuildContext`; `NativeReleaseInstallerFor` in internal/browserbridge/pair.go. Verified at 77b9f2cd and accompanying changes.
-40. <a id="source-40"></a> [Chat data upgrade](../../cmd/yoloctl/controller_chat_data_upgrade.go#L134-L174) — select replacement images and admit the migration batch.
-41. <a id="source-41"></a> [Managed metadata extraction](../../internal/controller/image_agent_models.go#L20-L130) — `preparedImageModels`, `registeredImageModels`, `readImageModels`. Verified on `e8308768` and accompanying changes.
+40. <a id="source-40"></a> [Chat data upgrade](../../cmd/yoloctl/controller_chat_data_upgrade.go#L156-L196) — select replacement images and admit the migration batch.
+41. <a id="source-41"></a> [Managed metadata extraction](../../internal/controller/image_agent_models.go#L20-L148) — `preparedImageModels`, `registeredImageModels`, `readImageModels`. Verified on `e8308768` and accompanying changes.
 42. <a id="source-42"></a> [Native preparation hook](../../internal/controller/image_backend.go#L227-L233) — `Build` attaches image model metadata to the immutable pin.
-43. <a id="source-43"></a> [Image and version registry](../../internal/modelcatalog/registry.go#L104-L198) — `Registry.Save`, `Registry.Load` and table verification.
+43. <a id="source-43"></a> [Image and version registry](../../internal/modelcatalog/registry.go#L106-L231) — `Registry.Save`, `Registry.Load` and table verification.
 44. <a id="source-44"></a> [Controller startup](../../internal/controller/image_backend_linux.go#L13-L27) — `NewNativeImageBackend` restores the selection cache.
 45. <a id="source-45"></a> [Restored selections](../../internal/modelcatalog/selections.go#L26-L87) — verifies saved entries and shared tables once, then serves exact digest/platform selections and completed inspections with no metadata from memory.
 
@@ -242,10 +242,10 @@ application replies retain the normal fence contract.
 51. <a id="source-51"></a> [Image cleanup inventory](../../cmd/yoloctl/storage_gc.go#L33-L115) — protected declarations and runtime images.
 52. <a id="source-52"></a> [Activity publication classification](../../cmd/yoloctl/chat_activity_post_test.go#L20-L54) — `TestChatActivityClassificationMatchesControllerRegistry` expects a silent classification for `image.prepare`.
 
-53. <a id="source-53"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L53) — `PreflightRecreate`.
+53. <a id="source-53"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L54) — `PreflightRecreate`.
 54. <a id="source-54"></a> [Pinned input capture](../../internal/controller/image_agent_models.go#L22) — `preparedImageModels`, `captureRegisteredImageModels`, and `imageWarmState.consume` in controller_images.go.
 55. <a id="source-55"></a> [Codex replacement preview](../../internal/agentbox/codex_replacement.go#L11) — `PreviewCodexReplacement` uses the selected inputs and the shared projection renderer.
 
-56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L1019-L1030) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.
+56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L1025-L1036) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.
 57. <a id="source-57"></a> [Native policy and port worker regression](../../cmd/yoloctl/box_edit_native_warm_test.go#L96) — `TestNativeBoxPolicyAndPortEditsPrepareBeforeAdmission` exercises image retention, the effect gate, reconcile preflight and post-save recovery.
 58. <a id="source-58"></a> [Image gate order](../../cmd/yoloctl/image_gate_order_test.go#L1) — `TestImageCommandsAndALockHolderBothFinish` and `TestImageCommandsArePermittedOnceUnderTheLock`; `publishesPreparedImages` in controller_images.go. Verified at `b2a4c8191` and accompanying changes.

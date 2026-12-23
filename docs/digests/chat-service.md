@@ -93,12 +93,12 @@ cgroup-bound client start, and reads its journal for `space logs --unit`.
 
 ## Sources
 
-1. <a id="source-1"></a> [Selection and control](../../cmd/yoloctl/chat_service.go#L23-L77) — `portableChatSupported`, `requireServiceChatRoom`, `selectChatRoomBackend`; `chatServiceControlForProcess` and `ensureManagedChatService` (L117–L209); `EnsureBackend` for `chat.state.ensure` in controller_chat.go; `ChatPortable` and `chatServiceMissingMedia` in internal/vmservice/chat.go; `TestChatServiceBackendSelection` in chat_service_test.go.
+1. <a id="source-1"></a> [Selection and control](../../cmd/yoloctl/chat_service.go#L23-L77) — `portableChatSupported`, `requireServiceChatRoom`, `selectChatRoomBackend`; `chatServiceControlForProcess` and `ensureManagedChatService` (L131–L222); `EnsureBackend` for `chat.state.ensure` in controller_chat.go; `ChatPortable` and `chatServiceMissingMedia` in internal/vmservice/chat.go; `TestChatServiceBackendSelection` in chat_service_test.go.
 2. <a id="source-2"></a> [Controller peer](../../cmd/yoloctl/chat_service_connection.go#L15) — `openChatServiceConnection`, `verifyChatServiceConnection`; typed requests in `managedChatConnection.Client` (chat_connection.go).
 3. <a id="source-3"></a> [Client admission](../../internal/vmguest/chat_client_control_linux.go#L191) — `runChatClient`, `serveChatClient`; unit cgroup cleanup in units_linux.go.
 4. <a id="source-4"></a> [Private client](../../internal/vmguest/chat_client_linux.go#L86) — `runChatClientChild`, `chatClientArgv`, `downloadChatArtifact`; `enterChatSandbox` in chat_sandbox_linux.go.
 5. <a id="source-5"></a> [Service logs](../../internal/vmservice/service.go#L39) — `LogCommand` and `logArgv`.
-6. <a id="source-6"></a> [Export handoff](../../cmd/yoloctl/space_archive_internal.go#L92) — `exportNativeSpace`; `quiesceChatForArchive`, `chatArchiveGroupEmpty` in internal/vmguest/chat_archive_linux.go.
+6. <a id="source-6"></a> [Export handoff](../../cmd/yoloctl/space_archive_internal.go#L99) — `exportNativeSpace`; `quiesceChatForArchive`, `chatArchiveGroupEmpty` in internal/vmguest/chat_archive_linux.go.
 7. <a id="source-7"></a> [Import refusal](../../internal/managedchat/model.go#L227) — `Room.Reidentify`; durable state in internal/spacearchive/chat.go.
 
 8. <a id="source-8"></a> [Ready-only restore](../../cmd/yoloctl/chat_open.go#L18) — `inspectOrEnsureChat`, `openChatHeader`; `reopenAll` in internal/tui/layout_restore.go; `TestChatPassiveRestoreLosingReadinessOffersReopen` in cmd/yoloctl/chat_passive_restore_test.go.

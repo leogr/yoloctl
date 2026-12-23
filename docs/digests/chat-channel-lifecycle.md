@@ -70,7 +70,7 @@ with fresh room and channel identities. [5](#source-5)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L60-L234) — commands, exact selection, confirmation and identity checks.
+1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L60-L249) — commands, exact selection, confirmation and identity checks.
 2. <a id="source-2"></a> [Controller](../../cmd/yoloctl/chat_channels_runtime.go#L21-L388) — typed room and roster, operator admission, runtime application and proof.
 3. <a id="source-3"></a> [Roster](../../internal/managedchat/channels.go#L45-L84) — exact current enrollment and box identity.
 4. <a id="source-4"></a> [Catalog snapshot](../../cmd/yoloctl/chat_channels_runtime.go#L101-L136) — effective operator IDs, applied generation, pending action and archived entries.

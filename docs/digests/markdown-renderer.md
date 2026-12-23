@@ -195,4 +195,4 @@ component parity, not native terminal, live-room or future file-view behavior.
 
 22. <a id="source-22"></a> [Parser](../../internal/markdownview/gm.go#L61) — `newGMParser`; gm_addresses.go `gmLiteralAddresses`, `sameParsedLinks`; go.mod pins the replacement; third_party/goldmark.patch and scripts/vendor-goldmark.py `--check --test` reproduce the vendor.
 23. <a id="source-23"></a> [Raw destination admission](../../internal/markdownview/unsafe_links.go#L16) — `UnsafeDestinations`; gm_walk.go `labelEnd`, links.go `linkShape` and `messageShape`.
-24. <a id="source-24"></a> [Code shade](../../internal/markdownview/body.go#L214) — `CodeCard`, `CodeCards`; gm_walk.go `code`; spaceview theme.go `BasicColors`; chatui and followview `setTheme`; termio hostcolors.go, tui/term session.go `childEnv`; code_shade_test.go in all three packages.
+24. <a id="source-24"></a> [Code shade](../../internal/markdownview/body.go#L213) — `CodeCard`, `CodeCards`; gm_walk.go `code`; spaceview theme.go `BasicColors`; chatui and followview `setTheme`; termio hostcolors.go, tui/term session.go `childEnv`; code_shade_test.go in all three packages.

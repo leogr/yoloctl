@@ -145,7 +145,7 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 19. <a id="source-19"></a> [Removal ownership checks](../../internal/agentbox/openshell_remove_linux.go#L341-L359) — each detached read owns its wait.
 20. <a id="source-20"></a> [Removal acknowledgements](../../internal/openshell/container_remove_protocol_linux.go#L171-L218) — original Stop, CID removal and metadata stages.
 21. <a id="source-21"></a> [Namespace pin recovery](namespace-pin-recovery.md) — the stage table, proofs and verified start.
-22. <a id="source-22"></a> [Teardown stop result](../../cmd/yoloctl/space_lifecycle.go#L128-L202) — `stopSpaceBoxes`, `onlyStoppedRunMountBusy`; strict native stop unchanged in openshell_stop_native.go `completeNativeCallerStop`.
+22. <a id="source-22"></a> [Teardown stop result](../../cmd/yoloctl/space_lifecycle.go#L137-L211) — `stopSpaceBoxes`, `onlyStoppedRunMountBusy`; strict native stop unchanged in openshell_stop_native.go `completeNativeCallerStop`.
 
 23. <a id="source-23"></a> [Bound upgrade stop](../../cmd/yoloctl/space_upgrade_stop.go#L98-L299) — `runControllerUpgradeStop`, `boundUpgradeStop`. First-read binding and final observation (`cmd/yoloctl/box_stop_result.go:L115-L188`), verified on `5898f5a36` and accompanying changes.
 24. <a id="source-24"></a> [Roles after a stop](../../cmd/yoloctl/space_operation.go#L213-L250) — `release` in `registerSpaceOperations`; `warnChatRolesNotUpdated` and `unprovenIdentity` in chat_roles.go, `chatInventoryError` in controller_chat.go; `TestBoxStopSucceedsWithoutChatRoles` in box_stop_chat_roles_test.go.

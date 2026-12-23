@@ -102,14 +102,14 @@ They use fake callbacks, not a live room. [7](#source-7) [8](#source-8) [9](#sou
 
 1. <a id="source-1"></a> [Chat Quote](../../internal/chatui/quote.go#L26) — refusal notices, `quoteTarget`, `quoteSource`, `quoteSpans`, `quoteBlock`, `quoteSelection`, `insertQuote`; pure mapping delegates to markdownview.
 2. <a id="source-2"></a> [Footer](../../internal/chatui/view.go#L977-L1120) — `noticeRuns`, `quoteChip`, highlight hints.
-3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1376-L2115) — `quoteKey`, `messageActions`, `runAction` (`quote`); `clickHit` in mouse.go.
+3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1378-L2117) — `quoteKey`, `messageActions`, `runAction` (`quote`); `clickHit` in mouse.go.
 4. <a id="source-4"></a> [Mouse mode](../../internal/chatui/view.go#L469) — all-motion reporting; `selectionTarget` (internal/tui/selection.go L58-L69) selects locally only when a live tab tracks no mouse.
-5. <a id="source-5"></a> [Help](../../internal/chatui/overlay.go#L114-L132) — Messages and Selecting text rows.
+5. <a id="source-5"></a> [Help](../../internal/chatui/overlay.go#L115-L133) — Messages and Selecting text rows.
 6. <a id="source-6"></a> [Shared line builders](../../internal/markdownview/gm_walk.go#L113) — `gmParseLines`, `gmInlineText`, `prose`, `fence`, `table`; body.go `sourceLines`, `tableLines`, `TableCells`; quote.go `SourceMap`, `TableText`, and selection.go `SourceSelection.Exact`.
 7. <a id="source-7"></a> [Quote regressions](../../internal/chatui/quote_test.go#L1-L449) — nine tests, `TestQuoteInsertsTheSourceAndReplies` through `TestQuoteEveryHighlightIsExactOrRefused`; quote_refused_test.go and quote_indent_columns_test.go cover whole indented rows,
 continuations, partial indentation and reference links; quote_from_item_text_test.go covers drags across list rows and numbered items; definition_lines_test.go covers selections across hidden definitions; summary_test.go covers visible definitions; `TestTableSpacersCopyNothing` in table_spacing_test.go (L156-L223).
 8. <a id="source-8"></a> [Table Quote regressions](../../internal/chatui/quote_table_test.go#L1-L393) — eight table tests; markdown_improvements_test.go covers list drag/Quote, autolink and rule Quote.
-9. <a id="source-9"></a> [Enter regressions](../../internal/chatui/quote_enter_test.go#L1-L166) — five Enter tests; `escape` (model.go L1676) and `mouseUp` (mouse.go L325) reset the action.
+9. <a id="source-9"></a> [Enter regressions](../../internal/chatui/quote_enter_test.go#L1-L166) — five Enter tests; `escape` (model.go L1678) and `mouseUp` (mouse.go L325) reset the action.
 10. <a id="source-10"></a> [Format-mark copy and Quote](../../internal/chatui/format_marks_test.go#L60) — partial and full highlights, literal diamonds, rendered table cells and whole-message copy.
 11. <a id="source-11"></a> [Quoted block regressions](../../internal/chatui/quote_markdown_test.go#L13) — a quoted fence alongside a real command, choice examples, and Quote from a rendered quoted table.
 12. <a id="source-12"></a> [Copy Code selection](../../internal/markdownview/render.go#L74) — `FirstCodeBlock`; Chat's `messageCode` in render.go preserves the rendered command card's copy.

@@ -163,33 +163,33 @@ from OpenCode's picker, and the step that ran is a separate value. [29](#source-
 1. <a id="source-1"></a> [Root path](../../internal/layout/observe.go#L1-L24) — `AgentObserveParent`, `AgentObserveDir`.
 2. <a id="source-2"></a> [Contract constants](../../internal/agentsession/observe/observe.go#L1-L59) — `ContainerDir`, `EnvGeneration`, byte/inode caps, `ErrUnavailable`.
 3. <a id="source-3"></a> [Root mount](../../internal/agentsession/observe/root.go#L19-L137) — `rootOptions`, `EnsureRoot`, `RemoveRoot`, `openRoot`, `mounted`; the Linux mount and filesystem check in root_linux.go, host stubs in root_other.go.
-4. <a id="source-4"></a> [Box binding](../../internal/agentbox/observe.go#L1-L90) — `addObservationRunOptions`, `ObservationBound`, `PrepareObservationRuntime`, `RemoveObservationRuntime`.
-5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L138-L141) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.
+4. <a id="source-4"></a> [Box binding](../../internal/agentbox/observe.go#L1-L97) — `addObservationRunOptions`, `ObservationBound`, `PrepareObservationRuntime`, `RemoveObservationRuntime`.
+5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L139-L142) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.
 6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2765-L2767) — `startExistingAgentboxContainer` prepares observation; `agentbox_destroy.go` calls `RemoveObservationRuntime` after the container's VM state.
 7. <a id="source-7"></a> [Generations](../../internal/agentsession/observe/generation.go#L1-L108) — `Prepare` (discardable evidence, proof-gated retry), `parseGenName`, `createGeneration`; `removeAt` in root.go.
 8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L171) — `AgentObserveProgram`, status line, async hooks, `agentObserveLinks` and drop-in.
-9. <a id="source-9"></a> [Writer](../../helpers/agent-observe/src/lib.rs#L1-L90) — mode by name in `run`, the C `main` in src/main.rs; `record`, `statusline_record` in src/claude.rs, `record` in src/codex.rs, `locked`, `take`, `append` in src/writer.rs; only used values decoded in src/payload.rs; set member `ObserveName` in internal/browserbridge/pair.go.
+9. <a id="source-9"></a> [Writer](../../helpers/agent-observe/src/lib.rs#L1-L93) — mode by name in `run`, the C `main` in src/main.rs; `record`, `statusline_record` in src/claude.rs, `record` in src/codex.rs, `locked`, `take`, `append` in src/writer.rs; only used values decoded in src/payload.rs; set member `ObserveName` in internal/browserbridge/pair.go.
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L118-L122) — `yolo.agent.observe`.
-11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L661) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
-12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1130) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
-13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L813) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
+11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L664) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
+12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1137) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
+13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L959) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
 15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L97) — optional enrichment after required box inventory.
 16. <a id="source-16"></a> [Image paste in the box](../../internal/session/host_bridge.go#L206-L249) — `sandboxImages.upload` and `reuse` run the mounted `ImageCommand`.
 17. <a id="source-17"></a> [Default base](../../assets/containers/agentbox/Dockerfile#L60-L67) — installs Python and links `/usr/local/bin/python3`.
 18. <a id="source-18"></a> [Managed hook configuration](../../internal/features/agent_observe.go#L76-L151) — Codex `agentObserveCodexTOML` and Claude `agentObserveSettingsJSON`.
 19. <a id="source-19"></a> [Prompt reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
-20. <a id="source-20"></a> [Pi observation extension](../../internal/features/pi-recipe-observe.mjs#L33-L170) — saved IDs, session lifecycle, compaction and settlement.
+20. <a id="source-20"></a> [Pi observation extension](../../internal/features/pi-recipe-observe.mjs#L34-L222) — saved IDs, session lifecycle, compaction and settlement.
 21. <a id="source-21"></a> [Pi evidence](../../internal/agentsession/observe/pi.go#L49-L112) — `PreparePiRecipe`, `ReadPiRecipe`.
 22. <a id="source-22"></a> [Pi launch binding](../../cmd/yoloctl/session_pi_observe.go#L22) — `preparePiRecipeBinding`.
 23. <a id="source-23"></a> [Pi state projection](../../cmd/yoloctl/session_pi_observe.go#L71-L126) — `piRecipeView`, `piFailureView`.
 24. <a id="source-24"></a> [Team file reminder](../../internal/features/agent_observe.go#L20-L30) — `teamFactsHook` and `teamFactsEvents`; verified at `1f405f25`.
 25. <a id="source-25"></a> [Launch prompt selection](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`, verified at `df91933d7` and accompanying changes.
-26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L863-L899) — `composeCodexRequirements`. Verified at `821c3af0d2fa`.
-27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L212) — `buildInspectModelResolution` and `inspectModelObservation`;
-    [matching live report](../../cmd/yoloctl/agentbox_inspect.go#L529-L538) and [human output](../../cmd/yoloctl/agentbox_inspect.go#L892-L934). Verified at `821c3af0d2fa`.
-28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L549) — `efforts`, checked at L606-L623.
+26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L860-L896) — `composeCodexRequirements`. Verified at `821c3af0d2fa`.
+27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L198-L233) — `buildInspectModelResolution` and `inspectModelObservation`;
+    [matching live report](../../cmd/yoloctl/agentbox_inspect.go#L503-L509) and [human output](../../cmd/yoloctl/agentbox_inspect.go#L917-L987). Verified at `821c3af0d2fa`.
+28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L552) — `efforts`, checked at L609-L626.
 29. <a id="source-29"></a> [OpenCode runtime views regression](../../cmd/yoloctl/opencode_runtime_test.go#L22) — distinct submitted, picked and executed values.
 
-30. <a id="source-30"></a> [Selector and snapshot reader](../../internal/agentsession/observe/launch.go#L26-L241) — `LaunchSelector`, `PrepareLaunch`, `ReadLaunchSnapshot`, `ReadLaunchQueryTarget`. Re-read on `b2a4c8191` and accompanying changes.
-31. <a id="source-31"></a> [Snapshot writer](../../helpers/agent-observe/src/snapshot.rs#L80-L232) — `publish`. Re-read on `b2a4c8191` and accompanying changes.
+30. <a id="source-30"></a> [Selector and snapshot reader](../../internal/agentsession/observe/launch.go#L27-L274) — `LaunchSelector`, `PrepareLaunch`, `ReadLaunchSnapshot`, `ReadLaunchQueryTarget`. Re-read on `b2a4c8191` and accompanying changes.
+31. <a id="source-31"></a> [Snapshot writer](../../helpers/agent-observe/src/snapshot.rs#L112-L294) — `publish`. Re-read on `b2a4c8191` and accompanying changes.

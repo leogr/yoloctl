@@ -98,7 +98,7 @@ Lima; workloads in Lima host workdirs can still meet it.
 1. <a id="source-1"></a> [Layout](../../internal/layout/layout.go#L55) — name validation and Lima path constructors.
 2. <a id="source-2"></a> [Placement](../../internal/spaceconfig/lima_home.go#L1) — new selection, legacy fallback, disk ownership and home inventory.
 3. <a id="source-3"></a> [Layout regressions](../../internal/layout/lima_home_test.go#L1).
-4. <a id="source-4"></a> [Creation](../../cmd/yoloctl/controller_lifecycle.go#L361) — `createControllerSpace`.
+4. <a id="source-4"></a> [Creation](../../cmd/yoloctl/controller_lifecycle.go#L387) — `createControllerSpace`.
 5. <a id="source-5"></a> [Transport](../../internal/lima/home.go#L54-L86) — paths, per-child home and shell commands.
 6. <a id="source-6"></a> [Inventory](../../internal/lima/list.go#L28) — `Client.List`.
 7. <a id="source-7"></a> [Host exclusions](../../cmd/yoloctl/space_lifecycle.go#L25).
@@ -110,7 +110,7 @@ Lima; workloads in Lima host workdirs can still meet it.
 13. <a id="source-13"></a> [Bootstrap regressions](../../internal/spaceconfig/lima_home_test.go#L1).
 14. <a id="source-14"></a> [Import](../../cmd/yoloctl/space_archive.go#L309) — `importSpace`, `prepareImportedSpace`.
 15. <a id="source-15"></a> [VM commands](../../internal/lima/lima.go#L40).
-16. <a id="source-16"></a> [Disk commands](../../internal/lima/disk.go#L20).
+16. <a id="source-16"></a> [Disk commands](../../internal/lima/disk.go#L21).
 17. <a id="source-17"></a> [Disk blankness](../../internal/lima/disk_blank.go#L23).
 18. <a id="source-18"></a> [Adapter](../../internal/vm/lima.go#L21).
 19. <a id="source-19"></a> [Socket regressions](../../internal/lima/socket_paths_test.go#L1).

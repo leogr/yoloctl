@@ -57,13 +57,13 @@ No container is created during this declaration-only flow. [10](#source-10)
 3. <a id="source-3"></a> [Host setup and binding](../../cmd/yoloctl/chat_team_setup.go#L116) — `prepareTeamBoxWorker`, `reviewTeamBoxSetup`, `checkTeamChangeBinding`.
 4. <a id="source-4"></a> [Room setup dispatcher](../../cmd/yoloctl/chat_runtime.go#L67) — `runControllerChatRuntime`, `ExpectAbsent` checked after acquiring the space guard.
 5. <a id="source-5"></a> [Resolved template preview](../../cmd/yoloctl/box_template.go#L492) — `buildTemplatePreview`, `requireTemplatePreview`.
-6. <a id="source-6"></a> [One replacement](../../cmd/yoloctl/agentbox_reconcile.go#L1032) — `applyBoxChange` and membership hook.
-7. <a id="source-7"></a> [Replacement hook](../../cmd/yoloctl/managed_applier.go#L96) — `createReplacement` checks absence before calling the request's hook.
+6. <a id="source-6"></a> [One replacement](../../cmd/yoloctl/agentbox_reconcile.go#L1049) — `applyBoxChange` and membership hook.
+7. <a id="source-7"></a> [Replacement hook](../../cmd/yoloctl/managed_applier.go#L101) — `createReplacement` checks absence before calling the request's hook.
 8. <a id="source-8"></a> [Durable member outcome](../../cmd/yoloctl/chat_runtime.go#L363) — `enrollOutcome`, `enrollBox`.
 9. <a id="source-9"></a> [Effect status](../../cmd/yoloctl/chat_team_result.go#L21) — `teamBoxOutcome`; `teamEffectStatus`, `declaration`, `enrollment`, `listenerStarted`.
 10. <a id="source-10"></a> [Manage creation receipt](../../cmd/yoloctl/chat_manage_access.go#L104) — `manageManifestReceipt`, `runManageCreateStep`.
 11. <a id="source-11"></a> [Manage follow-up](../../internal/chatui/manage_template.go#L119) — `confirmCreateBox`.
 12. <a id="source-12"></a> [Team recovery](../../cmd/yoloctl/chat_team_membership.go#L270) — `teamEnrollmentFailure` uses recorded invitation outcomes.
-13. <a id="source-13"></a> [Declaration write](../../internal/agentbox/agentbox.go#L762-L831) — `SavedDeclarationError`, `Config.Save` separates completed YAML from later projection-release failure.
+13. <a id="source-13"></a> [Declaration write](../../internal/agentbox/agentbox.go#L794-L863) — `SavedDeclarationError`, `Config.Save` separates completed YAML from later projection-release failure.
 14. <a id="source-14"></a> [Session start report](../../cmd/yoloctl/lifecycle_events.go#L137) — `reportSessionStarted` records the selected listener starter.
 15. <a id="source-15"></a> [Retained permissions](../../cmd/yoloctl/chat_team_membership.go#L443-L483) — `warnRetainedTeamPermissions`, `teamAllocationFailure`.

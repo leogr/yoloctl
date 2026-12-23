@@ -70,13 +70,13 @@ such as a pending profile for an older pin, has the same remedy. `space logs
 1. <a id="source-1"></a> [Host media and delivery](../../internal/lima/chat_profile.go#L26) — `PrepareChatMedia`, `ProvisionChat` and `cachedChatArchive`, called by VM creation and controller deployment.
 2. <a id="source-2"></a> [Guest profile](../../internal/vmguest/chat_lima_profile_linux.go#L57) — `LimaChatProvisionState`, `limaChatServiceAvailable`, `InstallLimaChatProfile`.
 3. <a id="source-3"></a> [Upgrade comparison](../../cmd/yoloctl/space_upgrade_vm.go#L41) — `readSpaceVMReplacement`; the pre-teardown media check is in `hostControllerLifecycle`.
-4. <a id="source-4"></a> [Room routing](../../cmd/yoloctl/chat_service.go#L49) — `selectChatRoomBackend`; `chatServiceMissingMedia` in internal/vmservice/chat.go; `ImportedChatRoom` in internal/controller/chat.go; `inspectRetainedChatWriter` and its `limaChatProvisionState` seam in cmd/yoloctl/space_upgrade_chat_inventory.go.
+4. <a id="source-4"></a> [Room routing](../../cmd/yoloctl/chat_service.go#L60) — `selectChatRoomBackend`; `chatServiceMissingMedia` in internal/vmservice/chat.go; `ImportedChatRoom` in internal/controller/chat.go; `inspectRetainedChatWriter` and its `limaChatProvisionState` seam in cmd/yoloctl/space_upgrade_chat_inventory.go.
 5. <a id="source-5"></a> [Systemd and admission](../../internal/vmguest/chat_lima_linux.go#L50) — `LimaChatUnit`, `LimaChatServer`, `LimaChatClient` and `quiesceLimaChat`.
 6. <a id="source-6"></a> [Verified VM entry](../../cmd/yoloctl/chat_lima_linux.go#L19) — `runLimaChatInfrastructure`.
 7. <a id="source-7"></a> [Controller peer proof](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — `verifyChatServicePeer`.
 8. <a id="source-8"></a> [Journal argv](../../internal/vmservice/service.go#L39) — `LogCommand`.
 9. <a id="source-9"></a> [Replacement preflight](../../cmd/yoloctl/chat_lima_replacement.go#L20-L63) — `quiesceLimaChatForReplacement` and the recovery commands used by the host lifecycle.
-10. <a id="source-10"></a> [Teardown](../../cmd/yoloctl/space_lifecycle.go#L318-L346) — `deleteSpaceRuntime` stops the VM and proves process exit before removing non-stopped stale runtime metadata.
+10. <a id="source-10"></a> [Teardown](../../cmd/yoloctl/space_lifecycle.go#L327-L355) — `deleteSpaceRuntime` stops the VM and proves process exit before removing non-stopped stale runtime metadata.
 11. <a id="source-11"></a> [Provisioning failure](../../cmd/yoloctl/controller_deploy.go#L400-L408) — `provisionLimaChat` reports the stop and recreate remedy; callers `startControllerSpaceImpl` and, in space_upgrade_retained.go, `deployRetainedUpgradeController`; lima_interrupted_upgrade_test.go.
 12. <a id="source-12"></a> [Controller launch](../../internal/controller/service.go#L10-L17) — `ServiceUnit` supplies the private umask.
 13. <a id="source-13"></a> [Projection scaffold](../../internal/vmguest/chat_sandbox_linux.go#L129-L186) — `mountChatSandbox` and `makeChatSandboxMountDirectory`.

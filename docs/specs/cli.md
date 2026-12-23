@@ -668,7 +668,7 @@ the displayed timezone. [49](#source-49)
 40. <a id="source-40"></a> [Box secret declaration and delivery](../digests/auth.md).
 41. <a id="source-41"></a> [Missing box diagnostics](../digests/missing-box.md).
 42. <a id="source-42"></a> [Controller selection and stop diagnostic](../digests/controller.md).
-43. <a id="source-43"></a> [VM shell preflight](../../cmd/yoloctl/space.go#L1175).
+43. <a id="source-43"></a> [VM shell preflight](../../cmd/yoloctl/space.go#L1176).
 44. <a id="source-44"></a> [Recipes: format, catalog and check](../digests/recipes.md).
 45. <a id="source-45"></a> [Recipe runs: commands and box metadata](../digests/recipe-runs.md).
 46. <a id="source-46"></a> [Recipe runs: screen steps](../digests/recipe-screens.md).

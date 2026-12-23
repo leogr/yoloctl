@@ -107,7 +107,7 @@ publication. A confirmed `NO_JOINED_CHANNELS` for that selector is a quiet skip.
 4. <a id="source-4"></a> [Service client](../../cmd/yoloctl/chat_connection.go#L69-L89) — `managedChatConnection.Client` keeps the field only on the guest's answer from `ChatClientSystemMessages`.
 5. <a id="source-5"></a> [Drivers](../../internal/chatstream/client.go#L805-L807) — `driver.record`; ready flags (L117–L120, L234–L235); channel_events.go `record` L192; channels_client.go L129–L130 and `addChannel` L209.
 6. <a id="source-6"></a> [Record checks and routing](../../internal/chatstream/system.go#L57) — `systemMessage`, `decodeSystemRecord`, `emitSystemMessage` and both `systemRecord` methods.
-7. <a id="source-7"></a> [Trust check](../../cmd/yoloctl/chat_activity.go#L12-L91) — `chatActivity`, `chatActivityMethod`, `chatSystemSeverity`; chat_view.go `chatViewMessage` L1363–L1367; `ActivitySource`/`ActivityKind` in system.go L32–L37; tests in chat_activity_test.go L34 and L75.
+7. <a id="source-7"></a> [Trust check](../../cmd/yoloctl/chat_activity.go#L12-L91) — `chatActivity`, `chatActivityMethod`, `chatSystemSeverity`; chat_view.go `chatViewMessage` L1379–L1383; `ActivitySource`/`ActivityKind` in system.go L32–L37; tests in chat_activity_test.go L34 and L75.
 8. <a id="source-8"></a> [Export filter](../../cmd/yoloctl/chat_export.go#L312-L315) — `chatExportMessages`, used by `writeChatExport` and `writeChatExportZIP` in chat_export_zip.go. `TestChatExportLeavesSystemRecordsOut` in chat_activity_test.go L159 and `TestChatExportZIPVerifiesChannelAndFetchesOnlySelectedFiles` in chat_export_zip_test.go.
 9. <a id="source-9"></a> [Real AIRC fixtures](../../internal/chatstream/airc_system_integration_test.go#L81-L520) — `TestRealAIRCSystemRecordsLiveAndOnAColdPage`, `TestRealAIRCLocalSystemRecordsCarryTheirOrigin`, `TestRealAIRCRoutedSystemFollowsConfirmedMembership`.
 10. <a id="source-10"></a> [AIRC rc.6 features](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/lib.rs#L17-L56) — `FEATURES`; v0.3.0 has no `system-local` (`79e72428`), and `TestChatStreamOptsInToSystemRecordsByTheClientProbe` covers each probe.
@@ -119,7 +119,7 @@ publication. A confirmed `NO_JOINED_CHANNELS` for that selector is a quiet skip.
 16. <a id="source-16"></a> [AIRC JSONL routing](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/agent-api.md#L833-L846).
 17. <a id="source-17"></a> [Page cursor and gap](../../internal/chatstream/channels_client.go#L253-L289) — `readOne`.
 18. <a id="source-18"></a> [Legacy live delivery](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/server/core/system.rs#L314-L374).
-19. <a id="source-19"></a> [Per-tab row deduplication](../../internal/chatui/model.go#L2396-L2451) — `incoming`.
+19. <a id="source-19"></a> [Per-tab row deduplication](../../internal/chatui/model.go#L2398-L2453) — `incoming`.
 20. <a id="source-20"></a> [rc.6 audience selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/server/core/system.rs#L215-L276) — `LocalTarget::All`, `LocalTarget::Accounts` and `LocalTarget::JoinedAccount`.
 21. <a id="source-21"></a> [Controller sender](../../cmd/yoloctl/chat_system_post.go#L20-L59) — `chatSystemPoster.post`.
 22. <a id="source-22"></a> [Joined-account fixture](../../internal/chatstream/airc_system_integration_test.go#L302-L395) — `TestRealAIRCActivityTargetsLiveJoinedAccount`.

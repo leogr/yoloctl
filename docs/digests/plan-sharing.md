@@ -76,15 +76,15 @@ the declaration names another agent or account than the reading's
 
 ## Sources
 
-1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L100-L159) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L280 (set through `planReading` at L429), `ContainerPlan` at L291.
-2. <a id="source-2"></a> [View regressions](../../internal/agentsession/apply_test.go#L451-L474) — `TestObservedViewCarriesPlanAndSession`; the JSON keys in cmd/yoloctl/box_session_test.go `checkConversationShape`.
-3. <a id="source-3"></a> [Fold](../../cmd/yoloctl/plan_share.go#L1-L115) — `sharedPlans`, `boxPlanKey`, `boxInventoryView`, `boxSharedPlan`, `plansUnavailable`, `telemetryBoxes`.
+1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L100-L181) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L302 (set through `planReading` at L451), `ContainerPlan` at L313.
+2. <a id="source-2"></a> [View regressions](../../internal/agentsession/apply_test.go#L576-L599) — `TestObservedViewCarriesPlanAndSession`; the JSON keys in cmd/yoloctl/box_session_test.go `checkConversationShape`.
+3. <a id="source-3"></a> [Fold](../../cmd/yoloctl/plan_share.go#L1-L120) — `sharedPlans`, `boxPlanKey`, `boxInventoryView`, `boxSharedPlan`, `plansUnavailable`, `telemetryBoxes`.
 4. <a id="source-4"></a> [Plan shape](../../internal/agentplan/plan.go#L1-L98) — `Reading`, `Key`, `Shared`, `Fold`, `ForAccount`.
-5. <a id="source-5"></a> [Inventory reply](../../cmd/yoloctl/controller_views.go#L359-L395) — `box.inventory`; `controllerBoxView.Plan` at L41.
+5. <a id="source-5"></a> [Inventory reply](../../cmd/yoloctl/controller_views.go#L400-L438) — `box.inventory`; `controllerBoxView.Plan` at L43.
 6. <a id="source-6"></a> [Telemetry inventory](../../cmd/yoloctl/space_telemetry.go#L185-L199) — `inventory`, its `boxes` through `telemetryBoxes`; `Box.Plan` and `Account.Plans` in internal/spacetelemetry/telemetry.go.
 7. <a id="source-7"></a> [Account view](../../cmd/yoloctl/account.go#L273-L293) — `accountSpaceBoxes`, `accountPlans`; `writeAccountShowJSON` `plans` and `plans_error`.
 8. <a id="source-8"></a> [Fold regressions](../../cmd/yoloctl/plan_share_test.go#L1-L521) — real saved records: the three boxes and a reread, keys, declaration edits, the container's current reports, the inventory, telemetry and account replies.
 9. <a id="source-9"></a> [Plan text](../../internal/agentplan/text.go#L1-L191) — `Reports`, `AgentLines`, `Reading.Line` and `Parts`, `UsageBlockedText`, `ResetCreditsText`, `Shared.Observed` and `When`; `Reading.UsageBlocked` in plan.go; regressions in text_test.go.
-10. <a id="source-10"></a> [Chat card rows](../../internal/chatui/runtime.go#L363-L405) — `runtimeRows`, `planText`, `RuntimeSession.text`; filled by cmd/yoloctl/chat_participant_runtime.go; regressions in plan_rows_test.go and cmd/yoloctl/plan_share_test.go.
+10. <a id="source-10"></a> [Chat card rows](../../internal/chatui/runtime.go#L409-L469) — `runtimeRows`, `planText`, `RuntimeSession.text`; filled by cmd/yoloctl/chat_participant_runtime.go; regressions in plan_rows_test.go and cmd/yoloctl/plan_share_test.go.
 11. <a id="source-11"></a> [Space view plan row](../../internal/tui/spaceview/layout.go#L1239-L1284) — `planRow`; regressions in plan_test.go `TestBoxCardPlanRow` over every test size.
 12. <a id="source-12"></a> [Account views](../../cmd/yoloctl/account.go#L348-L372) — `writeAccountPlans`; the popup's `accountLines` in internal/tui/spaceview/popup.go; regressions `TestAccountShowTextCarriesPlanUsage`, `TestAccountPopupPlanUsage`.

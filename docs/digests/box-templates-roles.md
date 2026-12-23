@@ -117,21 +117,21 @@ agent_session: {default: keep}
 ## Sources
 
 1. <a id="source-1"></a> [Built-in and custom selection](../../internal/boxtemplate/catalog.go#L80-L115).
-2. <a id="source-2"></a> [Catalog publication](../../internal/boxtemplate/publish.go#L19).
+2. <a id="source-2"></a> [Catalog publication](../../internal/boxtemplate/publish.go#L20).
 3. <a id="source-3"></a> [Dependencies](../../internal/boxtemplate/catalog.go#L225).
 4. <a id="source-4"></a> [Manifest and merge](../../internal/boxtemplate/variants.go#L24).
 5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L124).
 6. <a id="source-6"></a> [Variant completion](../../cmd/yoloctl/box_template_catalog.go#L128).
 7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2243-L2305).
 8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L230).
-9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L189-L192).
+9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L186-L189).
 10. <a id="source-10"></a> [Role value](../../internal/boxrole/role.go#L22-L39) — `Validate` and `RetiredName`.
 11. <a id="source-11"></a> [Role selection](../../internal/agentbox/role.go#L15-L158) — `SelectEditedRole`, `SelectRole` and `EnsureRoleSelected`.
-12. <a id="source-12"></a> [Box set](../../cmd/yoloctl/agentbox_reconcile.go#L773-L840) — role selection before saving.
+12. <a id="source-12"></a> [Box set](../../cmd/yoloctl/agentbox_reconcile.go#L779-L846) — role selection before saving.
 13. <a id="source-13"></a> [Compatibility reader](../../internal/managedchat/model.go#L173).
-14. <a id="source-14"></a> [Old projection cleanup](../../internal/managedchat/archive_member.go#L85) — `RemoveLegacyRoleProjections`.
+14. <a id="source-14"></a> [Old projection cleanup](../../internal/managedchat/archive_member.go#L102) — `RemoveLegacyRoleProjections`.
 15. <a id="source-15"></a> [Template preview](../../cmd/yoloctl/box_template.go#L379-L585) — `templatePreview` and role selection.
-16. <a id="source-16"></a> [Installed role](../../internal/agentbox/prompt_text.go#L331-L365) — `prepareLaunch`.
+16. <a id="source-16"></a> [Installed role](../../internal/agentbox/prompt_text.go#L335-L369) — `prepareLaunch`.
 17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L270) — template selection and CLI override.
 18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L216-L241) — model, effort and saved session default verified at `b2a4c8191` and accompanying changes.
 19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L434-L457).
@@ -139,10 +139,10 @@ agent_session: {default: keep}
 21. <a id="source-21"></a> [Manager template](../../assets/team/yolo-team/templates/team-manager/manifest.yaml#L1-L12) — the common settings, explicit operator feature and ordered model choices.
 22. <a id="source-22"></a> [Architect template](../../assets/team/yolo-team/templates/team-architect/manifest.yaml#L1-L22) — PTY allocation and named variants.
 23. <a id="source-23"></a> [Stable rendering](../../internal/agentbox/prompt_text_render.go#L68-L108) — `renderPrompt`.
-24. <a id="source-24"></a> [Reminder selector](../../internal/agentbox/prompt_text.go#L365-L377) — `wantsSelector`.
-25. <a id="source-25"></a> [Template settings](../../internal/boxtemplate/settings.go#L78-L120) — presence and value checks; `normalizeVariantMount` and `formatVariantMount` in variants.go compare and name mounts.
-26. <a id="source-26"></a> [Template preview](../../cmd/yoloctl/box_template.go#L326-L332) — `templatePreviewMount`; tmpfs entries at L610; tests in box_template_tmpfs_test.go.
+24. <a id="source-24"></a> [Reminder selector](../../internal/agentbox/prompt_text.go#L369-L381) — `wantsSelector`.
+25. <a id="source-25"></a> [Template settings](../../internal/boxtemplate/settings.go#L83-L136) — presence and value checks; `normalizeVariantMount` and `formatVariantMount` in variants.go compare and name mounts.
+26. <a id="source-26"></a> [Template preview](../../cmd/yoloctl/box_template.go#L326-L332) — `templatePreviewMount`; tmpfs entries at L616; tests in box_template_tmpfs_test.go.
 
-27. <a id="source-27"></a> [Role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1025-L1249) — `applyBoxChange`, `installChangedRole`; `StagePromptRole` in internal/agentbox/prompt_text_role.go and `restartManaged` in cmd/yoloctl/agentbox.go.
+27. <a id="source-27"></a> [Role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1031-L1255) — `applyBoxChange`, `installChangedRole`; `StagePromptRole` in internal/agentbox/prompt_text_role.go and `restartManaged` in cmd/yoloctl/agentbox.go.
 
 28. <a id="source-28"></a> [Copy admission](../../internal/boxtemplate/publish.go#L86-L131) — `AddItem`; import invokes the shared `PublishItem` in `internal/hostdefinitions/receipt.go` at L476.

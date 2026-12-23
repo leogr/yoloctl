@@ -78,10 +78,10 @@ fallback, stopped-only reads and extends, the boot record and the log check.
 4. <a id="source-4"></a> [Superblock](../../internal/ext4sb/ext4sb.go#L1-L46) — `Read`; adapter interface `DataDiskGrower` and `ErrNoReflink` in internal/vmapi/storage.go; `CreateAccountDisk` sizes in internal/vm/vm.go.
 5. <a id="source-5"></a> [Guest grow](../../internal/vmguest/datadisk_linux.go#L1-L87) — `growDataDisk`; called before the data disk mount in init_linux.go `boot`.
 6. <a id="source-6"></a> [Boot record](../../internal/vmwire/boot.go#L18-L43) — `Boot.DataDiskGrow`, `GrownLine`; `bootImage` and the format guard in internal/firecracker/helper_linux.go.
-7. <a id="source-7"></a> [Views](../../cmd/yoloctl/controller_views.go#L191-L253) — `controllerSpaceShow` data disk fields; `writeSpaceShow`/`writeSpaceShowJSON` in space.go.
+7. <a id="source-7"></a> [Views](../../cmd/yoloctl/controller_views.go#L229-L291) — `controllerSpaceShow` data disk fields; `writeSpaceShow`/`writeSpaceShowJSON` in space.go.
 8. <a id="source-8"></a> [Image](../../internal/firecracker/config.go#L28-L43) — `Image.DataDiskGrow`, `DataDiskGrowVersion`; `verifyRuntime` and the manifest in assemble_linux.go; `imageRecipeVersion` in recipe_linux.go.
 9. <a id="source-9"></a> [Regressions](../../cmd/yoloctl/space_disk_test.go#L177-L432) — CLI grow, refusals, views and export; internal/vmguest/datadisk_linux_test.go, internal/firecracker/datadisk_linux_test.go and superblock_test.go, internal/spaceconfig/disk_test.go; scripts/smoke/disk.sh.
 10. <a id="source-10"></a> [Grow refusal wording](../../cmd/yoloctl/space_disk.go#L159-L168) — `diskGrowBackupError`.
-11. <a id="source-11"></a> [Host list inventory](../../cmd/yoloctl/controller_views.go#L281-L329) — `savedMemoryBytes`, inventory and bootstrap metadata, also for `controllerSpaceShow`; `TestAbsentSpaceShowsItsSavedSizes` in space_absent_sizes_test.go. Verified on tree `fbaf9f243b18` and accompanying changes.
-12. <a id="source-12"></a> [List output](../../cmd/yoloctl/space.go#L1663-L1725) — text and JSON size fields.
+11. <a id="source-11"></a> [Host list inventory](../../cmd/yoloctl/controller_views.go#L293-L341) — `savedMemoryBytes`, inventory and bootstrap metadata, also for `controllerSpaceShow`; `TestAbsentSpaceShowsItsSavedSizes` in space_absent_sizes_test.go. Verified on tree `fbaf9f243b18` and accompanying changes.
+12. <a id="source-12"></a> [List output](../../cmd/yoloctl/space.go#L1664-L1726) — text and JSON size fields.
 13. <a id="source-13"></a> [Disk deletion](../../internal/firecracker/disk_linux.go#L91-L144) — `CheckAccountDiskUnused`, `DeleteAccountDisk`.

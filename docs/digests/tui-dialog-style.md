@@ -34,11 +34,11 @@ face. The action labels stay on the rows that receive the mouse clicks.
 3. <a id="source-3"></a> [Space view popup](../../internal/tui/spaceview/popup.go#L1067-L1143) — title, close target, actions and bottom border.
 4. <a id="source-4"></a> [Close confirmation input](../../internal/tui/confirm_close.go#L337-L369) — `confirmClick`.
 5. <a id="source-5"></a> [Notice dialog mouse input](../../internal/tui/notices.go#L464-L532) — `toastMouse`.
-6. <a id="source-6"></a> [Chat overlay paint and targets](../../internal/chatui/overlay.go#L608-L707) — `overlayLines`.
+6. <a id="source-6"></a> [Chat overlay paint and targets](../../internal/chatui/overlay.go#L610-L709) — `overlayLines`.
 7. <a id="source-7"></a> [Native Chat browser prompt](../../internal/chatui/link_prompt.go#L19-L48) — `linkPromptKey`, `linkPromptView`.
 8. <a id="source-8"></a> [Native Follow browser prompt](../../internal/followview/links.go#L162-L197) — `browserKey`, `browserView`.
-9. <a id="source-9"></a> [TUI browser prompt](../../internal/tui/host_actions.go#L209-L320) — input, frame and close geometry.
+9. <a id="source-9"></a> [TUI browser prompt](../../internal/tui/host_actions.go#L210-L322) — input, frame and close geometry.
 10. <a id="source-10"></a> [Chat browser mouse input](../../internal/chatui/mouse.go#L39-L52) — completes the header click.
 11. <a id="source-11"></a> [Follow browser mouse input](../../internal/followview/model.go#L1120-L1126) — completes the header click.
-12. <a id="source-12"></a> [Command confirmation](../../internal/tui/present.go#L262-L307) — Escape cancels and Enter needs the selected, visible run action.
-13. <a id="source-13"></a> [Chat overlay dismissal](../../internal/chatui/overlay.go#L218-L313) — `overlayKey` hands keyboard input to a live nickname editor, while the header's mouse route calls `closeOverlay`.
+12. <a id="source-12"></a> [Command confirmation](../../internal/tui/present.go#L276-L321) — Escape cancels and Enter needs the selected, visible run action.
+13. <a id="source-13"></a> [Chat overlay dismissal](../../internal/chatui/overlay.go#L220-L315) — `overlayKey` hands keyboard input to a live nickname editor, while the header's mouse route calls `closeOverlay`.

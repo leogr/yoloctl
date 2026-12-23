@@ -98,15 +98,15 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentbox/secret_injection.go](../../internal/agentbox/secret_injection.go#L23-L156) — validation, snapshot and `userEnvironmentJSON`.
-2. <a id="source-2"></a> [internal/agentprofile/builtin/claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L111-L177) — native state and managed environment.
-3. <a id="source-3"></a> [internal/agentprofile/builtin/codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L124-L133) — native `auth` and the four optional AWS secret rules.
+2. <a id="source-2"></a> [internal/agentprofile/builtin/claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L106-L172) — native state and managed environment.
+3. <a id="source-3"></a> [internal/agentprofile/builtin/codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L121-L130) — native `auth` and the four optional AWS secret rules.
 4. <a id="source-4"></a> [cmd/yoloctl/launchenv.go](../../cmd/yoloctl/launchenv.go#L26-L52) — `applyRequiredEnv`.
-5. <a id="source-5"></a> [cmd/yoloctl/account_auth.go](../../cmd/yoloctl/account_auth.go#L129-L422) — `resolveAccountAuthTarget`, `defaultHostAuthPaths`, `newAccountAuthImportCmd`, `importSecretIntoAccount`, `accountAuthStatus`.
-6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L215-L266) — `stopAccountUsers`: authoritative consumer matching; `consumerStopped`.
+5. <a id="source-5"></a> [cmd/yoloctl/account_auth.go](../../cmd/yoloctl/account_auth.go#L128-L430) — `resolveAccountAuthTarget`, `defaultHostAuthPaths`, `newAccountAuthImportCmd`, `importSecretIntoAccount`, `accountAuthStatus`.
+6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L224-L275) — `stopAccountUsers`: authoritative consumer matching; `consumerStopped`.
 7. <a id="source-7"></a> [cmd/yoloctl/account.go](../../cmd/yoloctl/account.go#L224) — show, edit, deletion, secret commands.
-8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L401-L425) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
+8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L413-L437) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L361-L433) — native import and profile digest validation.
-10. <a id="source-10"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L192-L227) — caller secret capture and local editor.
+10. <a id="source-10"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L193-L228) — caller secret capture and local editor.
 
 11. <a id="source-11"></a> [Antigravity adapter](agy.md) — native installation, auth and runtime contracts.
 

@@ -88,15 +88,15 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 
 ## Sources
 
-1. <a id="source-1"></a> [Box manifest](../../internal/agentbox/agentbox.go#L148-L161).
+1. <a id="source-1"></a> [Box manifest](../../internal/agentbox/agentbox.go#L145-L158).
 2. <a id="source-2"></a> [Resolution and collision handling](../../internal/agentbox/data_mounts.go#L30-L104).
-3. <a id="source-3"></a> [Show](../../cmd/yoloctl/agentbox.go#L453-L470).
+3. <a id="source-3"></a> [Show](../../cmd/yoloctl/agentbox.go#L452-L469).
 4. <a id="source-4"></a> [Relative and guest layout](../../internal/layout/boxdata.go#L1-L29).
 5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L106-L356).
 6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L59-L89).
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
-8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L380-L400).
-9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L317-L345).
+8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L392-L412).
+9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L324-L352).
 10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L85-L189).
 11. <a id="source-11"></a> [Data-disk remainder calculation](../../cmd/yoloctl/space_storage_data_linux.go#L538-L552).
 12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L33-L48).
@@ -104,22 +104,22 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 14. <a id="source-14"></a> [Folder and mode validation](../../internal/boxdata/declaration.go#L17-L32).
 15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L686-L739).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L236).
-17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L392-L442).
+17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L393-L443).
 18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2825-L2827) — `VerifyDataMountRuntime`.
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L25-L72).
 20. <a id="source-20"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L47-L78) — `RequiresCodexRequirements`.
-21. <a id="source-21"></a> [Creation](../../internal/agentbox/codex_projection.go#L336-L371) — `prepareCodexProjection`. `PrepareCodexAllocation` (L920–922) supplies the notice writer for privileged (`internal/agentbox/live.go:L473`) and ordinary (`internal/agentbox/openshell_create_linux.go:L84`) allocation. Verified on `5898f5a36` and accompanying changes.
+21. <a id="source-21"></a> [Creation](../../internal/agentbox/codex_projection.go#L336-L371) — `prepareCodexProjection`. `PrepareCodexAllocation` (L934–936) supplies the notice writer for privileged (`internal/agentbox/live.go:L473`) and ordinary (`internal/agentbox/openshell_create_linux.go:L84`) allocation. Verified on `5898f5a36` and accompanying changes.
 22. <a id="source-22"></a> [Runtime refresh](../../internal/agentbox/codex_projection.go#L472-L500) — `RefreshCodexTeam`.
-23. <a id="source-23"></a> [File ownership](../../internal/agentbox/codex_projection.go#L247-L273) — `verifiedCodexRequirements`.
-24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L151-L163) — checks the source declaration and the retained file before omission.
+23. <a id="source-23"></a> [File ownership](../../internal/agentbox/codex_projection.go#L248-L274) — `verifiedCodexRequirements`.
+24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L152-L164) — checks the source declaration and the retained file before omission.
 25. <a id="source-25"></a> [Policy and declaration validation](../../internal/agentbox/data_mounts.go#L87-L142).
 26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L98-L113) — legacy resolution keeps only explicit leaves.
-27. <a id="source-27"></a> [First identity assignment and manifest write](../../internal/agentbox/agentbox.go#L772-L831).
-28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L804-L833).
-29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L394-L397).
-30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L274-L310).
+27. <a id="source-27"></a> [First identity assignment and manifest write](../../internal/agentbox/agentbox.go#L804-L863).
+28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L810-L839).
+29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L406-L409).
+30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L275-L311).
 31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L29-L55).
-32. <a id="source-32"></a> [Receipt verification on the retained run](../../internal/agentbox/codex_projection.go#L420-L496).
+32. <a id="source-32"></a> [Receipt verification on the retained run](../../internal/agentbox/codex_projection.go#L423-L503).
 33. <a id="source-33"></a> [Inspect](../../cmd/yoloctl/agentbox_inspect.go#L656-L661).
 34. <a id="source-34"></a> [Reduced Codex inspection](../../cmd/yoloctl/agentbox_inspect.go#L833-L855) — `inspectCodexTeamDetails`, verified by `TestInspectCodexTeamRetainsInstalledChatLayout` on `821761474` and accompanying changes.
 35. <a id="source-35"></a> [Allocation and receipt](../../internal/agentbox/codex_projection.go#L762-L844) — `writeCodexProjection`.

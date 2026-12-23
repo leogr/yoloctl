@@ -79,11 +79,11 @@ offers a recreate. [8](#source-8)
 ## Sources
 
 1. <a id="source-1"></a> [The lines](../../cmd/yoloctl/presenter_run.go#L237) — `readLines`, `lifecycleLines`, `canPresentBoxByName`, `runLines`, `confirmTokens`, `presentWarning`; `presenterRun.card` in presenter_observe.go; tests in presenter_lifecycle_test.go and presenter_read_test.go.
-2. <a id="source-2"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L778) — `verdictRunTarget` (`Continuable`, a stopped container classified); `currentPrivilegedLaunch` in privileged_operator.go.
-3. <a id="source-3"></a> [Popup words](../../internal/tui/present.go#L187) — `presentLosses` for `privileged-start` and `chat-server-lifecycle`.
+2. <a id="source-2"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L787) — `verdictRunTarget` (`Continuable`, a stopped container classified); `currentPrivilegedLaunch` in privileged_operator.go.
+3. <a id="source-3"></a> [Popup words](../../internal/tui/present.go#L188) — `presentLosses` for `privileged-start` and `chat-server-lifecycle`.
 4. <a id="source-4"></a> [Worker checks](../../cmd/yoloctl/presenter_run.go#L1016) — `presentedRunRefusal`, `presentedBoxIdentityRefusal`, `checkPresentedBox`, `presentedBesideSteps`; the hook and the busy stop path in space_operation.go; review fixtures in presenter_review_stop_test.go.
-5. <a id="source-5"></a> [Launch authority](../../cmd/yoloctl/privileged_operator.go#L186) — `hostLaunchAuthority`, `presentedOneClick`, `guardPrivilegedLaunch`, `authorizePrivilegedRestart`.
-6. <a id="source-6"></a> [No recreate offer](../../cmd/yoloctl/recreate_offer.go#L36) — `recreateOfferInteractive`; PTY fixtures in presenter_review_recreate_test.go and presenter_review_lifecycle_test.go.
+5. <a id="source-5"></a> [Launch authority](../../cmd/yoloctl/privileged_operator.go#L202) — `hostLaunchAuthority`, `presentedOneClick`, `guardPrivilegedLaunch`, `authorizePrivilegedRestart`.
+6. <a id="source-6"></a> [No recreate offer](../../cmd/yoloctl/recreate_offer.go#L38) — `recreateOfferInteractive`; PTY fixtures in presenter_review_recreate_test.go and presenter_review_lifecycle_test.go.
 7. <a id="source-7"></a> [Reads](../../cmd/yoloctl/presenter_run.go#L158) — the named reads in `runLines` and `readLines`; no presented-read wrapper in space_operation.go; tests in presenter_read_test.go.
 8. <a id="source-8"></a> [Live lines](../../cmd/yoloctl/presenter_run.go#L207) — `liveLines`, `checkPresentedFastAttach`, `presentedAttachRefusal`, `checkPresentedBox`; the pin in presenter_commands.go; the fast path in space_operation.go; the check in space_view.go; tests in presenter_live_test.go.
-9. <a id="source-9"></a> [Opening](../../internal/tui/present.go#L144) — `runPresented`; `openTypedLive` (shared with `dispatch`), `nextPaneEnv` in tui.go; tests in present_live_test.go and present_review_live_test.go.
+9. <a id="source-9"></a> [Opening](../../internal/tui/present.go#L145) — `runPresented`; `openTypedLive` (shared with `dispatch`), `nextPaneEnv` in tui.go; tests in present_live_test.go and present_review_live_test.go.

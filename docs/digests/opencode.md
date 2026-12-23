@@ -124,7 +124,7 @@ effort at launch and resume are in [model and effort](resume-model-effort.md).
 11. <a id="source-11"></a> [Upstream directories](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/util/src/global.ts#L5-L22) — data, config, cache and state.
 12. <a id="source-12"></a> [Upstream sign-in storage](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/credential/sql.ts#L5-L14) — the `credential` table.
 13. <a id="source-13"></a> [Import and status target](../../cmd/yoloctl/account_auth.go#L127-L189) — `resolveAccountAuthTarget`, `openCodeSignIn` and `defaultHostAuthPaths`.
-14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L874) — validateAuth.
+14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L841) — validateAuth.
 15. <a id="source-15"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15) — declared keys and argv/label isolation.
 16. <a id="source-16"></a> [Published package](https://registry.npmjs.org/@opencode%2Fcli) — `bin` names `bin/opencode.exe` in 2.6.6 and 2.6.7.
 17. <a id="source-17"></a> [Upstream server options](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/cli/src/server-process.ts#L118-L134) — model fetch switch and inline configuration.
