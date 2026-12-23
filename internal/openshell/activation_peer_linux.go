@@ -226,7 +226,10 @@ func (p *activationPeer) revalidate(ctx context.Context) error {
 		return errors.New("activation process identity changed")
 	}
 	current, err := p.inspect(ctx)
-	if err != nil || current != p.target {
+	if err != nil {
+		return err
+	}
+	if current != p.target {
 		return errors.New("activation container was stopped or replaced")
 	}
 	fd, err := unix.Openat(p.proc, "ns/net", unix.O_RDONLY|unix.O_CLOEXEC, 0)
