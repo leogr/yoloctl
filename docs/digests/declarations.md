@@ -144,7 +144,8 @@ folder. `box set --mount` appends a target or resizes a tmpfs in place; box
 edit changes or removes the rest. [36](#source-36) [37](#source-37)
 [38](#source-38) [39](#source-39) [40](#source-40)
 
-[FACT] An ephemeral workdir is stored as its mode only. `Config.WorkdirSource`
+[FACT] A workdir without a mode selects no folder, even when it names a path.
+An ephemeral workdir is stored as its mode only. `Config.WorkdirSource`
 derives the VM folder from the box name for creation, ownership, both mount
 plans, drift, role lookup and views, so no path in a declaration, archive or
 in-memory config selects another one. Builds up to `c002090ed` also stored
@@ -243,7 +244,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 42. <a id="source-42"></a> [Explicit declaration publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L117-L226) — `upgradeOneDeclaration`, `publishUpgradedDeclaration`. host corrective edit (`cmd/yoloctl/controller_declarations_repair.go:L21`), revision and dispatch (`cmd/yoloctl/controller_documents.go:L184-L252`).
 43. <a id="source-43"></a> [Pi declaration changes](../../cmd/yoloctl/session_identity_test.go#L1088-L1165) — `TestTrackedLaunchPiModelOnlyOnFreshConversation` exercises `applySetOptions`, save, reload, reattach, resume and explicit fresh launch. Verified at `3cf969c09` and accompanying changes.
 44. <a id="source-44"></a> [OpenCode holder changes](../../cmd/yoloctl/opencode_test.go#L314) — `TestOpenCodeResumeThroughTrackedLaunch`. Verified at `311d6eb1e` and accompanying changes.
-45. <a id="source-45"></a> [Ephemeral workdir](../../internal/agentbox/workdir.go#L35-L230) — `Config.WorkdirSource`, `NewEphemeralWorkdir`, `EphemeralSourceError`, `ParseEditedManifest`, `EditableManifest`, `dropEphemeralPaths`; ephemeral_workdir_test.go with declarations `c002090ed` wrote.
+45. <a id="source-45"></a> [Ephemeral workdir](../../internal/agentbox/workdir.go#L35-L234) — `Config.WorkdirSource`, `NewEphemeralWorkdir`, `EphemeralSourceError`, `ParseEditedManifest`, `EditableManifest`, `dropEphemeralPaths`; ephemeral_workdir_test.go with declarations `c002090ed` wrote.
 46. <a id="source-46"></a> [Edit, notice and import](../../cmd/yoloctl/ephemeral_workdir_test.go#L1) — `noticeIgnoredWorkdirSource` and `prepareEphemeralWorkdir` (agentbox.go), `prepareImportedSpaceWith` (space_archive.go), with an archive `c002090ed` wrote; `reportDeclarationUpgrade` and `correctiveBoxEdit` name the path in space_upgrade_worker_linux_test.go and space_upgrade_declarations_test.go.
 47. <a id="source-47"></a> [Launch policy](../../cmd/yoloctl/session_identity.go#L57-L89) — `trackingForLaunch`, `untrackedArgv` in cmd/yoloctl/session_client.go and profile keys in internal/agentprofile/profile.go L153–184. Verified at `b2a4c8191` and accompanying changes.
 48. <a id="source-48"></a> [Edited binds](../../cmd/yoloctl/box_edit_binds.go#L1) — `resolveEditedWorkdir` (called by `editThroughController`), `settleEditedBinds` (called by `runControllerDocument` and `runEdit`); `Workdir.Unresolved` in internal/agentbox/workdir.go; `ValidateBindTarget` in internal/agentbox/mount.go, called also by `buildAgentboxConfig` and `applySetOptions`; `generatedStateMount` knows the folder of the removed Gemini agent; box_edit_binds_test.go, bind_at_state_folder_test.go. Verified at `4870cc3db` and accompanying changes.

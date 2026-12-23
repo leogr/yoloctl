@@ -234,3 +234,16 @@ func TestEphemeralDriftFromAnotherFolderNeedsRecreate(t *testing.T) {
 		t.Fatalf("a box in its own folder drifts: %q", got)
 	}
 }
+
+// An edit can save a workdir with a path and no mode. The launch refuses it;
+// its path must not reach a mount on any other way either.
+func TestWorkdirWithoutAModeSelectsNoFolder(t *testing.T) {
+	c := &Config{Name: "own", Workdir: Workdir{Source: "/srv/elsewhere", Canonical: "/srv/elsewhere"}}
+	if got := c.WorkdirSource(); got != "" {
+		t.Fatalf("WorkdirSource = %q", got)
+	}
+	c.Workdir.Mode = WorkdirModeHost
+	if got := c.WorkdirSource(); got != "/srv/elsewhere" {
+		t.Fatalf("host WorkdirSource = %q", got)
+	}
+}

@@ -134,6 +134,8 @@ func TestBareURLBoundaries(t *testing.T) {
 		{"~~https://example.org/a~~", 2, len("~~https://example.org/a~~"), "https://example.org/a", true},
 		// Source mode of **[Team notes](https://example.org/a_(b))**.
 		{"**[Team notes](https://example.org/a_(b))**", 15, len("**[Team notes](https://example.org/a_(b))**"), "https://example.org/a_(b)", true},
+		// Source mode of a code span.
+		{"open `https://example.org/a`, then", 6, len("open `https://example.org/a`,"), "https://example.org/a", true},
 		{"(see https://x/Foo_(bar)).", 5, len("(see https://x/Foo_(bar))."), "https://x/Foo_(bar)", true},
 	} {
 		end, link, ok := URLAt(tc.text, tc.i)

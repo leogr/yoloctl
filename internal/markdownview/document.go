@@ -442,7 +442,7 @@ func URLAt(text string, i int) (end int, link string, ok bool) {
 }
 
 // TrimURL drops what follows a bare URL in prose; before is the text in front
-// of the URL on its line. It drops trailing punctuation, quotes, closing
+// of the URL on its line. It drops trailing punctuation, quotes, backticks, closing
 // brackets and the * and ~ emphasis markers; a trailing ) only while the URL
 // has more ) than (; and a run of _ only when it closes the same run opened
 // right before the URL, or right before the [label]( whose destination the
@@ -456,7 +456,7 @@ func TrimURL(before, link string) string {
 	for link != "" {
 		n := 1
 		switch last := link[len(link)-1]; {
-		case strings.IndexByte(".,;:?!]>\"'*~", last) >= 0:
+		case strings.IndexByte(".,;:?!]>\"'`*~", last) >= 0:
 		case last == ')' && unmatched > 0:
 			unmatched--
 		case len(runs) > 0 && strings.HasSuffix(link, runs[len(runs)-1]):

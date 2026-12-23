@@ -34,12 +34,16 @@ type Workdir struct {
 
 // WorkdirSource returns the VM-side path bound into the container at
 // Workdir.ContainerPath. An ephemeral workdir is always the box's own folder,
-// derived from its name: no path in a declaration can select another one.
+// derived from its name: no path in a declaration can select another one. A
+// workdir without a mode selects none.
 func (c *Config) WorkdirSource() string {
-	if c.Workdir.Mode == WorkdirModeEphemeral {
+	switch c.Workdir.Mode {
+	case WorkdirModeEphemeral:
 		return sandbox.AgentboxDirHost(c.Name)
+	case WorkdirModeHost:
+		return c.Workdir.MountSource()
 	}
-	return c.Workdir.MountSource()
+	return ""
 }
 
 // MountSource returns a host workdir's symlink-resolved canonical path, which
