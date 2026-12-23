@@ -63,4 +63,4 @@ deduplicates ordinary and busy stops by declaration and ending run.
 9. <a id="source-9"></a> [Exact stop evidence](../../cmd/yoloctl/lifecycle_events.go#L105-L121) — `stoppedRunEvidence` checks the selected run and terminal read.
 10. <a id="source-10"></a> [Controller deduplication](../../internal/controller/lifecycle_events.go#L108-L144) — `LifecycleScheduler.enqueue` keys stops by declaration and run.
 
-11. <a id="source-11"></a> [Change preparation](../../cmd/yoloctl/controller_images.go#L350-L369) — `runPreparedControllerWorker`, `resolveBoxChangeState` in agentbox_reconcile.go and `TestRequestedChangeKeepsRunAcrossImagePreparation` in controller_images_test.go.
+11. <a id="source-11"></a> [Change preparation](../../cmd/yoloctl/controller_images.go#L356-L375) — `runPreparedControllerWorker`, `resolveBoxChangeState` in agentbox_reconcile.go and `TestRequestedChangeKeepsRunAcrossImagePreparation` in controller_images_test.go.

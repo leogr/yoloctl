@@ -87,7 +87,7 @@ Lima behavior. [5](#source-5) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Preparation driver](../../cmd/yoloctl/controller_images.go#L210) — `imageWarmState.prepare`, `warmBoxBeforeEffects`, `warmingPath`.
+1. <a id="source-1"></a> [Preparation driver](../../cmd/yoloctl/controller_images.go#L216) — `imageWarmState.prepare`, `warmBoxBeforeEffects`, `warmingPath`.
 2. <a id="source-2"></a> [Request transport](../../internal/controller/server.go#L892-L1021) — `ServeConn` image request callback, private `preparing` action (`log` frame sender), acquire callback and `prepared` drain. The final progress drain is at L1097–L1098.
 3. <a id="source-3"></a> [Solve steps](../../internal/controller/image_solve_progress.go#L1) — `solveImageWithProgress`, `solveSteps.apply`, `detailLines`, `finish`.
 4. <a id="source-4"></a> [Bounded fanout](../../internal/controller/image_progress.go#L1) — `imageProgress.fromJob`/`pushLocked`/`resyncOne`/`next`/`run`, `encodeReplay`, `imageBuildLog.Logger`/`publish`/`replayLocked`/`subscribe`.

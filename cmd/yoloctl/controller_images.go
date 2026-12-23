@@ -126,7 +126,13 @@ func (state *imageWarmState) checkBoxImageBeforeEffects(ctx context.Context, c *
 			}
 		} else {
 			details, inspectErr := c.Inspect(ctx, cfg.Name)
-			if err := guardPrivilegedLaunch(ctx, cfg, launchRecreate, details, inspectErr); err != nil {
+			// After a restart's own stop this checks that restart's start,
+			// which its context authorizes for exactly this container.
+			launch := launchRecreate
+			if _, restarting := ctx.Value(privilegedRestartKey{}).(privilegedRestart); restarting {
+				launch = launchStart
+			}
+			if err := guardPrivilegedLaunch(ctx, cfg, launch, details, inspectErr); err != nil {
 				return err
 			}
 		}

@@ -118,7 +118,8 @@ start (a command may first do non-launch work, such as an explicit rebuild's
 image build), an operator's privileged launch is refused unless it is a managed
 restart/recreate of a running privileged launch on the current endpoint
 protocol, or the start leg of an explicit restart bound to the container ID
-observed running before its stop.
+observed running before its stop. The image check of that start leg asks for the
+same start.
 A stopped box, a confined-to-privileged recreate and a later request get no
 continuation; the start re-reads the container. A refused launch of an inspected
 confined container now declared privileged names the host recreate command, or
@@ -184,7 +185,7 @@ were not run. [28](#source-28)
 20. <a id="source-20"></a> [internal/boxendpoint/server_linux_test.go](../../internal/boxendpoint/server_linux_test.go#L1) — protocol tests.
 21. <a id="source-21"></a> [internal/session/holder_endpoint_linux_test.go](../../internal/session/holder_endpoint_linux_test.go#L1) — holder against the endpoint.
 22. <a id="source-22"></a> [internal/agentbox/privileged_test.go](../../internal/agentbox/privileged_test.go#L1) — setting-only resolution, retired-grant refusal without rewrite, setting round trip, installer contract, evidence and drift.
-23. <a id="source-23"></a> [cmd/yoloctl/privileged_operator_test.go](../../cmd/yoloctl/privileged_operator_test.go#L1) — launch classification, operator boundary, applier ordering, restart continuation, create refusal, start seam and views.
+23. <a id="source-23"></a> [cmd/yoloctl/privileged_operator_test.go](../../cmd/yoloctl/privileged_operator_test.go#L1) — launch classification, operator boundary, applier ordering, restart continuation, create refusal, start seam and views; the whole operator restart with the image check in privileged_operator_restart_test.go.
 24. <a id="source-24"></a> [scripts/smoke/dev-privileged.sh](../../scripts/smoke/dev-privileged.sh#L1) — opt-in disposable-host gate; operator phase at L154.
 25. <a id="source-25"></a> [internal/boxendpoint/lifecycle_linux_test.go](../../internal/boxendpoint/lifecycle_linux_test.go#L1) — owned-group escalation, competing cleanup, blocked control writes and admission reuse.
 26. <a id="source-26"></a> [assets/vm/firecracker/inputs.py](../../assets/vm/firecracker/inputs.py#L23-L34) — required built-in options.
