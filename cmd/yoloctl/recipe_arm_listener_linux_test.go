@@ -598,12 +598,14 @@ func (f *armRecipeFixture) wantInputs(client string) []string {
 // The structured frontend gets screen updates and holder input receipts over
 // the private view. The input itself travels on its ordinary stream.
 func (f *armRecipeFixture) serve(streams controller.ClientIO) error {
-	if err := boxUseBootstrap(streams.View, f.snapshot); err != nil {
-		return err
-	}
+	// The client can act on the first screen before this goroutine goes on.
 	f.viewMu.Lock()
+	err := boxUseBootstrap(streams.View, f.snapshot)
 	f.emitter = &boxUseEmitter{view: streams.View}
 	f.viewMu.Unlock()
+	if err != nil {
+		return err
+	}
 	var accepted uint64
 	buf := make([]byte, 256)
 	lastText := ""
