@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os/exec"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -285,51 +284,42 @@ func preflightAgentRunning(cmd *cobra.Command, spaceName, agentboxName, containe
 	return promptYesNo(cmd.Context(), prompt, in, errw)
 }
 
-// agentProcessRunning returns true when `pgrep -f <agentCommand>`
-// inside the agentbox container reports at least one match.
-//
-// Implementation uses os/exec directly rather than container.Client
-// because we need access to the exit code (1 = nothing matched =
-// answer is "no", which is a valid result, not an error). Output of
-// pgrep is discarded — we only care about the exit code.
+// agentProbeCommand prints the exit status of `pgrep -f <agentCommand>`:
+// nerdctl exec ends with 1 for every failure, so the status itself cannot tell
+// "nothing matched" from a pgrep that failed or is missing. The name goes
+// through the environment, or pgrep would match the shell that runs it.
 //
 // agentCommand is the agent profile's Command (e.g., "claude" or
 // "codex"). pgrep -f matches against /proc/<pid>/cmdline so it works
 // for npm-shipped JS shims that show up as `node /path/to/claude`.
 // False positives (vim editing claude-notes.txt) are possible; that's
 // acceptable for a "skip the prompt" pre-flight.
+func agentProbeCommand(agentCommand string) []string {
+	return []string{"env", "YOLOCTL_AGENT_COMMAND=" + agentCommand, "sh", "-c", `pgrep -f "$YOLOCTL_AGENT_COMMAND" >/dev/null; echo $?`}
+}
+
+// agentProcessRunning reports whether agentCommand runs inside the container.
+// An error means that the check itself failed; the caller proceeds with a
+// warning.
 func agentProcessRunning(ctx context.Context, spaceName, agentboxName, agentCommand string) (bool, error) {
 	id, err := container.New(spaceName).ResolveContainerID(ctx, agentboxName)
 	if err != nil {
 		return false, err
 	}
-	shCmd := vmhost.ShellCommand(ctx, spaceName, agentMaintenanceExecArgs(id, "pgrep", "-f", agentCommand)...)
-	shCmd.Stdout = io.Discard
+	shCmd := vmhost.ShellCommand(ctx, spaceName, agentMaintenanceExecArgs(id, agentProbeCommand(agentCommand)...)...)
 	shCmd.Stderr = io.Discard
-	err = shCmd.Run()
-	return interpretPgrepExit(err)
-}
-
-// interpretPgrepExit maps the os/exec error from `pgrep -f` to our
-// three-valued result:
-//   - (true, nil)  → pgrep exited 0: at least one match.
-//   - (false, nil) → pgrep exited 1: no match. NOT an error from the
-//     caller's POV — the pre-flight question was answered.
-//   - (false, err) → anything else: pgrep itself failed (missing
-//     binary, bad args, exec couldn't run). Treated as inconclusive;
-//     the caller proceeds with a warning.
-func interpretPgrepExit(err error) (bool, error) {
-	if err == nil {
+	out, err := shCmd.Output()
+	if err != nil {
+		return false, err
+	}
+	switch status := strings.TrimSpace(string(out)); status {
+	case "0":
 		return true, nil
+	case "1": // nothing matched
+		return false, nil
+	default:
+		return false, fmt.Errorf("pgrep exit code %s", status)
 	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		if exitErr.ExitCode() == 1 {
-			return false, nil
-		}
-		return false, fmt.Errorf("pgrep exit code %d", exitErr.ExitCode())
-	}
-	return false, err
 }
 
 // promptYesNo writes prompt to out, reads one line from in, returns

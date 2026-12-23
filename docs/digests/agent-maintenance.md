@@ -68,7 +68,9 @@ that names the agent and the box. The script reports this on stdout, because
 `nerdctl exec` ends with 1 for every failure in the container. An image
 without `flock` runs npm alone.
 [38](#source-38) The native installer, metadata
-reads and the process probe still run as sandbox with the fixed PATH. Install
+reads and the process probe still run as sandbox with the fixed PATH. The
+probe prints the status of `pgrep` on stdout: when `pgrep` fails or is missing,
+an explicit update warns and goes on. Install
 errors propagate with `--no-autoupdate` guidance for npm; when a follow-up
 `test ! -d /opt/yoloctl/npm` succeeds (the image predates the managed folder),
 the error instead says so and names `yoloctl box recreate NAME --space SPACE`
@@ -166,8 +168,8 @@ governs registry dial, TLS and response reads. [21](#source-21)
 8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L125-L196) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
 9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L116-L201) — `nativeInstallArgs` uses the shared exec builder.
 10. <a id="source-10"></a> [Maintenance argv regression](../../cmd/yoloctl/autoupdate_test.go#L19-L76) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`, `TestNpmAgentMaintenanceEndsOptionsBeforeThePackage`.
-11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L70-L235) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
-12. <a id="source-12"></a> [Explicit update](../../cmd/yoloctl/agent.go#L138-L174) — selected ID, probe and same-version install.
+11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L72-L237) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
+12. <a id="source-12"></a> [Explicit update](../../cmd/yoloctl/agent.go#L137-L173) — selected ID, probe and same-version install.
 13. <a id="source-13"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L98-L102) — `AgentNpmReadCapability`;
     [`OriginAgent`](../../internal/capabilities/capabilities.go#L483) in the `Origin` constants.
 14. <a id="source-14"></a> [Origin regression](../../internal/agentbox/compose_capabilities_test.go#L201-L228) — `TestEffectiveCapabilitiesAgentNpmRead`.
@@ -181,10 +183,10 @@ governs registry dial, TLS and response reads. [21](#source-21)
 22. <a id="source-22"></a> [Status rows and shared latest budget](../../cmd/yoloctl/agent_status.go#L119).
 23. <a id="source-23"></a> [Registry transport](../../internal/callerhttp/transport.go#L1) — request ownership and cancellation; `agentRegistryTransport` in cmd/yoloctl/agent_distribution.go.
 24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L28-L123) — soft lookup errors and caller cancellation.
-25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L190-L245).
-26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L74) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
+25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L189-L244).
+26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L76) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
 27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L131-L149).
-28. <a id="source-28"></a> [npm registry lookups](../../cmd/yoloctl/agent.go#L490-L526) — version-only lifecycle reply and metadata with publish times.
+28. <a id="source-28"></a> [npm registry lookups](../../cmd/yoloctl/agent.go#L480-L516) — version-only lifecycle reply and metadata with publish times.
 29. <a id="source-29"></a> [Agentless rows skipped](../../cmd/yoloctl/agent_status.go#L137-L141) — covered by `TestAgentStatusSkipsAgentlessBoxes`.
 30. <a id="source-30"></a> [Codex capture recipe](../../internal/features/codex.go#L47-L63) — `codexCatalogDockerfile`.
 31. <a id="source-31"></a> [Managed install and capture](../../internal/features/agentnpm.go#L103-L132) — the managed Codex package alone adds the capture after npm and before returning to root.

@@ -61,6 +61,8 @@ func runAgentUpdateFixture(t *testing.T, boxes []agentUpdateFixtureBox, flags ..
 		case "exec":
 			if call[4] == "yoloctl-maint" && slices.Contains(call[14:], "npm") {
 				actions = append(actions, "install "+names[call[13]])
+			} else if call[8] == "env" {
+				actions = append(actions, "pgrep "+names[call[7]])
 			} else {
 				actions = append(actions, call[8]+" "+names[call[7]])
 			}

@@ -40,12 +40,14 @@ if args[2]=='exec':
  status=int(os.environ.get('YOLOCTL_TEST_MAINTENANCE_EXEC_EXIT','0'))
  if len(args)>8 and args[8]=='test': status=int(os.environ.get('YOLOCTL_TEST_MAINTENANCE_PROBE_EXIT','1'))
  if (p/'flock').exists() and 'npm-install' in args: status=subprocess.run(args[args.index('sh'):]).returncode
+ if any('pgrep' in a for a in args[8:]): status=subprocess.run(args[8:]).returncode
  # Like nerdctl: it names the command's status and ends with 1.
  if status: sys.exit('level=fatal msg="exec failed with exit code %d"' % status)
  sys.exit(0)
 sys.exit(97)
 `
-	for name, body := range map[string]string{"limactl": script, "inspect.json": raw} {
+	pgrep := "#!/bin/sh\nexit ${YOLOCTL_TEST_MAINTENANCE_EXEC_EXIT:-0}\n"
+	for name, body := range map[string]string{"limactl": script, "inspect.json": raw, "pgrep": pgrep} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o700); err != nil {
 			t.Fatal(err)
 		}

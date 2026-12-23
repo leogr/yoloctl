@@ -2,66 +2,68 @@ package main
 
 import (
 	"bytes"
-	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
-// TestInterpretPgrepExit covers the three result categories the
-// pre-flight check distinguishes. Exit 0 → at least one match (agent
-// is running). Exit 1 → no match, but the check itself succeeded
-// (agent is NOT running, NOT an error). Anything else → check
-// inconclusive (pgrep missing, exec setup failed, etc.); caller
-// proceeds with a warning.
-func TestInterpretPgrepExit(t *testing.T) {
-	t.Parallel()
-	t.Run("exit_0_running", func(t *testing.T) {
-		running, err := interpretPgrepExit(nil)
-		if err != nil {
-			t.Fatalf("unexpected err: %v", err)
-		}
-		if !running {
-			t.Fatal("want running=true for nil err")
-		}
-	})
+// nerdctl exec ends with 1 for every failure in the container, so a pgrep that
+// fails or is missing must not look like an agent that isn't running.
+func TestAgentUpdateTellsNoAgentFromAFailedCheck(t *testing.T) {
+	id := strings.Repeat("f", 64)
+	const refused = `no "codex" process running in box "web"`
+	for _, tc := range []struct {
+		name, pgrep     string
+		gone            bool
+		refusal, notice string
+	}{
+		{name: "running", pgrep: "0"},
+		{name: "not running", pgrep: "1", refusal: refused},
+		{name: "pgrep fails", pgrep: "2", notice: "pre-flight check could not run (pgrep exit code 2); proceeding"},
+		{name: "no pgrep", pgrep: "127", notice: "pre-flight check could not run (pgrep exit code 127); proceeding"},
+		{name: "exec fails", gone: true, notice: "pre-flight check could not run (exit status 1); proceeding"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := maintenanceTargetFixture(t, "[]")
+			t.Setenv("YOLOCTL_TEST_MAINTENANCE_EXEC_EXIT", tc.pgrep)
+			if tc.gone {
+				engine := filepath.Join(os.Getenv("YOLOCTL_TEST_MAINTENANCE_DIR"), "limactl")
+				if err := os.WriteFile(engine, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wire, _ := captureCLIRecords(t)
+			cmd := &cobra.Command{}
+			cmd.SetContext(t.Context())
+			cmd.SetIn(strings.NewReader(""))
+			ok, err := preflightAgentRunning(cmd, c.Env(), "web", id, "codex")
+			if ok != (tc.refusal == "") || ok != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.refusal) {
+				t.Fatalf("proceed %t, %v", ok, err)
+			}
+			var notices []string
+			for _, line := range readCLIRecords(t, wire) {
+				notices = append(notices, line.Message)
+			}
+			if got := strings.Join(notices, "|"); got != tc.notice {
+				t.Fatalf("said %q, want %q", got, tc.notice)
+			}
+		})
+	}
+}
 
-	t.Run("exit_1_not_running", func(t *testing.T) {
-		err := runWithExit(t, 1)
-		running, checkErr := interpretPgrepExit(err)
-		if checkErr != nil {
-			t.Fatalf("unexpected checkErr: %v", checkErr)
-		}
-		if running {
-			t.Fatal("want running=false for exit 1")
-		}
-	})
-
-	t.Run("exit_2_check_failed", func(t *testing.T) {
-		err := runWithExit(t, 2)
-		running, checkErr := interpretPgrepExit(err)
-		if checkErr == nil {
-			t.Fatal("want non-nil checkErr for exit 2")
-		}
-		if running {
-			t.Fatal("want running=false on check failure")
-		}
-		if !strings.Contains(checkErr.Error(), "exit code 2") {
-			t.Errorf("want error to mention exit code 2, got %q", checkErr.Error())
-		}
-	})
-
-	t.Run("non_exit_error_check_failed", func(t *testing.T) {
-		// Plain non-ExitError (e.g., command couldn't start).
-		err := errors.New("limactl: no such VM")
-		running, checkErr := interpretPgrepExit(err)
-		if checkErr == nil {
-			t.Fatal("want non-nil checkErr")
-		}
-		if running {
-			t.Fatal("want running=false on non-exit error")
-		}
-	})
+// The real pgrep must not find the shell that asks it.
+func TestAgentProbeDoesNotFindItself(t *testing.T) {
+	if _, err := exec.LookPath("pgrep"); err != nil {
+		t.Skip("pgrep is not installed")
+	}
+	argv := agentProbeCommand("yoloctl-test-no-such-agent")
+	if out, err := exec.Command(argv[0], argv[1:]...).Output(); err != nil || string(out) != "1\n" {
+		t.Fatalf("printed %q, %v", out, err)
+	}
 }
 
 // TestPromptYesNo covers the three answer shapes (yes / no / empty)
