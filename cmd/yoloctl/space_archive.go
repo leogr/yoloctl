@@ -787,10 +787,11 @@ func checkImportMappings(cmd *cobra.Command, m spacearchive.Manifest, seed *cont
 }
 
 // importStartError words a failed first start of an import. Making the space
-// smaller is advised only while space set can do it, which needs a stopped VM.
+// smaller is advised only while space set can do it: with a stopped VM, or
+// with none because the backend refused the size.
 func importStartError(ctx context.Context, boot *spaceconfig.Bootstrap, cause error) error {
 	name := boot.Name
-	if requireResourceVMStopped(ctx, boot) == nil {
+	if requireResourceVMStopped(ctx, boot) == nil || importTooLargeForVM(ctx, boot) {
 		return fmt.Errorf("import incomplete; new space retained. If this computer is smaller than the old one, run yoloctl space set %s --cpus N --memory SIZE first. Then use space start %s, or space destroy %s to discard it: %w", name, name, name, cause)
 	}
 	return fmt.Errorf("import incomplete; new space retained; inspect then use space start %s or space destroy %s: %w", name, name, cause)

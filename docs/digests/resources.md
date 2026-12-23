@@ -53,7 +53,9 @@ accepts a stopped initialization/import checkpoint, saves only that preference,
 and leaves resources, disk/checkpoints and the instance file untouched; mixed
 resource flags and image recovery still refuse. [20](#source-20)
 An unfinished import also accepts `--cpus` and `--memory` on its stopped VM,
-because an archive can ask for more than this computer has. [11](#source-11)
+because an archive can ask for more than this computer has. It accepts them
+without a VM when the backend refused the saved size before creating one; the
+next start then creates it. [11](#source-11)
 The host lifecycle lock spans validation and publication; editor waits release
 it and saving rechecks bootstrap identity/content and stopped state.
 `auto` uses the existing RAM policy; CPU changes remain explicit integers.

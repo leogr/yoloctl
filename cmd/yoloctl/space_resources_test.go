@@ -252,6 +252,53 @@ func TestSpaceSetMakesAnUnfinishedImportSmaller(t *testing.T) {
 	}
 }
 
+// Firecracker refuses more than 32 CPUs before it creates a VM. The advice
+// after that failed import must be one that space set accepts, without a VM.
+func TestSpaceSetMakesAnImportThatHasNoVMSmaller(t *testing.T) {
+	boot, applied := resourceSpaceFixture(t)
+	boot.Import = &spaceconfig.ImportState{SHA256: strings.Repeat("a", 64), Size: 1}
+	boot.VM.Backend, boot.VM.CPUs, boot.VM.Image = "firecracker", 40, "/images/prepared"
+	if err := boot.Save(); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	var lookupErr error
+	lookupResourceSpace = func(context.Context, string) (vmapi.Instance, bool, error) {
+		return vmapi.Instance{Name: "dev", Status: "Running"}, found, lookupErr
+	}
+	refused := vmapi.ValidateResources("firecracker", vmapi.Resources{CPUs: 40, Memory: boot.VM.Memory})
+	if refused == nil {
+		t.Fatal("Firecracker takes 40 CPUs")
+	}
+	if err := importStartError(t.Context(), boot, refused); !errors.Is(err, refused) || !strings.Contains(err.Error(), "run yoloctl space set dev --cpus N --memory SIZE first") {
+		t.Errorf("advice: %v", err)
+	}
+	// Nothing is changed while a VM may exist, nor to a size that is refused too.
+	lookupErr = errors.New("lookup failed")
+	if err := resourceCommand(t, "space", "set", "dev", "--cpus", "8"); !errors.Is(err, lookupErr) {
+		t.Errorf("unknown VM: %v", err)
+	}
+	found, lookupErr = true, nil
+	if err := resourceCommand(t, "space", "set", "dev", "--cpus", "8"); err == nil {
+		t.Error("changed the size of a running VM")
+	}
+	found = false
+	if err := resourceCommand(t, "space", "set", "dev", "--cpus", "33"); err == nil {
+		t.Error("saved a size that Firecracker refuses")
+	}
+	want := *boot
+	if after, err := spaceconfig.LoadBootstrap("dev"); err != nil || !reflect.DeepEqual(&want, after) {
+		t.Fatalf("%v\nwant %+v\ngot  %+v", err, want, after)
+	}
+	if err := resourceCommand(t, "space", "set", "dev", "--cpus", "8"); err != nil {
+		t.Fatal(err)
+	}
+	want.VM.CPUs = 8
+	if after, err := spaceconfig.LoadBootstrap("dev"); err != nil || !reflect.DeepEqual(&want, after) || len(*applied) != 0 {
+		t.Fatalf("%v, applied %v\nwant %+v\ngot  %+v", err, *applied, want, after)
+	}
+}
+
 // The advice after a failed import start is one that space set accepts.
 func TestImportStartErrorAdvisesASmallerSpaceOnlyWithAStoppedVM(t *testing.T) {
 	boot, _ := resourceSpaceFixture(t)

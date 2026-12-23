@@ -191,6 +191,17 @@ func requireResourceVMStopped(ctx context.Context, boot *spaceconfig.Bootstrap) 
 	return nil
 }
 
+// importTooLargeForVM reports an unfinished import whose size the backend
+// refuses before it creates a VM. No start can create one until space set
+// changes the size.
+func importTooLargeForVM(ctx context.Context, boot *spaceconfig.Bootstrap) bool {
+	if boot.Import == nil || vmapi.ValidateResources(boot.VM.Backend, vmapi.Resources{CPUs: boot.VM.CPUs, Memory: boot.VM.Memory}) == nil {
+		return false
+	}
+	_, found, err := lookupResourceSpace(ctx, boot.Name)
+	return err == nil && ctx.Err() == nil && !found
+}
+
 func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResourceSnapshot, edit func(*spaceResourceDocument)) error {
 	release, err := lockHostLifecycle(cmd, name)
 	if err != nil {
@@ -220,12 +231,14 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 	}
 	// An archive can ask for more CPUs or memory than this computer has. Its
 	// VM then never boots, and only a new size lets the import finish.
-	requireStopped := requireResourceSpaceStopped
+	requireStopped, noVM := requireResourceSpaceStopped, false
 	if current.boot.Import != nil && current.boot.ImageUpdate == nil && onlyFlagsRequested(cmd, "cpus", "memory") {
-		requireStopped = requireResourceVMStopped
+		requireStopped, noVM = requireResourceVMStopped, importTooLargeForVM(cmd.Context(), current.boot)
 	}
-	if err := requireStopped(cmd.Context(), current.boot); err != nil {
-		return err
+	if !noVM {
+		if err := requireStopped(cmd.Context(), current.boot); err != nil {
+			return err
+		}
 	}
 	// A grow that finished at the last start is recorded first.
 	if err := settleDataDiskGrow(current.boot); err != nil {
@@ -260,8 +273,10 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 			return err
 		}
 	}
-	if err := applyVMResources(cmd.Context(), name, r); err != nil {
-		return fmt.Errorf("VM resources saved but not applied; inspect the error, then retry space set or run space start %s: %w", name, err)
+	if !noVM { // else the next start creates the VM with the saved size
+		if err := applyVMResources(cmd.Context(), name, r); err != nil {
+			return fmt.Errorf("VM resources saved but not applied; inspect the error, then retry space set or run space start %s: %w", name, err)
+		}
 	}
 	cliInfo(logging.Host, "space %s: %d CPUs, %s RAM; remains stopped (start with yoloctl space start %s)\n", name, r.CPUs, r.Memory, name)
 	if compressionChanged {
