@@ -499,8 +499,7 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 		changed = true
 	}
 	if switched {
-		o.LastTurn = nil
-		o.brought.context, o.brought.session = false, false
+		o.LastTurn, o.Context, o.Session = nil, nil, nil
 	}
 	if ob.Event == observe.PiSettled && rule.PiSavedIdentity && session != "" {
 		if ob.TurnModel != "" && (o.LastTurn == nil || !ob.AgentTS.Before(o.LastTurn.At)) {
@@ -514,6 +513,9 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 		if o.State != nil && (o.State.Category != "" || o.State.ErrorCode != "") {
 			o.State = nil
 		}
+	}
+	if session != "" && foreground != "" && session != foreground {
+		ob.Context, ob.Session = nil, nil // of a conversation left before
 	}
 	changed = applyReportGroups(o, ob, source, session) || changed
 	switch {

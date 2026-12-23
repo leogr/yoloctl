@@ -268,6 +268,43 @@ func TestApplyMarksNoPairOfAnotherConversationAfterAGap(t *testing.T) {
 	}
 }
 
+// Context and session totals belong to the foreground conversation: a switch
+// drops them, and a late report of the old one doesn't bring them back.
+func TestApplyKeepsFiguresWithTheirConversation(t *testing.T) {
+	figures := func(id string, percent int) func(*observe.Observation) {
+		return func(o *observe.Observation) {
+			usd := float64(percent)
+			o.SessionID, o.Context, o.Session = id, &observe.Context{Size: 1000, Percent: percent, Used: -1}, &observe.Session{CostUSD: &usd}
+		}
+	}
+	shows := func(t *testing.T, r *Record, want int) {
+		t.Helper()
+		c, s := r.Observed.Context, r.Observed.Session
+		if want == 0 && (c != nil || s != nil) || want > 0 && (c == nil || s == nil || *c.Percent != want || *s.CostUSD != float64(want)) {
+			t.Fatalf("context %+v, session %+v, want %d", c, s, want)
+		}
+	}
+	r := resuming()
+	apply := func(ob observe.Observation) { r.applyDefault(result(3, observe.HealthOK, ob)) }
+	apply(line(3, 10, "SessionStart", start(convA, "resume")))
+	apply(line(3, 20, observe.StatusLine, figures(convA, 90)))
+	shows(t, r, 90)
+	apply(line(3, 30, "SessionStart", start(convB, "clear")))
+	shows(t, r, 0)
+	apply(line(3, 40, observe.StatusLine, figures(convA, 91)))
+	shows(t, r, 0)
+	apply(line(3, 50, observe.StatusLine, figures(convB, 5)))
+	shows(t, r, 5)
+	apply(line(3, 60, observe.StatusLine, figures(convA, 92)))
+	shows(t, r, 5)
+	// A report that names no conversation counts as the foreground's.
+	apply(line(3, 70, observe.StatusLine, figures("", 6)))
+	shows(t, r, 6)
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestApplyKeepsSubagentReportsOutOfBoxValues(t *testing.T) {
 	r := resuming()
 	r.applyDefault(result(3, observe.HealthOK,
@@ -1072,8 +1109,8 @@ func TestApplyClearsACodexFailureOnlyOnACompletedRequest(t *testing.T) {
 		t.Fatalf("one batch: %+v", batch.Observed)
 	}
 
-	// Nothing else recovers a failure, and a skipped recovery still takes
-	// the tokens used.
+	// Nothing else recovers a failure. A skipped recovery still takes the
+	// tokens used, unless they are another conversation's.
 	for name, ob := range map[string]observe.Observation{
 		"stateless request": request(30, convA, ""),
 		"query":             line(1, 30, observe.Query, start(convA, "")),
@@ -1087,8 +1124,8 @@ func TestApplyClearsACodexFailureOnlyOnACompletedRequest(t *testing.T) {
 		if kind(r) != observe.StateFailed {
 			t.Fatalf("%s recovered the failure: %+v", name, r.Observed.State)
 		}
-		if strings.HasSuffix(name, "session") && (r.Observed.Context == nil || *r.Observed.Context.Used != 30) {
-			t.Fatalf("%s: the tokens used are kept: %+v", name, r.Observed.Context)
+		if want := map[string]int64{"no session": 30, "other session": 20}[name]; want > 0 && (r.Observed.Context == nil || *r.Observed.Context.Used != want) {
+			t.Fatalf("%s: want %d tokens used: %+v", name, want, r.Observed.Context)
 		}
 	}
 	old := codex(t)

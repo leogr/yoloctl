@@ -83,11 +83,13 @@ is lost. [14](#source-14)
   for that notification is `waiting_permission`. The Claude adapter adds main
   prompt identity and a symbolic final failure code. The fold classifies the
   current prompt through its profile. [9](#source-9)
+- Context and session totals belong to the foreground conversation. A switch
+  drops them with the pair and the last turn, and a report that names another
+  conversation sets neither. The plan and the version stay.
 - Health is the worst read of the generation and never changes an outcome.
 - Each fold notes, in memory only, whether a newly applied status line set the
-  model with effort, the context or the session totals. Another foreground
-  conversation clears the last two notes, and a read with a break behind its
-  start clears all. After a `gap` only noted groups count as current in the
+  model with effort, the context or the session totals. A read with a break
+  behind its start clears the notes. After a `gap` only noted groups count as current in the
   chat, and only a noted pair is compared; the record, a later resume and a
   stopped view don't use the notes. A query, a hook line and an OpenCode
   snapshot set none, since another conversation can be in front since the lost

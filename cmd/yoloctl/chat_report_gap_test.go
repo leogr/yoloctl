@@ -293,3 +293,29 @@ func TestCodexShowsNoAnswerAboutTheOldConversationAfterAGap(t *testing.T) {
 	g.read(observe.HealthOK, used, query("newer", "max"))
 	g.shows("a later answer", "", "", "")
 }
+
+// Context and cost belong to one conversation. After a switch the member list
+// shows the new one's own, or none.
+func TestASwitchDropsTheContextAndCostOfTheOldConversation(t *testing.T) {
+	const next = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+	g := newGapBox(t, "claude", agentsession.KindAssign)
+	id := g.load().Assigned.ID
+	g.read(observe.HealthOK, observe.Observation{Event: "SessionStart", SessionID: id, Source: "startup"}, withFigures(statusOf(id, "first", "max"), 90, 12))
+	g.fold()
+	check := func(when, model string, percent int, usd float64) {
+		t.Helper()
+		for _, live := range []bool{true, false} {
+			rt := participantRuntime(g.view(live))
+			if rt.Model.Value != model || (rt.Context != nil) != (percent > 0) || (rt.Session != nil) != (percent > 0) {
+				t.Errorf("%s, live %v: model %q, context %+v, session %+v", when, live, rt.Model.Value, rt.Context, rt.Session)
+			} else if percent > 0 && (rt.Context.Percent != percent || *rt.Session.CostUSD != usd) {
+				t.Errorf("%s, live %v: %d%% and $%v, want %d%% and $%v", when, live, rt.Context.Percent, *rt.Session.CostUSD, percent, usd)
+			}
+		}
+	}
+	check("before the switch", "first", 90, 12)
+	g.read(observe.HealthOK, statusOf(next, "second", "max"))
+	check("a switch without figures", "second", 0, 0)
+	g.read(observe.HealthOK, withFigures(statusOf(next, "second", "max"), 5, 0.5))
+	check("a switch with its own figures", "second", 5, 0.5)
+}
