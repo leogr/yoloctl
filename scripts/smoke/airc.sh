@@ -52,7 +52,7 @@ in_box test -f /home/sandbox/.agents/skills/airc/SKILL.md
 # The pinned AIRC ships the opt-in Codex wait-for-idle route beside the default
 # one; nothing here selects it.
 in_box sh -c 'airc-codex --help | grep -q -- --wait-for-idle && airc-codex --help | grep -q -- --idle-timeout'
-in_box sh -c 'airc subscribe --help | grep -q "0 sets no deadline"'
+in_box sh -c 'airc --state-dir /tmp/airc-help subscribe --help | grep -q "0 sets no deadline"'
 in_box grep -q '^## Optional wait for idle' /etc/codex/skills/airc/references/codex.md
 # Packaging exposes the new route and its recovery recipe without activating it
 # or addressing any existing Codex conversation.

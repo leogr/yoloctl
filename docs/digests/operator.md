@@ -154,7 +154,7 @@ the receipts of its child admissions in that controller generation. [33](#source
 16. <a id="source-16"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
 17. <a id="source-17"></a> [Box-use](box-use.md) — shared-agent interaction contract.
 18. <a id="source-18"></a> [Creation preset](../../cmd/yoloctl/agentbox_operator.go#L5-L37) — maintained list and `applyOperatorCreatePreset`.
-    [Chat feature](../../internal/features/airc_runtime.go#L11-L17), [AIRC installed binaries](../../internal/features/airc.go#L155-L160).
+    [Chat feature](../../internal/features/airc_runtime.go#L11-L17), [AIRC installed binaries](../../internal/features/airc.go#L160-L165).
 19. <a id="source-19"></a> [Create command](../../cmd/yoloctl/agentbox.go#L1182-L1394) — shared handler, validation, workdir and flag registration.
 20. <a id="source-20"></a> [Preset regressions](../../cmd/yoloctl/agentbox_operator_test.go#L17) — decoded controller requests, saved settings, validation and real Cobra completion.
 21. <a id="source-21"></a> [Operator chat boundary](operator-chat.md) — allowed administration, participation and protected human server.

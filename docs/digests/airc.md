@@ -79,7 +79,9 @@ resolve command, `airc artifact resolve ID` queries that saved upload.
 leaf. A read-only selector chooses one store for the current membership.
 The launcher, controller, Pi and OpenCode use that selection. A delivery
 keeps it for the subscriber's lifetime. Explicit `--state-dir` before the first `--` selects
-independent CLI state. [28](#source-28) [29](#source-29) [30](#source-30)
+independent CLI state. When the managed config can't be read, a call that starts
+with an option runs as called, so a box that is not enrolled can use
+`airc --config FILE`. [28](#source-28) [29](#source-29) [30](#source-30)
 [31](#source-31) [43](#source-43)
 
 [FACT] A fixed participant receives the stable `YOLOCTL_CHAT_CONFIG` path at
@@ -130,7 +132,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 ## Sources
 
-1. <a id="source-1"></a> [AIRC installer](../../internal/features/airc.go#L136-L186) — `aircInstallDockerfile` and archive selection, verification and extraction.
+1. <a id="source-1"></a> [AIRC installer](../../internal/features/airc.go#L141-L191) — `aircInstallDockerfile` and archive selection, verification and extraction.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L101) — feature registry; `Lookup` and `removedFeatures` at L313–L348.
 3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — repository, release tag, source commit and archive SHA-256s.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
@@ -162,8 +164,8 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 26. <a id="source-26"></a> [Upstream delivery contracts](airc-upstream.md) — optional app-server start/steer, durable replay protection and approval-routing limit.
 
 27. <a id="source-27"></a> [AIRC schema 11 store](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/store.rs#L125-L187) — transactional schema upgrades through 11 and newer-schema refusal.
-28. <a id="source-28"></a> [Managed client launcher installation](../../internal/features/airc.go#L136-L186) — installer L136–172, unconditional launcher and PATH setup L175–186.
-29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L220-L306) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls.
+28. <a id="source-28"></a> [Managed client launcher installation](../../internal/features/airc.go#L141-L191) — installer L136–172, unconditional launcher and PATH setup L175–186.
+29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L220-L306) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls. `TestAIRCLauncherRunsManualClientsOnlyWithoutAMembership`.
 30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L298-L321) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.
 
 31. <a id="source-31"></a> [Mounted rc.3 reconnect fixture](../../cmd/yoloctl/chat_participation_airc_test.go#L479) — real AIRC client, server and image wrapper with box paths mapped to temporary directories.

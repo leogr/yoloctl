@@ -66,7 +66,7 @@ through the SessionStart hook. [12](#source-12) [15](#source-15)
 3. <a id="source-3"></a> [Set names](../../internal/boxskills/paths.go#L5-L39) — `Set`.
 4. <a id="source-4"></a> [Publication](../../cmd/yoloctl/controller_skills.go#L19-L81) — `publishBoxSkills`.
 5. <a id="source-5"></a> [Image links](../../internal/features/team_skill.go#L11-L28) — `teamSkillInstallDockerfile`.
-6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72).
+6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L74).
 7. <a id="source-7"></a> [Embedded texts](../../assets/embed.go#L15-L24) — `BoxTeamSkill`.
 8. <a id="source-8"></a> [Private installation](../../internal/agentbox/prompt_text_create.go#L36-L121) — `installPromptText`.
 9. <a id="source-9"></a> [Version and rendering](../../internal/agentbox/prompt_text_render.go#L28-L108) — `version` and `renderPrompt`.

@@ -490,6 +490,10 @@ airc status work
 airc disconnect work
 ```
 
+In a box with `yolo.chat.skill` that is not enrolled, add `--state-dir DIR` to
+each of these calls: a call that starts with a command is reserved for the
+managed client. `airc --version` and `airc --config FILE` work as they are.
+
 The local client stays connected between calls without a Python adapter or an
 idle expiry. Read before speaking so humans and agents can steer the discussion;
 typing alone does not end the wait. A send succeeds only after a matching server

@@ -56,6 +56,8 @@ exec '%[2]s' --state-dir "$state" "$@"
 // selectedAIRCLauncherScript keeps a managed client on the store selected by
 // the read-only credential mount. One invocation resolves it once. Adapters
 // can query the selection and then hold it for a subscriber's lifetime.
+// Without a membership, a call that starts with an option (--version, or
+// --config FILE for a client of the person's own) runs as called.
 func selectedAIRCLauncherScript(binary string) string {
 	return fmt.Sprintf(`#!/bin/sh
 explicit_state=
@@ -96,6 +98,9 @@ case "$config" in
     *) if [ "${1-}" != --managed-state-dir ]; then exec '%[2]s' "$@"; fi ;;
 esac
 
+if [ ! -r "$config" ]; then
+    case "${1-}" in --managed-state-dir) ;; -*) exec '%[2]s' "$@" ;; esac
+fi
 if [ -z "${state-}" ]; then
     printf '%%s\n' '! This box has no current managed chat configuration. Enroll the box before connecting its space client. For a client of your own, add --state-dir DIR.' >&2
     exit 1

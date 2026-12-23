@@ -82,7 +82,7 @@ server. [10](#source-10) [12](#source-12)
 5. <a id="source-5"></a> [Plugin folders](https://github.com/anomalyco/opencode/blob/bd15a6c20e7fc1af357e209f5627f184e644c40c/services/site/src/docs/content/build/plugins/index.mdx#L83-L86) — one entry loads every part.
 6. <a id="source-6"></a> [Registered tools](../../internal/features/opencode-delivery-server.mjs#L399-L434) — screen RPC, `airc_listen_here` and `airc_stop_listening`.
 7. <a id="source-7"></a> [AIRC rc.10 delivery contract](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1009-L1035) — sink and acceptance.
-8. <a id="source-8"></a> [Shared AIRC image recipe](../../internal/features/airc.go#L140-L188) — install entry point.
+8. <a id="source-8"></a> [Shared AIRC image recipe](../../internal/features/airc.go#L145-L193) — install entry point.
 9. <a id="source-9"></a> [Untracked agent launch](../../cmd/yoloctl/session_client.go#L1035-L1069).
 10. <a id="source-10"></a> [Saving a prompt](https://github.com/anomalyco/opencode/blob/bd15a6c20e7fc1af357e209f5627f184e644c40c/packages/core/src/session/session.ts#L175-L212) — admission, then the wake.
 11. <a id="source-11"></a> [Taking waiting messages](https://github.com/anomalyco/opencode/blob/bd15a6c20e7fc1af357e209f5627f184e644c40c/packages/core/src/session/inbox.ts#L562-L579) — `plan`.

@@ -139,7 +139,7 @@ replacement open and requests at most one restart and one kickoff.
 8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L108-L324) — `piAIRCListener`: delivery (`accept`, `message_start`), session shutdown and the explicit native command.
 9. <a id="source-9"></a> [Native holder withdrawal](../../cmd/yoloctl/agentbox_destroy_holder.go#L41) — `new-session` rechecks the selected holder between inventory and the stop acknowledgement.
 10. <a id="source-10"></a> [Idle proof](../../cmd/yoloctl/recipe_new_session_restart.go#L273) — `buildNewSessionStopCheck` compares the last input, screen and current native activity where used.
-11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L74) — passes the session ID into the packaged monitor's argv.
+11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L76) — passes the session ID into the packaged monitor's argv.
 12. <a id="source-12"></a> [OpenCode launch lookup](../../cmd/yoloctl/recipe_run.go#L480-L491) — `verifiedRecipeLaunch` verifies the holder independently of the fresh root's first prompt.
 13. <a id="source-13"></a> [Draft proof](../../internal/recipe/terminal.go#L245-L346) — recognizes the composer by its qualified borders and checks the exact draft and peer input.
 14. <a id="source-14"></a> [Exact recipe attach](../../cmd/yoloctl/chat_attach.go#L185-L193) — applies the fresh OpenCode note rule while matching the running generation and holder.
