@@ -246,6 +246,43 @@ func TestFollowCompletionUsesVMListAndNeverHostFallback(t *testing.T) {
 		t.Fatal("unavailable VM fell back to host", out, directive)
 	}
 }
+
+// Cobra trims every candidate it prints. A name with a space at its end would
+// arrive as the name of another file, so completion leaves it out.
+func TestCompletionLeavesOutNamesThatCobraWouldTrim(t *testing.T) {
+	followSeams(t)
+	root := t.TempDir()
+	for _, name := range []string{"notes", "notes ", "notes\u00a0", "notes a"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(root, "notes dir "), 0700); err != nil {
+		t.Fatal(err)
+	}
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{Roots: []string{root}}, nil
+	}
+	followCommand = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, "printf", "%s", `{"entries":["notes","notes ","notes\u00a0","notes a","notes dir /"]}`)
+	}
+	for _, source := range [][]string{{"--host"}, {"--space", "fixed"}} {
+		var out bytes.Buffer
+		top := &cobra.Command{Use: "yoloctl"}
+		top.AddCommand(newFollowCmd())
+		top.SetOut(&out)
+		top.SetErr(io.Discard)
+		top.SetArgs(append(append([]string{cobra.ShellCompRequestCmd, "follow"}, source...), root+"/notes"))
+		if err := top.ExecuteContext(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		want := []string{root + "/notes", root + "/notes a", root + "/notes dir /"}
+		if got := lines[:len(lines)-1]; !slices.Equal(got, want) {
+			t.Errorf("%s offers %q, want %q", source[0], got, want)
+		}
+	}
+}
 func TestFollowCompletionKeepsGrantRootsWithoutWorkdirAndHostIsExplicit(t *testing.T) {
 	followSeams(t)
 	root := t.TempDir()

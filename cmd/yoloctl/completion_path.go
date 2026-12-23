@@ -137,10 +137,7 @@ func listPathCandidatesMatching(
 		if isDir {
 			cand += "/"
 		}
-		// Cobra's line protocol reserves TAB for descriptions and LF/CR for
-		// record framing. Such host filenames remain usable when typed manually,
-		// but cannot be represented safely as completion candidates.
-		if strings.ContainsAny(cand, "\t\r\n") {
+		if !completable(cand) {
 			continue
 		}
 		if isDir {
@@ -170,6 +167,14 @@ func listPathCandidatesMatching(
 	return out, directive
 }
 
+// completable reports whether Cobra's line protocol can carry cand. It reserves
+// TAB for descriptions and LF/CR for record framing, and trims the ends, so a
+// name with a space there would arrive as another file's. Such names remain
+// usable when typed in a shell.
+func completable(cand string) bool {
+	return !strings.ContainsAny(cand, "\t\r\n") && strings.TrimSpace(cand) == cand
+}
+
 // seedRootCandidates offers the grant roots themselves for an empty token,
 // each with a trailing "/" so accepting one continues completion inside it.
 func seedRootCandidates(roots []rootCandidate) []cobra.Completion {
@@ -177,7 +182,7 @@ func seedRootCandidates(roots []rootCandidate) []cobra.Completion {
 	out := make([]cobra.Completion, 0, len(roots))
 	for _, r := range roots {
 		value := pathWithTrailingSeparator(r.path)
-		if seen[r.path] || strings.ContainsAny(value, "\t\r\n") {
+		if seen[r.path] || !completable(value) {
 			continue
 		}
 		seen[r.path] = true

@@ -516,6 +516,9 @@ func completeFollowPaths(cmd *cobra.Command, args []string, token string) ([]cob
 		}
 		for _, entry := range entries {
 			value := literalParent + entry
+			if !completable(value) {
+				continue
+			}
 			if !seen[value] {
 				seen[value] = true
 				out = append(out, value)

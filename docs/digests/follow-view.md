@@ -58,7 +58,9 @@ handles, while listing opens only the selected directory for reading. A refusal
 suggests a direct path within a current grant. Host mode uses ordinary symlink
 semantics but refuses nonregular files. VM completion with an empty token offers merged relative children of the same search bases, followed by the absolute grant roots. Typed
 relative prefixes keep their spelling, and a leading dot in the current
-component reveals hidden names. Selecting an absolute grant root lists
+component reveals hidden names. VM and host completion leave out names that
+Cobra cannot carry: with a tab or line break, or with a space at an end, which
+it trims. Selecting an absolute grant root lists
 its guest children. A directory read error fails the listing. Completion uses
 up to 512 guest directory entries, a
 two-second timeout and `NoFileComp` on success or error. Workdir resolution
@@ -185,7 +187,7 @@ and light themes. [7](#source-7) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L79) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
+1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L79) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`; `completable` in completion_path.go. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
 2. <a id="source-2"></a> [Sources and transport](../../internal/followview/source.go#L26) — limits, `HostReader.Read`, `VMReader.readOnce`, `VMReader.call`, `Within`.
 3. <a id="source-3"></a> [VM descriptor reader](../../internal/followview/guest.go#L1) — `IsGuestReader`, `guestBudget`, `watchdog`, `serveGuest`, `guestAnswer`, `guestOpen`, `guestList`, `guestProbe`; `snapshotOpen` in source.go is shared with `HostReader.Read`; dispatch in cmd/yoloctl/main.go; guest_test.go.
 4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L182) — `renderFile`, `jobs`, `Model.request`, `Model.Update`, paused_growth_test.go, `scroll`, `sameTopRow`, `fileLineStarts`, `anchorOffset`, `captureAnchor`, `placeAnchor`, window_anchor_test.go, wrapped_anchor_test.go, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
