@@ -204,7 +204,7 @@ export function piAIRCListener(pi, report) {
     }
     const previous = globalThis[kept];
     delete globalThis[kept];
-    if (previous) void listen(previous.wake, ctx, previous.pid).catch(() => {});
+    if (previous) void listen(previous.wake, ctx, previous.pid, true).catch(() => {});
     report(ctx, observed());
   });
 
@@ -229,11 +229,18 @@ export function piAIRCListener(pi, report) {
         return { state: stopped ? "stopped" : "invalid" };
       }
     };
+    // The client can give no usable answer for a while, for example while its
+    // worker restarts. Nobody arms the listener again after a switch, so it asks
+    // again while the box still has the membership it started with.
+    const enrolled = () => access(process.env.YOLOCTL_CHAT_CONFIG).then(() => true, () => false);
+    const unanswered = async answer => active.switched && answer.state === "invalid" && await enrolled();
     let before = await status();
-    // The client can list the subscriber that this one replaces for a moment
-    // after its process ended.
-    while (before.consumer && before.consumer.pid === active.replaces) {
-      await sleep(100, undefined, { signal });
+    for (;;) {
+      // The client can list the subscriber that this one replaces for a moment
+      // after its process ended.
+      if (before.consumer && before.consumer.pid === active.replaces) await sleep(100, undefined, { signal });
+      else if (await unanswered(before)) await sleep(1000, undefined, { signal });
+      else break;
       before = await status();
     }
     if (before.state !== "connected") throw new Error(before.state === "stopped" ? stoppedClient : invalidStatus);
@@ -263,6 +270,10 @@ export function piAIRCListener(pi, report) {
       signal.throwIfAborted();
       // The subscriber's first batch can already be in flight here.
       const now = await status();
+      if (await unanswered(now)) {
+        await sleep(1000, undefined, { signal });
+        continue;
+      }
       const consumer = now.consumer;
       if (now.state !== "connected" || now.account !== before.account || now.waiter ||
           consumer && (consumer.kind !== "subscribe" || consumer.pid !== active.child.pid || consumer.wake !== active.wake)) {
@@ -276,8 +287,9 @@ export function piAIRCListener(pi, report) {
     }
   }
 
-  // replaces is the PID of the subscriber whose place this one takes.
-  async function listen(args, ctx, replaces) {
+  // replaces is the PID of the subscriber whose place this one takes; switched
+  // says that the listener follows the person to another conversation.
+  async function listen(args, ctx, replaces, switched) {
     if (!ready || !current || current !== sessionId(ctx)) {
       ctx.ui.notify("Connect the enrolled AIRC client and check the installed chat feature before listening.", "error");
       return;
@@ -299,7 +311,7 @@ export function piAIRCListener(pi, report) {
       return;
     }
     const wake = requested || (process.env.AIRC_DELIVERY_WAKE === "messages" ? "messages" : "mentions");
-    const active = { session: current, wake, replaces, stop: new AbortController(), sockets: new Set() };
+    const active = { session: current, wake, replaces, switched, stop: new AbortController(), sockets: new Set() };
     job = active;
     const signal = active.stop.signal;
     try {

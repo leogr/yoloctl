@@ -136,7 +136,7 @@ replacement open and requests at most one restart and one kickoff.
 5. <a id="source-5"></a> [Runner](../../internal/recipe/new_session.go#L40-L118) — guarded restart and arming, partial results and restart effect reporting.
 6. <a id="source-6"></a> [Confined process proof](../../helpers/agent-observe/src/new_session.rs#L102-L168) — managed Claude, Codex and agy AIRC process checks.
 7. <a id="source-7"></a> [OpenCode subscriber](../../internal/features/opencode-delivery-server.mjs#L254) — registration evidence after Listen.
-8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L108-L324) — `piAIRCListener`: delivery (`accept`, `message_start`), session shutdown and the explicit native command.
+8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L108-L336) — `piAIRCListener`: delivery (`accept`, `message_start`), session shutdown and the explicit native command.
 9. <a id="source-9"></a> [Native holder withdrawal](../../cmd/yoloctl/agentbox_destroy_holder.go#L41) — `new-session` rechecks the selected holder between inventory and the stop acknowledgement.
 10. <a id="source-10"></a> [Idle proof](../../cmd/yoloctl/recipe_new_session_restart.go#L273) — `buildNewSessionStopCheck` compares the last input, screen and current native activity where used.
 11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L76) — passes the session ID into the packaged monitor's argv.

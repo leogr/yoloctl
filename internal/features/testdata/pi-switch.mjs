@@ -103,6 +103,85 @@ try {
   }
   assert.deepEqual(seen, { resume: "messages", fork: "messages", reload: "messages", new: "messages" }, "the listener's mode after each switch");
 
+  const unusable = () => writeFile(at("mode"), "unavailable");
+  const usable = () => rm(at("mode"));
+  // The live conversation has read more unusable answers and goes on.
+  async function asksAgain() {
+    const reads = await calls("status-calls");
+    while (await calls("status-calls") < reads + 2) {
+      assert.deepEqual(live.notices, [], "an unusable answer ended the listener");
+      await sleep(20);
+    }
+  }
+  async function listens() {
+    live = await open("startup", "original");
+    await live.listen("messages");
+    assert.equal(await listening(), "messages", `before a switch: ${live.notices}`);
+    return calls("subscribe-calls");
+  }
+
+  // The client gives no usable answer for a while: before the new subscriber
+  // starts, also across a second switch.
+  let subscribers = await listens();
+  await live.close("new");
+  await unusable();
+  live = await open("new", "other");
+  await asksAgain();
+  await live.close("resume");
+  live = await open("resume", "third");
+  await asksAgain();
+  await usable();
+  assert.equal(await listening(), "messages");
+  assert.equal(await calls("subscribe-calls"), subscribers + 1, "one subscriber after the unusable answers");
+  await live.close("quit");
+
+  // And while the new subscriber registers.
+  subscribers = await listens();
+  await live.close("new");
+  await writeFile(at("pause-row-published"), "");
+  live = await open("new", "other");
+  while (!(await readFile(at("paused-row-published"), "utf8").then(() => true, () => false))) await poll(20);
+  await unusable();
+  await asksAgain();
+  await usable();
+  await rm(at("pause-row-published"));
+  assert.equal(await listening(), "messages");
+  assert.equal(await calls("subscribe-calls"), subscribers + 1, "the same subscriber after the unusable answers");
+  await live.close("quit");
+
+  // A withdrawn membership ends the asking. So does a usable answer from a
+  // stopped or occupied client, and no subscriber starts.
+  const ends = async (reason, act, store = at("store")) => {
+    subscribers = await listens();
+    await live.close("new");
+    await unusable();
+    live = await open("new", "other");
+    await asksAgain();
+    await act();
+    for (let i = 0; i < 100 && !live.notices.length; i++) await sleep(50);
+    assert.deepEqual(live.notices.map(text => text.startsWith(`AIRC listener could not start: ${reason}`)), [true], `${reason}: ${live.notices}`);
+    await usable();
+    await writeFile(at("selected-store"), store);
+    const reads = await calls("status-calls");
+    await sleep(1500);
+    assert.equal(await calls("status-calls"), reads, `${reason}: the listener still asks`);
+    assert.equal(await calls("subscribe-calls"), subscribers, `${reason}: a new subscriber`);
+    // The person can listen again in the same conversation.
+    await live.listen("messages");
+    assert.equal(await listening(), "messages", `${reason}: ${live.notices}`);
+    assert.equal(JSON.parse(await readFile(at("lease"), "utf8")).store, store);
+    await live.close("quit");
+  };
+  await ends("the client returned invalid listener status", () => rm(at("selected-store")));
+  for (const [mode, reason] of [["stopped", "the client is stopped"], ["occupied", "another listener owns this client"]]) {
+    await ends(reason, () => writeFile(at("mode"), mode));
+  }
+
+  // A new membership has a store of its own. The old one is not asked again.
+  await ends("the client returned invalid listener status",
+    () => writeFile(at("selected-store"), at("new-store")), at("new-store"));
+  await writeFile(at("selected-store"), at("store"));
+
   // A switch that cannot listen again says so.
   live = await open("startup", "original");
   await live.listen("messages");

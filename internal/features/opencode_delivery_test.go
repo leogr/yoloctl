@@ -46,8 +46,8 @@ func TestSelectedChatStoreReplacesEveryFixedOne(t *testing.T) {
 			[]string{"storeRoot", "clientState", " aircArgs", "...aircArgs"},
 			[]string{`["--managed-state-dir"]`, `join(job.store, "space")`, `[...job.aircArgs, "subscribe"`, `[...job.aircArgs, "status"`}},
 		"Pi": {piAIRCListener, selectedPiListener(),
-			[]string{"stores", "(store, "},
-			[]string{`["--managed-state-dir"]`, `join(active.store, "space")`, `[...args, "subscribe"`, `[...args, "status"`}},
+			[]string{"stores", "(store, ", "access(process.env.YOLOCTL_CHAT_CONFIG)"},
+			[]string{`["--managed-state-dir"]`, `join(active.store, "space")`, `stdout.trimEnd() === active.store`, `[...args, "subscribe"`, `[...args, "status"`}},
 	} {
 		for _, text := range plugin.gone {
 			if !strings.Contains(string(plugin.source), text) {

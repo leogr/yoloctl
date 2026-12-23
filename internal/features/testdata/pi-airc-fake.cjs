@@ -4,8 +4,9 @@
 //   account   the client's account (default: test)
 //   delivery  the status delivery row (default: no pending batch)
 //   mode      stopped, occupied, waiter, unknown-waiter, account, fail,
-//             fail-stopped (AIRC's reply with no saved state: stdout, exit 1)
-//             or fail-stopped-stderr
+//             unavailable (AIRC's reply while the client's worker starts,
+//             stops or does not answer), fail-stopped (its reply with no
+//             saved state: stdout, exit 1) or fail-stopped-stderr
 //   lease     the live subscriber's registration, published complete
 //   since     replaces the registration time that status prints
 //   first     a batch the subscriber delivers as soon as it registers
@@ -76,6 +77,11 @@ async function status() {
       "Previous connection ended without a recorded shutdown; inspect pending send receipts before retrying.\n" +
       delivery + "\nReconnect explicitly: airc connect SESSION --config FILE. Nothing will be resent.\n" +
       "waiter: unknown (worker not running)\n");
+    return;
+  }
+  if (mode === "unavailable") {
+    process.stdout.write("! Session is starting/stopping or unavailable; saved state follows.\n" +
+      `connected; pi(${account}); epoch=fixture; unread=0\n${delivery}\nwaiter: unknown (worker unavailable)\n`);
     return;
   }
   const live = lease && JSON.parse(lease);
