@@ -174,7 +174,7 @@ func mustSpaceBundleDir(t *testing.T, name string) string {
 }
 
 func TestSpaceSetResourcesRefusesInvalidOrLiveState(t *testing.T) {
-	for _, scenario := range []string{"Running", "Paused", "Starting", "unknown", "missing", "lookup-error", "invalid-cpu", "auto-cpu", "invalid-memory", "empty", "pending-import", "pending-init"} {
+	for _, scenario := range []string{"Running", "Paused", "Starting", "unknown", "missing", "lookup-error", "invalid-cpu", "auto-cpu", "invalid-memory", "empty", "pending-import-disk", "pending-import-image", "pending-init"} {
 		t.Run(scenario, func(t *testing.T) {
 			boot, applied := resourceSpaceFixture(t)
 			args := []string{"space", "set", "dev", "--memory", "8GiB"}
@@ -188,8 +188,13 @@ func TestSpaceSetResourcesRefusesInvalidOrLiveState(t *testing.T) {
 				args = []string{"space", "set", "dev", "--memory", "wrong"}
 			case "empty":
 				args = []string{"space", "set", "dev"}
-			case "pending-import":
+			case "pending-import-disk", "pending-import-image":
 				boot.Import = &spaceconfig.ImportState{SHA256: strings.Repeat("a", 64), Size: 1}
+				if scenario == "pending-import-disk" {
+					args = append(args, "--disk", "50GiB")
+				} else {
+					args = append(args, "--image-layer-compression", "gzip")
+				}
 				if err := boot.Save(); err != nil {
 					t.Fatal(err)
 				}
@@ -218,6 +223,56 @@ func TestSpaceSetResourcesRefusesInvalidOrLiveState(t *testing.T) {
 				t.Fatalf("refusal mutated state: %v, %v", err, *applied)
 			}
 		})
+	}
+}
+
+// An archive from a bigger computer keeps its size, and its VM never boots
+// here. A smaller size is the only change an unfinished import takes.
+func TestSpaceSetMakesAnUnfinishedImportSmaller(t *testing.T) {
+	boot, applied := resourceSpaceFixture(t)
+	boot.Initializing, boot.DiskUUID = true, ""
+	boot.Import = &spaceconfig.ImportState{SHA256: strings.Repeat("a", 64), Size: 1}
+	if err := boot.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := resourceCommand(t, "space", "set", "dev", "--cpus", "2", "--memory", "3GiB"); err != nil {
+		t.Fatal(err)
+	}
+	want := *boot
+	want.VM.CPUs, want.VM.Memory = 2, "3GiB"
+	after, err := spaceconfig.LoadBootstrap("dev")
+	if err != nil || !reflect.DeepEqual(&want, after) || len(*applied) != 1 {
+		t.Fatalf("%v, applied %v\nwant %+v\ngot  %+v", err, *applied, want, after)
+	}
+	lookupResourceSpace = func(context.Context, string) (vmapi.Instance, bool, error) {
+		return vmapi.Instance{Name: "dev", Status: "Running"}, true, nil
+	}
+	if err := resourceCommand(t, "space", "set", "dev", "--cpus", "1"); err == nil || len(*applied) != 1 {
+		t.Fatalf("changed the size of a running VM: %v", err)
+	}
+}
+
+// The advice after a failed import start is one that space set accepts.
+func TestImportStartErrorAdvisesASmallerSpaceOnlyWithAStoppedVM(t *testing.T) {
+	boot, _ := resourceSpaceFixture(t)
+	for _, c := range []struct {
+		name, status string
+		err          error
+		smaller      bool
+	}{
+		{"no VM", "", nil, false},
+		{"stopped", "Stopped", nil, true},
+		{"running", "Running", nil, false},
+		{"unknown", "Stopped", errors.New("lookup failed"), false},
+	} {
+		lookupResourceSpace = func(context.Context, string) (vmapi.Instance, bool, error) {
+			return vmapi.Instance{Name: "dev", Status: c.status}, c.status != "", c.err
+		}
+		cause := errors.New("start failed")
+		err := importStartError(t.Context(), boot, cause)
+		if !errors.Is(err, cause) || strings.Contains(err.Error(), "space set dev --cpus") != c.smaller || !strings.Contains(err.Error(), "space start dev") {
+			t.Errorf("%s: %v", c.name, err)
+		}
 	}
 }
 

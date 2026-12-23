@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,8 +51,9 @@ func askedCommand(t *testing.T, scenario string) error {
 	switch scenario {
 	case "install":
 		home, bin, link := shellFixture(t)
+		before := diskTree(t, home)
 		err := installShellSteps(ctx, installOut{w: io.Discard}, bin, link, shellRequest{interactive: true, apply: true, completion: true, in: os.Stdin, prompt: os.Stderr})
-		if left, _ := os.ReadDir(home); len(left) != 1 { // .local, from the fixture
+		if !maps.Equal(before, diskTree(t, home)) {
 			return effect
 		}
 		return err

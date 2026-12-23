@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -33,10 +34,95 @@ func TestInstallShellSetupFiles(t *testing.T) {
 		if c.key != "" {
 			env[c.key] = c.value
 		}
-		got, ok := installShellSetup(c.shell, home, getenv)
+		got, ok := installShellSetup("linux", c.shell, home, getenv)
 		if ok != c.ok || ok && (got.RC != c.rc || got.Completion != c.completion) {
 			t.Errorf("%s %s=%s: %+v %v", c.shell, c.key, c.value, got, ok)
 		}
+	}
+}
+
+// Terminals on a Mac start login shells: bash reads one login file there, and
+// ~/.bashrc only when that file names it.
+func TestInstallShellSetupUsesTheBashLoginFileOnAMac(t *testing.T) {
+	for _, c := range []struct {
+		name, goos string
+		files      map[string]string
+		want       string
+	}{
+		{"linux", "linux", map[string]string{".bash_profile": "", ".bashrc": ""}, ".bashrc"},
+		{"none", "darwin", nil, ".bash_profile"},
+		{"only bashrc, which a login shell skips", "darwin", map[string]string{".bashrc": ""}, ".bash_profile"},
+		{"the first that exists", "darwin", map[string]string{".bash_login": "", ".profile": ""}, ".bash_login"},
+		{"a new .bash_profile would hide .profile", "darwin", map[string]string{".profile": ""}, ".profile"},
+		{"login file reads bashrc", "darwin", map[string]string{".bash_profile": "export A=1\n[ -r ~/.bashrc ] && . ~/.bashrc\n"}, ".bashrc"},
+		{"in an if, quoted", "darwin", map[string]string{".bash_profile": "if [ -f \"$HOME/.bashrc\" ]; then\n\tsource \"${HOME}/.bashrc\"; fi"}, ".bashrc"},
+		{"only the variable quoted", "darwin", map[string]string{".bash_profile": ". \"$HOME\"/.bashrc\n"}, ".bashrc"},
+		{"an if on one line", "darwin", map[string]string{".bash_profile": "if [ -f ~/.bashrc ]; then . ~/.bashrc; fi\n"}, ".bashrc"},
+		{"two tests", "darwin", map[string]string{".bash_profile": "[ -n \"$PS1\" ] && test -r ~/.bashrc && source ~/.bashrc\n"}, ".bashrc"},
+		{"only printed", "darwin", map[string]string{".bash_profile": "echo source ~/.bashrc\n"}, ".bash_profile"},
+		{"only printed, quoted", "darwin", map[string]string{".bash_profile": "echo \"Run source ~/.bashrc to load tools\"; echo 'or; . ~/.bashrc'\n"}, ".bash_profile"},
+		{"only printed after a test", "darwin", map[string]string{".bash_profile": "[ -f ~/.bashrc ] && echo . ~/.bashrc\n"}, ".bash_profile"},
+		{"only a comment", "darwin", map[string]string{".bash_profile": "# source ~/.bashrc\n"}, ".bash_profile"},
+		{"a comment after a command", "darwin", map[string]string{".bash_profile": "export A=1 # . ~/.bashrc\n"}, ".bash_profile"},
+		{"a mention", "darwin", map[string]string{".bash_profile": "alias rc='vi ~/.bashrc'\n[ -f ~/.bashrc ]\n"}, ".bash_profile"},
+		{"another file", "darwin", map[string]string{".bash_profile": ". ~/.bashrc.local\n"}, ".bash_profile"},
+	} {
+		home := t.TempDir()
+		for name, content := range c.files {
+			if err := os.WriteFile(filepath.Join(home, name), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, ok := installShellSetup(c.goos, "/bin/bash", home, func(string) string { return "" })
+		if want := filepath.Join(home, c.want); !ok || got.RC != want || got.Completion != want {
+			t.Errorf("%s: %+v %v, want %s", c.name, got, ok, want)
+		}
+	}
+}
+
+// The blocks work in a login bash, as a Mac's terminal starts it. In ~/.profile
+// they don't disturb a plain sh.
+func TestInstallShellBlocksWorkInABashLoginShell(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash unavailable")
+	}
+	for _, file := range []string{"", ".profile"} {
+		t.Run("with "+file, func(t *testing.T) {
+			home := t.TempDir()
+			bin := filepath.Join(home, ".local", "bin")
+			link := filepath.Join(bin, "yoloctl")
+			if err := os.MkdirAll(bin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(link, []byte("#!/bin/sh\necho 'complete -W fake yoloctl'\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if file != "" {
+				if err := os.WriteFile(filepath.Join(home, file), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			setup, _ := installShellSetup("darwin", bash, home, func(string) string { return "" })
+			if err := errors.Join(addBlock(setup.RC, "PATH", pathBlockBody("bash", "$HOME/.local/bin")),
+				addBlock(setup.Completion, "completion", setup.completionBody(link))); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(bash, "-l", "-c", `echo "$PATH"; complete -p yoloctl`)
+			cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin"}
+			raw, err := cmd.CombinedOutput()
+			if err != nil || !strings.Contains(string(raw), bin+":") || !strings.Contains(string(raw), "complete -W 'fake' yoloctl") {
+				t.Fatalf("login bash: %v\n%s", err, raw)
+			}
+			if file == "" {
+				return
+			}
+			cmd = exec.Command("/bin/sh", "-c", `unset BASH_VERSION; . "$HOME/.profile"; echo "$PATH"`)
+			cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin"}
+			if raw, err := cmd.CombinedOutput(); err != nil || string(raw) != bin+":/usr/bin:/bin\n" {
+				t.Fatalf("sh: %v\n%s", err, raw)
+			}
+		})
 	}
 }
 
@@ -136,6 +222,10 @@ func shellFixture(t *testing.T) (home, bin, link string) {
 		t.Fatal(err)
 	}
 	link = filepath.Join(bin, "yoloctl")
+	// Also on a Mac bash then gets its blocks in ~/.bashrc.
+	if err := os.WriteFile(filepath.Join(home, ".bash_profile"), []byte(". ~/.bashrc\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("HOME", home)
 	t.Setenv("SHELL", "/usr/bin/bash")
 	t.Setenv("PATH", "/usr/bin:/bin")
@@ -321,7 +411,7 @@ func TestInstallShellBlocksSourceInZshAndFish(t *testing.T) {
 			if err := os.WriteFile(link, []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			setup, _ := installShellSetup("/bin/"+shell, home, func(string) string { return "" })
+			setup, _ := installShellSetup(runtime.GOOS, "/bin/"+shell, home, func(string) string { return "" })
 			if err := addBlock(setup.RC, "PATH", pathBlockBody(shell, "$HOME/.local/bin")); err != nil {
 				t.Fatal(err)
 			}

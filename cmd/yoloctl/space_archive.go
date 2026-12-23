@@ -439,7 +439,7 @@ func importSpace(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("allocate import disk; recovery bootstrap retained: %w", err)
 	}
 	if err := startControllerSpace(cmd.Context(), boot, false, seed, cmd.ErrOrStderr()); err != nil {
-		return fmt.Errorf("import incomplete; new space retained; inspect then use space start %s or space destroy %s: %w", name, name, err)
+		return importStartError(cmd.Context(), boot, err)
 	}
 	if err := retireControllerSeed(name); err != nil {
 		return err
@@ -776,6 +776,16 @@ func checkImportMappings(cmd *cobra.Command, m spacearchive.Manifest, seed *cont
 		return asUserError(errors.New(text))
 	}
 	return nil
+}
+
+// importStartError words a failed first start of an import. Making the space
+// smaller is advised only while space set can do it, which needs a stopped VM.
+func importStartError(ctx context.Context, boot *spaceconfig.Bootstrap, cause error) error {
+	name := boot.Name
+	if requireResourceVMStopped(ctx, boot) == nil {
+		return fmt.Errorf("import incomplete; new space retained. If this computer is smaller than the old one, run yoloctl space set %s --cpus N --memory SIZE first. Then use space start %s, or space destroy %s to discard it: %w", name, name, name, cause)
+	}
+	return fmt.Errorf("import incomplete; new space retained; inspect then use space start %s or space destroy %s: %w", name, name, cause)
 }
 
 // mapHostPath moves a host path from the folder old to next. The account state

@@ -475,3 +475,22 @@ func TestSettingsShowTheLayoutRestore(t *testing.T) {
 		t.Fatalf("layout row %+v", row)
 	}
 }
+
+// Settings names the tui.yaml that this host really reads, in every row that
+// is changed there.
+func TestSettingsNameTheFileThatIsRead(t *testing.T) {
+	m, _ := readyModel()
+	m.opts.SettingsFile = "~/Library/Application Support/yoloctl/tui.yaml"
+	named := 0
+	for _, r := range m.settingRows() {
+		if strings.Contains(r.hint, "tui.yaml") {
+			named++
+			if !strings.Contains(r.hint, " in "+m.opts.SettingsFile) {
+				t.Errorf("%s: %s", r.id, r.hint)
+			}
+		}
+	}
+	if named != 4 {
+		t.Errorf("%d rows name the file, want 4", named)
+	}
+}

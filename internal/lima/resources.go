@@ -38,20 +38,24 @@ func (c *Client) SetInstanceResources(ctx context.Context, name string, r vmapi.
 	if found.Status != "Stopped" {
 		return fmt.Errorf("%w: Lima reports %q", vmapi.ErrNotStopped, found.Status)
 	}
-	// Even an empty first snapshot is rechecked, and an unknown VM type
-	// cannot prove its processes stopped.
-	pids, err := VMProcessIDs(name)
-	if err == nil {
-		err = RequireVMProcessesStopped(name, found.VMType, pids)
-	}
-	if err != nil {
-		return fmt.Errorf("%w: %v", vmapi.ErrNotStopped, err)
-	}
 	// The owned instance directory is read and replaced without following a
 	// symlinked lima.yaml.
 	dir, err := InstanceDir(name)
 	if err != nil {
 		return err
+	}
+	// An unknown VM type cannot prove its processes stopped. After a power loss
+	// the PID files of the ended boot are still there; only those are skipped.
+	err = requireKnownBackend(found.VMType)
+	if err == nil && !pidFilesFromPreviousBoot(dir) {
+		// Even an empty first snapshot is rechecked.
+		var pids []int
+		if pids, err = VMProcessIDs(name); err == nil {
+			err = RequireVMProcessesStopped(name, found.VMType, pids)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %v", vmapi.ErrNotStopped, err)
 	}
 	raw, err := safepath.ReadFile(dir, "lima.yaml", 1<<20)
 	if err != nil {

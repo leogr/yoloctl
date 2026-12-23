@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +32,20 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
+
+// shownTUIPath is the tui.yaml that this host reads, with ~ for the home folder.
+func shownTUIPath() string {
+	path, err := layout.TUIPath()
+	if err != nil {
+		return ""
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
+			return "~/" + rest
+		}
+	}
+	return path
+}
 
 func runChatView(cmd *cobra.Command, _ []string) error {
 	// Claim the TUI's image control channel before anything else can start a
@@ -160,6 +175,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	opts.Attach = chatAttacher(target.Space, requests)
 	opts.TerminalPeek = prefs.TerminalPeekMode()
 	opts.LayoutRestore = prefs.LayoutRestoreMode()
+	opts.SettingsFile = shownTUIPath()
 	// Live mode: the in-process live view; read-only: the box-use preview.
 	viewer := chatPeeker
 	if opts.TerminalPeek == "live" {

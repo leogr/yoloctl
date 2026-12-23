@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -203,6 +204,7 @@ func (m *Model) settingRows() []settingRow {
 	case !strings.EqualFold(nick, m.opts.Nick) && m.opts.Nick != "":
 		nick += " · this view: @" + oneLine(m.opts.Nick)
 	}
+	file := oneLine(cmp.Or(m.opts.SettingsFile, "tui.yaml"))
 	return []settingRow{
 		{"nick", "Nickname", nick, "Enter to change. Saving reconnects this view; your draft and reply stay.", m.opts.SaveNick != nil},
 		{"account", "Signed in as", account, "Authenticated room account. A nickname never changes it.", false},
@@ -211,10 +213,10 @@ func (m *Model) settingRows() []settingRow {
 		{"participants", "Participants list", onOff(m.participantsCollapsed, "collapsed", "expanded"), "Enter toggles (also a click on its heading)", true},
 		{"view", "Message view", onOff(m.source, "source", "Markdown"), "Enter toggles (also Ctrl+S)", true},
 		{"copy", "Copy on select", onOff(m.copyOnSelect, "on", "off"), "Releasing a drag copies the selection", true},
-		{"clipboard", "Host clipboard", policy(m.opts.Clipboard), "seams.clipboard in ~/.config/yoloctl/tui.yaml", false},
-		{"browser", "Open links", policy(m.opts.Browser), "seams.browser (on · ask · off) in ~/.config/yoloctl/tui.yaml", false},
-		{"layout", "Layout restore", policy(m.opts.LayoutRestore), "layout_restore in ~/.config/yoloctl/tui.yaml: autosave_closed (closed panes, Reopen all) · save_on_switch_or_quit · reopen_all (can start a stopped box or its agent)", false},
-		{"terminal-peek", "Waiting terminals", terminalPeekLabel(m.opts.TerminalPeek), "chat.terminal_peek (live · readonly) in ~/.config/yoloctl/tui.yaml", false},
+		{"clipboard", "Host clipboard", policy(m.opts.Clipboard), "seams.clipboard in " + file, false},
+		{"browser", "Open links", policy(m.opts.Browser), "seams.browser (on · ask · off) in " + file, false},
+		{"layout", "Layout restore", policy(m.opts.LayoutRestore), "layout_restore in " + file + ": autosave_closed (closed panes, Reopen all) · save_on_switch_or_quit · reopen_all (can start a stopped box or its agent)", false},
+		{"terminal-peek", "Waiting terminals", terminalPeekLabel(m.opts.TerminalPeek), "chat.terminal_peek (live · readonly) in " + file, false},
 		{"availability", "Availability", m.availabilityDetail(), "/away [reason] or /back. Connection-wide; typing does not change it.", false},
 	}
 }

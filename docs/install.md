@@ -37,7 +37,11 @@ yoloctl shell completion when it is not set up yet. At a terminal it asks
 (default No); `--add-to-path` and `--completion` answer yes, also for scripts
 (with `--yes` when there is no terminal). The files are `~/.zshrc` (or
 `$ZDOTDIR/.zshrc`), `~/.bashrc`, and fish's `config.fish` and
-`completions/yoloctl.fish` under `$XDG_CONFIG_HOME` or `~/.config`. zsh
+`completions/yoloctl.fish` under `$XDG_CONFIG_HOME` or `~/.config`. On a Mac a
+new terminal starts bash as a login shell, which reads only the first of
+`~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists. The block goes
+there, or to `~/.bashrc` when that file reads it. If none exists, install
+creates `~/.bash_profile`. zsh
 completion loads only where `compinit` has already run. A symlinked,
 hard-linked, foreign-owned or oversized file is never edited: the block is
 printed for you to add. An existing block for another install is left alone.

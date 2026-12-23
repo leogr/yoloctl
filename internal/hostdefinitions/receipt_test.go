@@ -217,3 +217,70 @@ func TestResumeAfterTemplateExchangeBeforeReceiptWrite(t *testing.T) {
 		t.Fatal("template and role were not restored together")
 	}
 }
+
+// The Finder leaves .DS_Store in a folder it shows. A template folder somebody
+// looked at can still be replaced by an import. Any other extra file refuses:
+// the replaced folder is deleted with everything in it.
+func TestImportReplacesATemplateFolderTheFinderOpened(t *testing.T) {
+	for _, c := range []struct {
+		extra   string
+		refused bool
+	}{{"", false}, {".DS_Store", false}, {".DS_Store/notes", true}, {".git", true}, {"notes.md", true}} {
+		t.Run("with "+c.extra, func(t *testing.T) {
+			root, source := t.TempDir(), t.TempDir()
+			t.Setenv("YOLOCTL_HOME", root)
+			for dir, agent := range map[string]string{root: "agent: none\n", source: "agent: claude\n"} {
+				if err := safepath.WriteFile(dir, "box-templates/shared/manifest.yaml", []byte(agent), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.extra != "" {
+				if err := safepath.WriteFile(root, "box-templates/shared/"+c.extra, []byte("extra"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			local, incoming := libraryFixture(t, root), libraryFixture(t, source)
+			scope := digest([]byte("destination work"))
+			review, err := Compare(incoming, local, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan := review.Plan
+			for i := range plan.Decisions {
+				plan.Decisions[i].Choice = Replace
+			}
+			_, changes, err := Select(review, plan, incoming, local)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lock, err := hostcatalog.Acquire(t.Context(), root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = lock.Close() }()
+			receipt, err := Begin(t.Context(), lock, "work", strings.Repeat("a", 32), scope, plan, local, changes)
+			if err == nil {
+				err = receipt.Apply(t.Context(), lock, io.Discard)
+			}
+			if err == nil {
+				err = receipt.Complete(lock)
+			}
+			if c.refused != (err != nil) {
+				t.Fatalf("refused = %v, got %v", c.refused, err)
+			}
+			want := "agent: claude\n"
+			if c.refused {
+				want = "agent: none\n"
+			}
+			if raw, err := os.ReadFile(filepath.Join(root, "box-templates", "shared", "manifest.yaml")); err != nil || string(raw) != want {
+				t.Fatalf("template: %v\n%s", err, raw)
+			}
+			if _, err := os.Stat(filepath.Join(root, "box-templates", "shared", c.extra)); c.refused && err != nil {
+				t.Fatalf("the refused import removed %s: %v", c.extra, err)
+			}
+			if entries, err := os.ReadDir(filepath.Join(root, "box-templates")); err != nil || !c.refused && len(entries) != 1 {
+				t.Fatalf("the replaced folder stayed behind: %v %v", entries, err)
+			}
+		})
+	}
+}

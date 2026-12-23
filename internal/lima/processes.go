@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/safepath"
 	"golang.org/x/sys/unix"
 )
 
@@ -63,11 +64,19 @@ func VMProcessIDs(space string) ([]int, error) {
 	return ids, nil
 }
 
+// requireKnownBackend refuses a VM type whose processes yoloctl doesn't know.
+func requireKnownBackend(backend string) error {
+	if backend != "qemu" && backend != "vz" {
+		return fmt.Errorf("cannot establish shutdown for VM backend %q", backend)
+	}
+	return nil
+}
+
 // RequireVMProcessesStopped never signals a process beyond the existence probe.
 // Permission failures and PID reuse both conservatively refuse forced deletion.
 func RequireVMProcessesStopped(space, backend string, before []int) error {
-	if backend != "qemu" && backend != "vz" {
-		return fmt.Errorf("cannot establish shutdown for VM backend %q", backend)
+	if err := requireKnownBackend(backend); err != nil {
+		return err
 	}
 	after, err := VMProcessIDs(space)
 	if err != nil {
@@ -79,4 +88,21 @@ func RequireVMProcessesStopped(space, backend string, before []int) error {
 		}
 	}
 	return nil
+}
+
+// pidFilesFromPreviousBoot reports that Lima's note beside its PID files names
+// another boot than this one. No process outlives a boot, so any program can
+// own those numbers now; Lima ignores the files and reports the VM as Stopped.
+// A note or a boot ID that cannot be read answers false.
+func pidFilesFromPreviousBoot(dir string) bool {
+	note, err := safepath.ReadFile(dir, "boot-session.tmp", 256)
+	if err != nil {
+		return false
+	}
+	id, err := bootSessionID()
+	if err != nil {
+		return false
+	}
+	written, current := strings.TrimSpace(string(note)), strings.TrimSpace(id)
+	return written != "" && current != "" && written != current
 }

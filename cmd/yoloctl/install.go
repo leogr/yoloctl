@@ -201,7 +201,8 @@ func newInstallCmd() *cobra.Command {
 		"shell's startup file: <bin-dir> on PATH when it is missing, and yoloctl\n" +
 		"completion when it is not set up. At a terminal it asks (default No);\n" +
 		"--add-to-path and --completion answer yes. Files: ~/.zshrc (or $ZDOTDIR),\n" +
-		"~/.bashrc, and fish's config.fish and completions/yoloctl.fish. A symlinked,\n" +
+		"~/.bashrc (on a Mac the login file, such as ~/.bash_profile, unless that file\n" +
+		"reads ~/.bashrc), and fish's config.fish and completions/yoloctl.fish. A symlinked,\n" +
 		"hard-linked or foreign-owned file is never edited; the block is printed instead.\n" +
 		"To undo, delete the lines between \"# >>> yoloctl\" and \"# <<< yoloctl\".\n" +
 		"zsh completion loads only where compinit has run."

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
@@ -217,7 +218,13 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 		cliInfo(logging.Host, "space %s: nested virtualization off saved; initialization/import remains pending; start explicitly with yoloctl space start %s", name, name)
 		return nil
 	}
-	if err := requireResourceSpaceStopped(cmd.Context(), current.boot); err != nil {
+	// An archive can ask for more CPUs or memory than this computer has. Its
+	// VM then never boots, and only a new size lets the import finish.
+	requireStopped := requireResourceSpaceStopped
+	if current.boot.Import != nil && current.boot.ImageUpdate == nil && onlyFlagsRequested(cmd, "cpus", "memory") {
+		requireStopped = requireResourceVMStopped
+	}
+	if err := requireStopped(cmd.Context(), current.boot); err != nil {
 		return err
 	}
 	// A grow that finished at the last start is recorded first.
@@ -338,17 +345,21 @@ func editSpaceResources(cmd *cobra.Command, name string, editor func(context.Con
 }
 
 func onlyNestedOffRequested(cmd *cobra.Command) bool {
-	if !cmd.Flags().Changed("nested-virtualization") {
-		return false
-	}
 	value, err := cmd.Flags().GetString("nested-virtualization")
-	if err != nil || value != "off" {
-		return false
-	}
-	for _, flag := range []string{"cpus", "memory", "disk", "data-disk", "no-backup", "image-layer-compression"} {
+	return err == nil && value == "off" && onlyFlagsRequested(cmd, "nested-virtualization")
+}
+
+// onlyFlagsRequested reports that the command changes something, and nothing
+// beyond the named settings.
+func onlyFlagsRequested(cmd *cobra.Command, names ...string) bool {
+	requested := false
+	for _, flag := range []string{"cpus", "memory", "disk", "data-disk", "no-backup", "image-layer-compression", "nested-virtualization"} {
 		if cmd.Flags().Changed(flag) {
-			return false
+			if !slices.Contains(names, flag) {
+				return false
+			}
+			requested = true
 		}
 	}
-	return true
+	return requested
 }

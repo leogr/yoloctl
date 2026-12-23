@@ -260,7 +260,8 @@ none is the default and is saved as an omitted field [17](#source-17). [12](#sou
 Edit exposes a flat `cpus`/`memory`/`disk`/`data_disk` YAML document. Editor waits release the lifecycle lock;
 saving rechecks the original bootstrap and stopped state. Neither command boots
 or restarts a VM. Desired settings survive backend-application errors; the next
-explicit start synchronizes them before booting. [10](#source-10)
+explicit start synchronizes them before booting. An unfinished import takes
+only a new CPU count, a new memory size, or nested virtualization off. [10](#source-10)
 
 [FACT] Lima launcher diagnostics are captured in the private host log
 `<config-root>/logs/host.log`, including successful warnings. Native chat

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -325,5 +327,23 @@ func TestCatalogQueueCoalescesOnlyCompatibleSnapshots(t *testing.T) {
 	l.close()
 	if err := l.offerCatalog(snap("r", 9, "n", false)); err != nil || len(l.catalogs) != 0 {
 		t.Fatal("a closed link must not queue a catalog")
+	}
+}
+
+func TestChatSettingsNameTheTUIFileOfThisHost(t *testing.T) {
+	home, other := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("YOLOCTL_HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	want := "~/.config/yoloctl/tui.yaml"
+	if runtime.GOOS == "darwin" {
+		want = "~/Library/Application Support/yoloctl/tui.yaml"
+	}
+	if got := shownTUIPath(); got != want {
+		t.Errorf("default: %s, want %s", got, want)
+	}
+	t.Setenv("XDG_CONFIG_HOME", other)
+	if got, want := shownTUIPath(), filepath.Join(other, "yoloctl", "tui.yaml"); got != want {
+		t.Errorf("XDG_CONFIG_HOME: %s, want %s", got, want)
 	}
 }

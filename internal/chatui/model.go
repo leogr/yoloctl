@@ -320,6 +320,8 @@ type Options struct {
 	// account's membership currently names and answers AttachTargetMsg.
 	// LayoutRestore is the TUI's layout_restore, shown read-only in Settings.
 	LayoutRestore string
+	// SettingsFile is the tui.yaml that this chat read, as Settings names it.
+	SettingsFile  string
 	ResolveAttach func(account string) tea.Cmd
 	// ResolveSession is ResolveAttach that also proves the running launch,
 	// for an exact-session action; nil uses ResolveAttach.

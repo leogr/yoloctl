@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 
@@ -27,10 +29,10 @@ type shellSetup struct {
 	Completion string // the completion block's file
 }
 
-// installShellSetup resolves the startup files for $SHELL, honoring zsh's
+// installShellSetup resolves the startup files for $SHELL on goos, honoring zsh's
 // ZDOTDIR and fish's XDG_CONFIG_HOME. ok is false for any other shell, or an
 // override that is not an absolute clean path (setup then prints only).
-func installShellSetup(shell, home string, getenv func(string) string) (shellSetup, bool) {
+func installShellSetup(goos, shell, home string, getenv func(string) string) (shellSetup, bool) {
 	abs := func(p string) bool { return filepath.IsAbs(p) && filepath.Clean(p) == p }
 	if home == "" || !abs(home) {
 		return shellSetup{}, false
@@ -47,7 +49,7 @@ func installShellSetup(shell, home string, getenv func(string) string) (shellSet
 		rc := filepath.Join(dir, ".zshrc")
 		return shellSetup{Shell: "zsh", RC: rc, Completion: rc}, true
 	case "bash":
-		rc := filepath.Join(home, ".bashrc")
+		rc := bashStartupFile(goos, home)
 		return shellSetup{Shell: "bash", RC: rc, Completion: rc}, true
 	case "fish":
 		config := filepath.Join(home, ".config")
@@ -61,6 +63,36 @@ func installShellSetup(shell, home string, getenv func(string) string) (shellSet
 			Completion: filepath.Join(config, "fish", "completions", "yoloctl.fish")}, true
 	}
 	return shellSetup{}, false
+}
+
+// sourcesBashrc finds a line that sources the home folder's .bashrc: alone, or
+// after nothing but tests, as in `[ -f ~/.bashrc ] && . ~/.bashrc`. A form it
+// doesn't know costs nothing: the block then goes to the login file, which bash
+// reads in any case.
+var sourcesBashrc = regexp.MustCompile(`(?m)^[ \t]*(?:(?:if[ \t]+)?(?:\[\[?[ \t][^#\n;&|]*\]\]?|test[ \t][^#\n;&|]*)[ \t]*(?:&&|;[ \t]*then)[ \t]*)*` +
+	`(?:\.|source)[ \t]+"?(?:~|\$HOME|\$\{HOME\})"?/\.bashrc"?(?:[\s;&|)}]|$)`)
+
+// bashStartupFile is the file that bash reads in a new terminal. A Mac's
+// terminals start login shells. Bash then reads only the first of the three
+// login files that exists, and ~/.bashrc only when that file sources it.
+func bashStartupFile(goos, home string) string {
+	rc := filepath.Join(home, ".bashrc")
+	if goos != "darwin" {
+		return rc
+	}
+	for _, name := range []string{".bash_profile", ".bash_login", ".profile"} {
+		login := filepath.Join(home, name)
+		target, err := filepath.EvalSymlinks(login) // bash follows a link too
+		if err != nil {
+			continue
+		}
+		content, _, err := readRC(target)
+		if err == nil && sourcesBashrc.MatchString(content) {
+			return rc
+		}
+		return login // also one that install won't edit: its block is printed
+	}
+	return filepath.Join(home, ".bash_profile")
 }
 
 func blockMarkers(purpose string) (begin, end string) {
@@ -89,6 +121,16 @@ func completionBlockBody(shell, link string) string {
 		return fmt.Sprintf("[ -x %s ] && eval \"$(%s completion bash)\"", l, l)
 	}
 	return l + " completion fish | source"
+}
+
+// completionBody is the completion block for setup's file. Other shells read
+// ~/.profile too, so the block acts only in bash there.
+func (s shellSetup) completionBody(link string) string {
+	body := completionBlockBody(s.Shell, link)
+	if filepath.Base(s.Completion) == ".profile" {
+		return `[ -n "$BASH_VERSION" ] && ` + body
+	}
+	return body
 }
 
 func renderBlock(purpose, body string) string {
@@ -251,7 +293,7 @@ func installShellSteps(ctx context.Context, o installOut, bin, link string, req 
 	}
 	home, _ := os.UserHomeDir()
 	shell := os.Getenv("SHELL")
-	setup, known := installShellSetup(shell, home, os.Getenv)
+	setup, known := installShellSetup(runtime.GOOS, shell, home, os.Getenv)
 	tilde := func(p string) string {
 		if rest, ok := strings.CutPrefix(p, home+string(filepath.Separator)); ok && home != "" {
 			return "~/" + rest
@@ -367,7 +409,7 @@ func installShellSteps(ctx context.Context, o installOut, bin, link string, req 
 		}
 		return setupResult(failed)
 	}
-	body := completionBlockBody(setup.Shell, link)
+	body := setup.completionBody(link)
 	state := checkBlock(setup.Completion, "completion", body)
 	switch {
 	case errors.Is(state, errBlockPresent):

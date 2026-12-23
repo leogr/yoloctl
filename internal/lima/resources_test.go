@@ -161,6 +161,48 @@ func TestSetInstanceResourcesRefusesUnprovenStoppedState(t *testing.T) {
 	})
 }
 
+// After a power loss Lima keeps the PID files, reports the instance as Stopped
+// and ignores those files, because its note beside them names another boot. By
+// then any program can own the old number: here, this test. Without such a note
+// a live number still refuses, and the deletion's own proof keeps every number.
+func TestSetInstanceResourcesIgnoresPIDFilesOfAPreviousBoot(t *testing.T) {
+	current, err := bootSessionID()
+	if err != nil || strings.TrimSpace(current) == "" {
+		t.Skipf("no boot ID here: %v", err)
+	}
+	for _, c := range []struct {
+		name, note, vmType string
+		refused            bool
+	}{
+		{"previous boot", "00000000-0000-0000-0000-000000000000\n", "vz", false},
+		{"previous boot, unknown VM type", "00000000-0000-0000-0000-000000000000\n", "krunkit", true},
+		{"this boot", strings.TrimSpace(current) + "\n", "vz", true},
+		{"empty note", "\n", "vz", true},
+		{"no note", "", "vz", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			client, path, _ := resourceClient(t, "Stopped", c.vmType)
+			dir := filepath.Dir(path)
+			files := map[string]string{"ha.pid": strconv.Itoa(os.Getpid()) + "\n", "vz.pid": strconv.Itoa(os.Getpid()) + "\n"}
+			if c.note != "" {
+				files["boot-session.tmp"] = c.note
+			}
+			for name, content := range files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := client.SetInstanceResources(t.Context(), "dev", vmapi.Resources{CPUs: 2, Memory: "2GiB"})
+			if c.refused != errors.Is(err, vmapi.ErrNotStopped) || !c.refused && err != nil {
+				t.Fatalf("refused = %v, got %v", c.refused, err)
+			}
+			if ids, err := VMProcessIDs("dev"); err != nil || len(ids) != 2 {
+				t.Fatalf("the deletion's proof lost its numbers: %v %v", ids, err)
+			}
+		})
+	}
+}
+
 func TestSetResourcesInYAMLAppendsMissingKeysAndKeepsComments(t *testing.T) {
 	raw := []byte("# keep me\nvmType: vz\nmounts: []\n")
 	out, err := setResourcesInYAML(raw, vmapi.Resources{CPUs: 3, Memory: "3GiB"})

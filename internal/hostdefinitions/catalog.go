@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -198,6 +199,12 @@ func readItem(root string, key Key, loc location, remaining int64) (Item, error)
 	if err != nil {
 		return Item{}, err
 	}
+	// The Finder leaves this file with its view settings in every folder it
+	// shows. Anything else, also a folder of that name, still refuses: a
+	// replaced folder is deleted with its contents.
+	entries = slices.DeleteFunc(entries, func(entry fs.DirEntry) bool {
+		return entry.Name() == ".DS_Store" && entry.Type().IsRegular()
+	})
 	if len(entries) == 0 || len(entries) > len(names) {
 		return Item{}, errors.New("definition directory has unexpected files")
 	}
