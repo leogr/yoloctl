@@ -80,8 +80,8 @@ func runLimaChatInfrastructure(ctx context.Context, args []string) error {
 			return err
 		}
 		return vmservice.QuiesceChatForArchive(ctx, container.New(native.Space), room.DiskID, room.ID, true)
-	case len(args) == 3 && args[0] == "server":
-		return vmguest.LimaChatServer(ctx, boot, args[1], args[2])
+	case len(args) == 4 && args[0] == "server":
+		return vmguest.LimaChatServer(ctx, boot, args[1], args[2], args[3])
 	case len(args) == 2 && args[0] == "client":
 		return vmguest.LimaChatClient(ctx, boot, args[1])
 	default:

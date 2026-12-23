@@ -79,9 +79,7 @@ func dispatchLimaChatUnit(ctx context.Context, boot vmwire.Boot, req vmwire.Unit
 		if req.Action != "start" {
 			return "", quiesce(ctx, req.Unit.Name, req.Action == vmwire.ChatArchiveStopAction)
 		}
-		return "", runLimaSystemd(ctx, "systemd-run", "--quiet", "--collect", "--unit", req.Unit.Name,
-			"--property=Type=notify", "--property=NotifyAccess=main", "--property=KillMode=control-group",
-			"--", vmwire.GuestBinary, vmwire.LimaChatCommand, "server", diskID, roomID)
+		return "", startLimaChat(ctx, req.Unit.Name, diskID, roomID)
 	case "process":
 		unit, err := observeLimaChat(ctx, req.Unit.Name)
 		if err != nil {
@@ -98,10 +96,44 @@ func dispatchLimaChatUnit(ctx context.Context, boot vmwire.Boot, req vmwire.Unit
 
 func runLimaSystemd(ctx context.Context, cmd string, args ...string) error {
 	out, err := exec.CommandContext(ctx, cmd, args...).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("%s: %w: %s", cmd, err, strings.TrimSpace(string(out)))
+	if err == nil {
+		return nil
 	}
-	return nil
+	err = fmt.Errorf("%s: %w", cmd, err)
+	if said := strings.TrimSpace(string(out)); said != "" {
+		err = fmt.Errorf("%w: %s", err, said)
+	}
+	return err
+}
+
+// startLimaChat starts the supervisor's unit. systemd-run --quiet doesn't say why
+// a service ended before it was ready, so the supervisor leaves its own reason in
+// a private file of this start. The chat program's output stays in the journal: it
+// can quote the room's configuration.
+func startLimaChat(ctx context.Context, unit, diskID, roomID string) error {
+	var reason string
+	if file, err := os.CreateTemp("", "yoloctl-chat-start-"); err == nil {
+		reason = file.Name()
+		defer func() { _ = os.Remove(reason) }()
+		_ = file.Close()
+	}
+	err := runLimaSystemd(ctx, "systemd-run", "--quiet", "--collect", "--unit", unit,
+		"--property=Type=notify", "--property=NotifyAccess=main", "--property=KillMode=control-group",
+		"--", vmwire.GuestBinary, vmwire.LimaChatCommand, "server", diskID, roomID, reason)
+	if err != nil {
+		if raw, readErr := os.ReadFile(reason); readErr == nil && len(raw) != 0 {
+			return fmt.Errorf("%w: %s", err, raw)
+		}
+	}
+	return err
+}
+
+// leaveLimaChatReason never creates the file: without it nobody reads the reason.
+func leaveLimaChatReason(path string, err error) {
+	if file, openErr := os.OpenFile(path, os.O_WRONLY|unix.O_NOFOLLOW, 0); openErr == nil {
+		_, _ = file.WriteString(err.Error())
+		_ = file.Close()
+	}
 }
 
 type limaChatUnit struct {
@@ -235,7 +267,15 @@ func readStoppedLimaChatGroup(group *os.File) ([]byte, error) {
 	return raw, err
 }
 
-func LimaChatServer(ctx context.Context, boot vmwire.Boot, diskID, roomID string) error {
+// LimaChatServer supervises the chat program. A failure before the service is
+// ready leaves its reason in the file that startLimaChat made for it.
+func LimaChatServer(ctx context.Context, boot vmwire.Boot, diskID, roomID, reason string) (err error) {
+	started := false
+	defer func() {
+		if err != nil && !started {
+			leaveLimaChatReason(reason, err)
+		}
+	}()
 	spec, err := vmwire.ChatServiceUnit(diskID, roomID)
 	if err != nil {
 		return err
@@ -273,7 +313,7 @@ func LimaChatServer(ctx context.Context, boot vmwire.Boot, diskID, roomID string
 	group := "/system.slice/" + spec.Name
 	ready, cancel := context.WithTimeout(ctx, guestWaitTimeout)
 	defer cancel()
-	if err := waitLimaChatDaemon(ready, pid, group); err != nil {
+	if err := waitLimaChatDaemon(ready, cmd, func() (bool, error) { return limaChatDaemon(pid, group) }); err != nil {
 		return err
 	}
 	socket := os.Getenv("NOTIFY_SOCKET")
@@ -289,6 +329,7 @@ func LimaChatServer(ctx context.Context, boot vmwire.Boot, diskID, roomID string
 	if err != nil {
 		return err
 	}
+	started = true
 	return cmd.Wait()
 }
 
@@ -318,11 +359,25 @@ func limaChatDaemon(pid int, group string) (bool, error) {
 	return os.SameFile(want, got), nil
 }
 
-func waitLimaChatDaemon(ctx context.Context, pid int, group string) error {
+// waitLimaChatDaemon waits until the started child runs the chat program.
+func waitLimaChatDaemon(ctx context.Context, cmd *exec.Cmd, running func() (bool, error)) error {
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		ready, err := limaChatDaemon(pid, group)
+		ready, err := running()
+		if errors.Is(err, os.ErrNotExist) {
+			// An exec from any thread but the first leaves a live process without
+			// /proc/PID/exe for a moment. Only an ended child is a failure.
+			var ended unix.Siginfo
+			if waitErr := unix.Waitid(unix.P_PID, cmd.Process.Pid, &ended, unix.WEXITED|unix.WNOHANG|unix.WNOWAIT, nil); waitErr != nil {
+				return errors.Join(err, waitErr)
+			}
+			if ended.Signo == 0 {
+				err = nil
+			} else if childErr := cmd.Wait(); childErr != nil {
+				return childErr
+			}
+		}
 		if err != nil || ready {
 			return err
 		}

@@ -32,6 +32,9 @@ replacement offer, without a service probe. [2](#source-2) [4](#source-4)
 unit for the verified native disk and room. It shares the Firecracker sandbox
 and supplies the selected daemon PID as systemd's `MainPID`. The trusted
 supervisor alone holds the journal socket and pipes the daemon's output to it.
+When the unit ends before it is ready, the error carries the supervisor's own
+reason. The daemon's output can quote the room's configuration and stays in the
+journal.
 The controller verifies the daemon PID, executable and user on the private
 control socket. For each human client, the companion captures the active
 `InvocationID`, PID and cgroup, starts the private child in that cgroup
