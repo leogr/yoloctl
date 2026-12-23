@@ -29,8 +29,6 @@ import (
 	"golang.org/x/term"
 )
 
-const hostPartName = "host-definitions.tar"
-
 func importSHA(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
@@ -79,7 +77,7 @@ func importScope(cmd *cobra.Command, name string, manifest spacearchive.Manifest
 	return importSHA(raw), err
 }
 
-func writeHostPart(ctx context.Context, scratch string) (*os.File, error) {
+func writeHostPart(ctx context.Context) (*os.File, error) {
 	root, err := hostdefinitions.CanonicalRoot()
 	if err != nil {
 		return nil, err
@@ -93,7 +91,7 @@ func writeHostPart(ctx context.Context, scratch string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	host, err := os.OpenFile(filepath.Join(scratch, hostPartName), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	host, err := openArchivePart()
 	if err != nil {
 		return nil, err
 	}

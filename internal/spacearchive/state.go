@@ -437,6 +437,16 @@ func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconf
 	if err != nil {
 		return err
 	}
+	// The caller holds the space lock, so an older stage is from a killed restore.
+	leftovers, err := os.ReadDir(meta)
+	if err != nil {
+		return err
+	}
+	for _, entry := range leftovers {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), ".restore-") {
+			_ = os.RemoveAll(filepath.Join(meta, entry.Name()))
+		}
+	}
 	stage, err := os.MkdirTemp(meta, ".restore-")
 	if err != nil {
 		return err

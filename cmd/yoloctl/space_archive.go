@@ -147,12 +147,7 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "yoloctl-export-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	host, err := writeHostPart(cmd.Context(), dir)
+	host, err := writeHostPart(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -197,7 +192,7 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 			return err
 		}
 	}
-	state, err := os.OpenFile(filepath.Join(dir, "state.tar"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	state, err := openArchivePart()
 	if err != nil {
 		return err
 	}
@@ -273,6 +268,19 @@ func (p *spaceExportProgress) show(label string) {
 	cliInfo(logging.Host, "%s", label)
 }
 
+// openArchivePart returns a private temporary file for unpacked space data. It
+// has no name, so the system frees it also when the command is killed.
+func openArchivePart() (*os.File, error) {
+	f, err := os.CreateTemp("", "yoloctl-archive-")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(f.Name()); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return f, nil
+}
+
 func writeExclusiveArchive(path string, write func(io.Writer) error) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".yoloctl-export-")
 	if err != nil {
@@ -336,12 +344,12 @@ func importSpace(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(scratch) }()
-	state, err := os.OpenFile(filepath.Join(scratch, "state.tar"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	state, err := openArchivePart()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = state.Close() }()
-	host, err := os.OpenFile(filepath.Join(scratch, hostPartName), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	host, err := openArchivePart()
 	if err != nil {
 		return err
 	}

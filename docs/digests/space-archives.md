@@ -18,6 +18,14 @@ literal `~/` in the archive path to the host user's home directory. Import
 requires a regular input file and refuses a named pipe without waiting for a
 writer. [1](#source-1) [2](#source-2)
 
+[FACT] Export and import keep unpacked space data on the host in private
+temporary files without a name, so a killed command leaves none of it. A killed
+export can leave a partial archive (`.yoloctl-export-N`, 0600) beside its target.
+A killed native restore can leave `.controller/.restore-*`; the resumed
+restore removes it under the space lock. A kill while import stages the payload
+leaves a private copy in the new space's bundle, which a retry of that import
+replaces. [1](#source-1) [5](#source-5) [34](#source-34)
+
 [FACT] Export takes the host lifecycle lock, requires the selected controller
 build, and temporarily starts a stopped VM. It drains admission and requires
 stopped workloads. With `--stop` it uses shared teardown. A schema-1 box
@@ -202,7 +210,7 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L19) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
 19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L27-L110) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
-20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L208-L298) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
+20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L203-L307) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L98-L159) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L74) — writer, link validation and restore; `TestImportNeverFollowsAnArchivedLink`.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.
@@ -216,3 +224,4 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 31. <a id="source-31"></a> [Export stop](../../cmd/yoloctl/stop_workloads.go#L83) — `stopWorkloadsRequest.stop`, verified at `b2a4c8191` with these changes.
 32. <a id="source-32"></a> [Native export](../../cmd/yoloctl/space_archive_internal.go#L92) — `checkExportSchema`, verified at `b2a4c8191` with these changes.
 33. <a id="source-33"></a> [Invitations after an import](../../cmd/yoloctl/chat_import_invites.go#L12-L59) — `inviteImportedMembers`, called at the end of `chat.ensure` in chat_runtime.go; `TestImportedBoxesAreInvitedOnceToTheChannelsTheyHaveAGrantFor` and `TestChatEnsureInvitesImportedBoxesLast`. Verified on `4870cc3d` and accompanying changes.
+34. <a id="source-34"></a> [Killed commands](../../cmd/yoloctl/space_archive_killed_test.go#L1) — nothing named while an archive is unpacked; the native stage in `TestInterruptedImportAcceptsOnlyIdenticalPartialState`.

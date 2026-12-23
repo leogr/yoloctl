@@ -197,10 +197,21 @@ func TestInterruptedImportAcceptsOnlyIdenticalPartialState(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		// The killed restore also left its own copy of the accounts.
+		copied := filepath.Join(dest, ".controller/.restore-1/accounts/trial")
+		if err := os.MkdirAll(copied, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(copied, "history"), []byte("private"), 0600); err != nil {
+			t.Fatal(err)
+		}
 		_, _ = state.Seek(0, 0)
 		err = RestoreState(t.Context(), state, dest, boot, sum, size)
 		if (err != nil) != changed {
 			t.Fatalf("changed=%v recovery=%v", changed, err)
+		}
+		if left, err := filepath.Glob(filepath.Join(dest, ".controller/.restore-*")); err != nil || len(left) != 0 {
+			t.Fatalf("restore left copies: %v %v", left, err)
 		}
 		if changed {
 			if got, _ := os.ReadFile(file); string(got) != "unrelated changes" {
