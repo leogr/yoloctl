@@ -292,7 +292,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		}
 		opts.Manage = chatui.ManageOptions{
 			Read:      manageRead(ctx, target.Space),
-			Run:       manageRun(ctx, target.Space, disk, read),
+			Run:       manageRun(ctx, target, disk, read),
 			Templates: manageTemplates(ctx, target.Space),
 			Preview:   manageTemplatePreview(ctx, target.Space),
 			Roles:     manageRoles(ctx, target.Space),

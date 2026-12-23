@@ -502,7 +502,7 @@ func (m *Model) manageButton(label string) tea.Cmd {
 			lines = append(lines, spaceview.PrivilegedStartWarning)
 		}
 		m.confirmFixed("Start "+b.Name+"?", "Start "+b.Name, lines,
-			ManageStep{Kind: ManageStart, Box: b.Name, BoxID: b.ID, Room: s.Room, Generation: s.Generation})
+			ManageStep{Kind: ManageStart, Box: b.Name, BoxID: b.ID, Privileged: b.Privileged, Room: s.Room, Generation: s.Generation})
 	case label == "Destroy box…":
 		b := s.box(ms.box)
 		m.confirmDestroy(b)
@@ -794,6 +794,11 @@ func (m *Model) manageResult(msg ManageResultMsg) tea.Cmd {
 			why = msg.Err.Error()
 		}
 		r.results = append(r.results, stepWords(msg.Step)+": "+why)
+		if msg.Step.Kind == ManageStart {
+			// The box may have changed since the dialog was drawn.
+			ms.readPending = "Waiting for the latest box state before another action can run."
+			return m.opts.Manage.Read()
+		}
 	}
 	return nil
 }

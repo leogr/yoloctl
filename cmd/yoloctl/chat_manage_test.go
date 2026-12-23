@@ -43,7 +43,7 @@ func TestManageStepArgv(t *testing.T) {
 			"chat channel add pip #research --expect-room room-1 --expect-generation 7 --expect-channel c-1 --space dev"},
 		{with(chatui.ManageStep{Kind: chatui.ManageRemove, Box: "ivy", Channel: "#research", ChannelID: "c-1"}),
 			"chat channel remove ivy #research --expect-room room-1 --expect-generation 7 --expect-channel c-1 --space dev"},
-		{with(chatui.ManageStep{Kind: chatui.ManageStart, Box: "pip"}), "box start pip --no-attach --space dev"},
+		{with(chatui.ManageStep{Kind: chatui.ManageStart, Box: "pip"}), "box start pip --space dev"},
 		{with(chatui.ManageStep{Kind: chatui.ManageDestroy, Box: "pip"}), "box destroy pip --space dev"},
 	} {
 		argv, err := manageStepArgv("dev", tc.step)
@@ -96,11 +96,11 @@ func TestManageRunDestroyAndRead(t *testing.T) {
 		return &chatui.ManageSnapshot{Room: "room-1"}, nil
 	}
 	step := chatui.ManageStep{Kind: chatui.ManageDestroy, Box: "pip", BoxID: testBoxID}
-	msg := manageRun(t.Context(), "dev", "", read)(step)().(chatui.ManageResultMsg)
+	msg := manageRun(t.Context(), controllerTarget{Space: "dev", DiskID: testDisk}, "", read)(step)().(chatui.ManageResultMsg)
 	if msg.State != chatui.ManageRefused || len(ran) != 0 || !strings.Contains(msg.Err.Error(), "needs the host TUI window") {
 		t.Fatalf("no disk: %+v ran %v", msg, ran)
 	}
-	msg = manageRun(t.Context(), "dev", testDisk, read)(step)().(chatui.ManageResultMsg)
+	msg = manageRun(t.Context(), controllerTarget{Space: "dev", DiskID: testDisk}, testDisk, read)(step)().(chatui.ManageResultMsg)
 	if msg.State != chatui.ManageDone || msg.Snapshot == nil || reads != 1 || len(ran) != 1 {
 		t.Fatalf("destroy: %+v reads %d", msg, reads)
 	}
@@ -118,10 +118,10 @@ func TestManageRunDestroyAndRead(t *testing.T) {
 	if !slices.Contains(envs[0], termio.WindowDiskEnv+"="+testDisk) {
 		t.Fatal("no window disk for the claim", envs[0])
 	}
-	// Any other step carries no claim.
-	_ = manageRun(t.Context(), "dev", testDisk, read)(chatui.ManageStep{Kind: chatui.ManageStart, Box: "pip"})()
+	// A step that neither starts nor destroys a box carries no claim.
+	_ = manageRun(t.Context(), controllerTarget{Space: "dev", DiskID: testDisk}, testDisk, read)(chatui.ManageStep{Kind: chatui.ManageAdd, Box: "pip", Channel: "#research"})()
 	if len(envs[1]) != 0 {
-		t.Fatal("a start carried", envs[1])
+		t.Fatal("an add carried", envs[1])
 	}
 }
 
@@ -136,7 +136,7 @@ func TestManageFailedLifecycleKeepsTheChildDiagnostic(t *testing.T) {
 	read := func(context.Context) (*chatui.ManageSnapshot, error) {
 		return &chatui.ManageSnapshot{Room: "room-1"}, nil
 	}
-	got := manageRun(t.Context(), "work", testDisk, read)(chatui.ManageStep{Kind: chatui.ManageStart, Box: "pip"})().(chatui.ManageResultMsg)
+	got := manageRun(t.Context(), controllerTarget{Space: "work", DiskID: testDisk}, testDisk, read)(chatui.ManageStep{Kind: chatui.ManageStart, Box: "pip"})().(chatui.ManageResultMsg)
 	if got.State != chatui.ManageUncertain || got.Err == nil || got.Err.Error() != diagnostic || got.Snapshot == nil {
 		t.Fatalf("%+v", got)
 	}

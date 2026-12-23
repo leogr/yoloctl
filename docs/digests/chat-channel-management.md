@@ -65,20 +65,24 @@ and whether encoded slashes are allowed. It then declares the box with
 default invitation in the create receipt. An extra selected channel receives a
 separate grant only when the reviewed membership is still current and access
 is missing. Starting it is its
-own step, `box start BOX --no-attach`, in Box details. Start’s confirmation
+own step, `box start BOX`, in Box details; the child has no terminal, so it
+attaches to nothing. Start’s confirmation
 describes unattended agent startup, account and quota use, session triggers
 and the privilege warning when it applies. A detached agent startup failure
 exits nonzero after the box action and reaches Chat as the child diagnostic. [2](#source-2)
 [4](#source-4) [5](#source-5) [7](#source-7)
 
-[FACT] For a failed Start other than a clean refusal, Manage shows the child diagnostic and waits for a new read of current box state before allowing another action. No step is replayed. [2](#source-2) [5](#source-5) [7](#source-7)
+[FACT] For a failed or refused Start, Manage shows the child diagnostic and waits for a new read of current box state before allowing another action. No step is replayed. [2](#source-2) [5](#source-5) [7](#source-7)
 
 [FACT] Each step runs as the CLI command a person could type, as a child of
 the view's binary with the view's own authority, carrying the snapshot's
 `--expect-room`, `--expect-generation` and, for an existing channel,
 `--expect-channel`. Destroy carries the same ⚠ Confirm claim as a command
 card's popup (declaration ID and destroy losses), so the worker's under-lock
-check refuses a replaced box; it needs the host window's disk. A user-status
+check refuses a replaced box; it needs the host window's disk. Start carries
+the claim of a command card's `box start` (by name, with the disk of the chat's
+space): a box that would now start
+privileged is refused unless the dialog showed that warning. A user-status
 exit is a refusal; any other failure is an unknown outcome. [5](#source-5)
 
 [FACT] The facts are `chat channel list --json`, `chat status --json` and
@@ -90,11 +94,11 @@ channel operators are derived from that capability. [6](#source-6)
 
 ## Sources
 
-1. <a id="source-1"></a> [Snapshot and coordinator](../../internal/chatui/manage.go#L212) — `ManageSnapshot`, `Coordinator`; the panel row in `viewRows` (roster.go), opened by `openPanelItem` (panel_focus.go); tests in manage_test.go.
-2. <a id="source-2"></a> [Dialog](../../internal/chatui/manage_view.go#L829) — `manageView`, `manageButtons`, `confirmDestroy` and the other confirmations, `manageResult`; tests in manage_view_test.go.
-3. <a id="source-3"></a> [Next step](../../internal/chatui/manage.go#L265) — `addProgress`, `nextAddStep`; tests in manage_test.go.
+1. <a id="source-1"></a> [Snapshot and coordinator](../../internal/chatui/manage.go#L213) — `ManageSnapshot`, `Coordinator`; the panel row in `viewRows` (roster.go), opened by `openPanelItem` (panel_focus.go); tests in manage_test.go.
+2. <a id="source-2"></a> [Dialog](../../internal/chatui/manage_view.go#L834) — `manageView`, `manageButtons`, `confirmDestroy` and the other confirmations, `manageResult`; tests in manage_view_test.go.
+3. <a id="source-3"></a> [Next step](../../internal/chatui/manage.go#L266) — `addProgress`, `nextAddStep`; tests in manage_test.go.
 4. <a id="source-4"></a> [Template page](../../internal/chatui/manage_template.go#L114) — `confirmCreateBox`, `templatePreviewAsk`; `TestManageCreateFromTemplate`.
-5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L28) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
+5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L28) — `manageStepArgv`, `manageStartClaim`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go and chat_manage_start_test.go.
 6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L48) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
 7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L416) — `maybeAutoAttachOrStartSession`.
 8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L376-L424) — `enrollBox` membership admission, publication, application and invitations.

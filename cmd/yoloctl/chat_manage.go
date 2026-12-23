@@ -78,7 +78,8 @@ func manageStepArgv(space string, s chatui.ManageStep) ([]string, error) {
 	case chatui.ManageClose:
 		argv = append([]string{"chat", "channel", "close", s.Channel, "--keep-joined", "--confirmed-access"}, expect(true)...)
 	case chatui.ManageStart:
-		argv = []string{"box", "start", s.Box, "--no-attach"}
+		// The child has no terminal, so it attaches to nothing.
+		argv = []string{"box", "start", s.Box}
 	case chatui.ManageDestroy:
 		argv = []string{"box", "destroy", s.Box}
 	case chatui.ManageCreateBox:
@@ -93,6 +94,20 @@ func manageStepArgv(space string, s chatui.ManageStep) ([]string, error) {
 		argv = append(argv, "--expect-member", s.MemberID, "--expect-box", s.BoxID)
 	}
 	return append(argv, "--space", space), nil
+}
+
+// manageStartClaim binds a Start to the launch the dialog showed, as a card's
+// box start does: the worker's under-lock check refuses a box that would now
+// start privileged without the dialog having said so. Like a typed start it
+// names the box, not its declaration ID. The disk is that of the chat's space,
+// which need not be the window's.
+func manageStartClaim(target controllerTarget, s chatui.ManageStep) string {
+	claim := presentClaim{Class: controller.PresentRun, Space: target.Space, DiskID: target.DiskID,
+		Warning: presentWarning("box.start", nil, runTarget{Privileged: s.Privileged})}
+	if len(claim.Warning) > 0 {
+		claim.Class = controller.PresentConfirm
+	}
+	return presentEnv + "=" + claim.encode()
 }
 
 // manageDestroyClaim binds a Destroy to the box and losses the dialog
@@ -137,16 +152,19 @@ var runManageStepFn = func(ctx context.Context, argv, env []string) (string, err
 
 // manageRun is the dialog's Run hook: the step's command, then a fresh
 // read of the facts (read) answered in the same message.
-func manageRun(ctx context.Context, space, disk string, read func(context.Context) (*chatui.ManageSnapshot, error)) func(chatui.ManageStep) tea.Cmd {
+func manageRun(ctx context.Context, target controllerTarget, disk string, read func(context.Context) (*chatui.ManageSnapshot, error)) func(chatui.ManageStep) tea.Cmd {
 	return func(step chatui.ManageStep) tea.Cmd {
 		return func() tea.Msg {
-			argv, err := manageStepArgv(space, step)
+			argv, err := manageStepArgv(target.Space, step)
 			if err != nil {
 				return chatui.ManageResultMsg{Step: step, State: chatui.ManageRefused, Err: err}
 			}
 			var env []string
-			if step.Kind == chatui.ManageDestroy {
-				claim, err := manageDestroyClaim(space, disk, step)
+			switch step.Kind {
+			case chatui.ManageStart:
+				env = []string{manageStartClaim(target, step), termio.WindowDiskEnv + "=" + disk}
+			case chatui.ManageDestroy:
+				claim, err := manageDestroyClaim(target.Space, disk, step)
 				if err != nil {
 					return chatui.ManageResultMsg{Step: step, State: chatui.ManageRefused, Err: err}
 				}
@@ -157,7 +175,7 @@ func manageRun(ctx context.Context, space, disk string, read func(context.Contex
 			var state string
 			var created manageManifestReceipt
 			if step.LiveAccess && step.Kind == chatui.ManageCreateBox {
-				words, created, outcome, state, err = runManageCreateStep(ctx, step, space, argv)
+				words, created, outcome, state, err = runManageCreateStep(ctx, step, target.Space, argv)
 			} else if step.LiveAccess && step.Kind == chatui.ManageEnroll {
 				words, outcome, state, err = runManageEnrollmentStep(ctx, step, argv)
 			} else if hasManageAccessReceipt(step) {

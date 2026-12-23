@@ -82,7 +82,7 @@ const (
 	ManageRemove        = "remove"         // chat channel remove BOX CHANNEL
 	ManageOpen          = "open"
 	ManageClose         = "close"
-	ManageStart         = "start"   // box start BOX --no-attach
+	ManageStart         = "start"   // box start BOX
 	ManageDestroy       = "destroy" // box destroy BOX
 	// ManageCreateBox declares a box from a template, no container:
 	// box create BOX --template T --account A --manifest-only --expect-preview D
@@ -96,6 +96,7 @@ type ManageStep struct {
 	Channel, ChannelID string
 	AccessChannelID    string
 	Box, BoxID         string
+	Privileged         bool // start: the dialog named the privileged launch
 	MemberID, Disk     string
 	LiveAccess         bool
 	MemberIdentities   []ManageMemberIdentity

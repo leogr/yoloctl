@@ -534,6 +534,10 @@ func TestManageStartNamesUnattendedAgentAndPrivilege(t *testing.T) {
 	if len(h.steps) != 0 {
 		t.Fatalf("confirmation started the box: %+v", h.steps)
 	}
+	h.button(t, "Start ivy")
+	if len(h.steps) != 1 || !h.steps[0].Privileged {
+		t.Fatalf("the confirmed step does not say what the dialog named: %+v", h.steps)
+	}
 }
 
 func TestManageStartReadsCurrentBoxAfterKnownAgentFailure(t *testing.T) {
@@ -555,6 +559,35 @@ func TestManageStartReadsCurrentBoxAfterKnownAgentFailure(t *testing.T) {
 	h.m.Update(ManageSnapshotMsg{Snapshot: s})
 	if h.m.overlay.manage.readPending != "" || len(h.steps) != 1 {
 		t.Fatal("fresh state did not clear the read guard or repeated Start")
+	}
+}
+
+// A Start can be refused because the box changed after its dialog was drawn.
+// The next dialog then says what the box is now.
+func TestManageRefusedStartReadsTheBoxAgain(t *testing.T) {
+	h := newManageHarness(t, 100)
+	s := manageFixture()
+	s.Boxes[1].Running = false
+	h.open(t, s)
+	h.row(t, "#research")
+	h.row(t, "ivy")
+	h.button(t, "Start ivy…")
+	h.button(t, "Start ivy")
+	h.m.Update(ManageResultMsg{Step: h.steps[0], State: ManageRefused, Err: errors.New("Nothing was run")})
+	if out := h.screen(); !strings.Contains(out, "Start ivy: Nothing was run") || h.reads != 2 || len(h.steps) != 1 {
+		t.Fatalf("reads %d, steps %d:\n%s", h.reads, len(h.steps), out)
+	}
+	now := manageFixture()
+	now.Boxes[1].Running, now.Boxes[1].Privileged = false, true
+	h.m.Update(ManageSnapshotMsg{Snapshot: now})
+	h.button(t, "Close")
+	h.button(t, "Start ivy…")
+	if out := h.screen(); !strings.Contains(out, "Starts a privileged box") {
+		t.Fatalf("the next dialog doesn't name the privileged launch:\n%s", out)
+	}
+	h.button(t, "Start ivy")
+	if len(h.steps) != 2 || !h.steps[1].Privileged {
+		t.Fatalf("the confirmed step doesn't say what the dialog named: %+v", h.steps)
 	}
 }
 
