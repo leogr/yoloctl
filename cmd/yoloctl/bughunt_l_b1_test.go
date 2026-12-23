@@ -239,15 +239,33 @@ func TestBughuntLEnterTypedDuringBoxRestartAndCreateReachesTheAgentAsTyped(t *te
 	}
 }
 
+// Copy attaches like create. A forced recreate asks nothing, so its keys are
+// all meant for the session.
+func TestBughuntLEnterTypedDuringBoxCopyAndForcedRecreateReachesTheAgentAsTyped(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	for _, branch := range []string{"copy", "copy-edit", "recreate", "recreate-edit"} {
+		for _, managed := range []bool{true, false} {
+			name := "passthrough"
+			if managed {
+				name = "managed"
+			}
+			t.Run(branch+"/"+name, func(t *testing.T) { bughuntLBTypeDuringSetup(t, managed, branch) })
+		}
+	}
+}
+
 func bughuntLBTypeDuringSetup(t *testing.T, managed bool, branch string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	dir := t.TempDir()
 	hello := controller.Hello{Protocol: controller.ProtocolVersion, Bundle: "fixture", Space: "work", Generation: "generation"}
 	method := "box.attach"
+	var flags map[string][]string
 	switch action := strings.TrimSuffix(branch, "-edit"); action {
-	case "start", "restart", "create":
+	case "start", "restart", "create", "copy":
 		method = "box." + action
+	case "recreate":
+		method, flags = "box.recreate", map[string][]string{"force": {"true"}}
 	}
 	server := &controller.Server{Hello: hello, Receipts: controller.Receipts{Dir: t.TempDir()}, Execute: controller.RunWorker,
 		Operations: map[string]controller.Operation{method: controllerOperations[method]}}
@@ -272,7 +290,7 @@ func bughuntLBTypeDuringSetup(t *testing.T, managed bool, branch string) {
 	keys, typing := io.Pipe()
 	defer func() { _ = typing.Close() }()
 	var out bytes.Buffer
-	req := controller.Request{ID: "test-request-0123456789", Method: method, Space: "work", Dash: -1,
+	req := controller.Request{ID: "test-request-0123456789", Method: method, Space: "work", Dash: -1, Flags: flags,
 		Args: []string{bughuntLBWorker, dir, branch}, View: managed, Terminal: true, Cols: 80, Rows: 24, Term: "xterm-256color"}
 	called := make(chan error, 1)
 	go func() {

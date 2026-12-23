@@ -653,10 +653,16 @@ func TestStartWorkerInputControls(t *testing.T) {
 		{"restart-no-attach", "box.restart", "prompt", "yes\r", true, map[string][]string{"no-attach": {"true"}}},
 		{"create-no-attach", "box.create", "prompt", "yes\r", true, map[string][]string{"no-attach": {"true"}}},
 		{"create-manifest-only", "box.create", "prompt", "yes\r", true, map[string][]string{"manifest-only": {"true"}}},
+		{"copy-no-attach", "box.copy", "prompt", "yes\r", true, map[string][]string{"no-attach": {"true"}}},
+		{"copy-manifest-only", "box.copy", "prompt", "yes\r", true, map[string][]string{"manifest-only": {"true"}}},
 		{"recreate-question", "box.recreate", "prompt", "yes\r", true, nil},
+		{"recreate-force-off", "box.recreate", "prompt", "yes\r", true, map[string][]string{"force": {"false"}}},
+		{"recreate-force-no-attach", "box.recreate", "prompt", "yes\r", true, map[string][]string{"force": {"true"}, "no-attach": {"true"}}},
 		{"pipe", "box.start", "pipe", "a\x7f\r", false, nil},
 		{"restart-pipe", "box.restart", "pipe", "a\x7f\r", false, nil},
 		{"create-pipe", "box.create", "pipe", "a\x7f\r", false, nil},
+		{"copy-pipe", "box.copy", "pipe", "a\x7f\r", false, nil},
+		{"recreate-pipe", "box.recreate", "pipe", "a\x7f\r", false, map[string][]string{"force": {"true"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

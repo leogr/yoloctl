@@ -574,26 +574,34 @@ func pollableDup(f *os.File) (*os.File, error) {
 	return dup, nil
 }
 
+// startMayAttach reports whether the worker's terminal input is prepared for a
+// session before the command runs.
 func startMayAttach(req Request) bool {
 	if !req.Terminal {
 		return false
 	}
+	off := func(name string) bool { // the flag is absent or false
+		values := req.Flags[name]
+		if len(values) == 0 {
+			return true
+		}
+		on, err := strconv.ParseBool(values[len(values)-1])
+		return err == nil && !on
+	}
 	switch req.Method {
 	case "box.start", "box.restart":
-	case "box.create":
-		if values := req.Flags["manifest-only"]; len(values) != 0 {
-			manifestOnly, err := strconv.ParseBool(values[len(values)-1])
-			if err != nil || manifestOnly {
-				return false
-			}
+	case "box.create", "box.copy":
+		if !off("manifest-only") {
+			return false
+		}
+	case "box.recreate":
+		// Its question needs an ordinary line, so without --force the command
+		// prepares the input itself, after the answer.
+		if off("force") {
+			return false
 		}
 	default:
 		return false
 	}
-	values := req.Flags["no-attach"]
-	if len(values) == 0 {
-		return true
-	}
-	noAttach, err := strconv.ParseBool(values[len(values)-1])
-	return err == nil && !noAttach
+	return off("no-attach")
 }

@@ -37,6 +37,7 @@ import (
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/trigger"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/pkg/prettylog"
@@ -3489,6 +3490,13 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 		}
 		if !proceed {
 			return asUserError(recreateConfirmationRefusal{})
+		}
+		// The answer was an ordinary line. What is typed from here on is for
+		// the session, as it is from the beginning with --force.
+		if in := cmd.InOrStdin(); !noAttach && stdinIsTerminal(in) {
+			if _, err := termio.MakeRawInputWithSignals(int(in.(*os.File).Fd())); err != nil {
+				return err
+			}
 		}
 		if state != nil {
 			state.recreateApproved = true
