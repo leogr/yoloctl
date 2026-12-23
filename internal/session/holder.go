@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -660,6 +661,11 @@ func (h *holder) removeClientLocked(i int) {
 	h.clients = h.clients[:len(h.clients)-1]
 }
 
+// focusedLocked says whether any attached view last reported focus.
+func (h *holder) focusedLocked() bool {
+	return slices.ContainsFunc(h.clients, func(c *holderClient) bool { return c.focused })
+}
+
 // clientReadLoop relays one client's frames: DATA to the agent's stdin,
 // RESIZE to the PTY (mirror semantics: any client's resize applies).
 func (h *holder) clientReadLoop(c *holderClient) {
@@ -674,15 +680,22 @@ func (h *holder) clientReadLoop(c *holderClient) {
 		switch f.Type {
 		case frameData:
 			if inputOpen {
+				focusOnly := onlyFocusReports(f.Payload)
 				h.mu.Lock()
-				accepted := h.queueInput(f.Payload)
+				// The last report in the packet counts, also one beside typing.
+				if in, out := bytes.LastIndex(f.Payload, []byte("\x1b[I")), bytes.LastIndex(f.Payload, []byte("\x1b[O")); in != out {
+					c.focused = in > out
+				}
+				// The agent has one terminal, focused while any view is. Another
+				// view's lost focus still counts as input but is not passed on.
+				accepted := focusOnly && h.focusedLocked() && !c.focused || h.queueInput(f.Payload)
 				var dropped []*holderClient
 				if accepted && len(f.Payload) > 0 {
 					h.activity++
 					h.inputBytes += uint64(len(f.Payload))
 					c.activity = h.activity
 					c.accepted += uint64(len(f.Payload))
-					h.lastInput = InputActivity{Sequence: h.activity, Source: c.id, Bytes: c.accepted, FocusOnly: onlyFocusReports(f.Payload)}
+					h.lastInput = InputActivity{Sequence: h.activity, Source: c.id, Bytes: c.accepted, FocusOnly: focusOnly}
 					if !h.lastInput.FocusOnly {
 						h.lastNonFocus = h.lastInput
 					}

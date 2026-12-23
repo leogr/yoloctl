@@ -115,7 +115,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats`.
 9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L212) — `buildInspectModelResolution`, `inspectModelObservation`, `buildInspectReport` (cmd/yoloctl/agentbox_inspect.go L507-L537) and `LiveLaunch` (internal/agentsession/status.go L241, holder proof L475-L495). Verified at `821c3af0d2fa`.
 10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L275-L415) — `trackedLaunch.launch` and `verifiedAgyCarry` at L525.
-11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L283-L290) — the holder stores the same stats-session digest that it reports through its socket.
+11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L284-L291) — the holder stores the same stats-session digest that it reports through its socket.
 12. <a id="source-12"></a> [Real holder test](../../internal/session/stats_test.go#L410) — `TestModelSelectionMatchesRealHolderStats` compares the published marker and socket response.
 13. <a id="source-13"></a> [Image lookup for inspect](../../cmd/yoloctl/agentbox_inspect.go#L214-L260) — `inspectCodexImageModels`.
 14. <a id="source-14"></a> [Codex table normalization](../../internal/modelcatalog/catalog.go#L44-L92) — `NormalizeCodex`.

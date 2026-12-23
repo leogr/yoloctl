@@ -28,6 +28,7 @@ type holderClient struct {
 	browser   bool
 	activity  uint64 // protected by holder.mu
 	accepted  uint64 // input payload bytes queued for the agent; protected by holder.mu
+	focused   bool   // its last focus report; protected by holder.mu
 	id        string // ephemeral attachment identity, assigned before admission
 	ctx       context.Context
 	cancel    context.CancelFunc

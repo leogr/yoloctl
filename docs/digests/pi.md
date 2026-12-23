@@ -203,7 +203,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L14-L51) — exact UUID or fork from the requested transcript.
 31. <a id="source-31"></a> [Pi launch wrapper](../../cmd/yoloctl/session_pi_observe.go#L46-L69) — required validator for managed resume.
 32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L392-L420) — launch scope and host-visible Pi recovery.
-33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L423-L469) — display and exit record.
+33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L424-L470) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
 35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L363-L405) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1313-L1338) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
 36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L280-L323) — `listen` and `registerCommand` use the launch default or the exact requested mode.

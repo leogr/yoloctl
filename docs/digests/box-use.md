@@ -105,8 +105,10 @@ without ownership locks, priorities or inferred intent.
 A packet made entirely of complete terminal focus reports advances the
 sequence only. An initial snapshot after one of these packets also carries
 the latest non-focus input, if any, so the first screen can report its source
-and revision alongside the latest sequence. All input bytes still reach
-the session in order. The holder's own terminal query replies generate no
+and revision alongside the latest sequence. The holder remembers each
+view's last focus report, also one beside typing. A packet of focus reports alone
+that ends in lost focus is counted but not passed on while another view has focus;
+all other input reaches the session unchanged and in order. The holder's own terminal query replies generate no
 activity. Exact bundle/core/protocol checks require replacing holders from
 other builds. [5](#source-5) [6](#source-6)
 [10](#source-10) [11](#source-11) [25](#source-25) [26](#source-26)
@@ -146,7 +148,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 7. <a id="source-7"></a> [box_use_test.go](../../cmd/yoloctl/box_use_test.go#L105) — routing, input, detach, exit, uncertain setup and holder acceptance.
 8. <a id="source-8"></a> [box-use.py](../../scripts/smoke/box-use.py#L87) — disposable-space `run`.
 9. <a id="source-9"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L442-L447) — frontend routing.
-10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L659) — `clientReadLoop` admission, per-attachment bytes and activity.
+10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L671) — `clientReadLoop` admission, per-attachment bytes, focus and activity.
 11. <a id="source-11"></a> [protocol.go](../../internal/session/protocol.go#L40) — protocol version 6.
 12. <a id="source-12"></a> [state_test.go](../../internal/boxuse/state_test.go#L49) — observations, redraws, holds, waits, acceptance, input and bounds.
 13. <a id="source-13"></a> [test_box_use.py](../../scripts/test_box_use.py#L18) — local driver framing and failure checks.

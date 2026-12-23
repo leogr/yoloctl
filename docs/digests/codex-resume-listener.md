@@ -83,8 +83,8 @@ ends and the helper reports a failure.
 13. <a id="source-13"></a> [Receipt capability](../../internal/browserbridge/install_linux.go#L95-L100).
 14. <a id="source-14"></a> [Packaged receipt producer](../../helpers/browser-bridge/build.py#L110-L125).
 15. <a id="source-15"></a> [Unit argument](../../internal/session/unit.go#L107-L121).
-16. <a id="source-16"></a> [Holder start](../../internal/session/holder.go#L292-L320).
-17. <a id="source-17"></a> [Connection teardown](../../internal/session/holder.go#L393-L433).
+16. <a id="source-16"></a> [Holder start](../../internal/session/holder.go#L293-L321).
+17. <a id="source-17"></a> [Connection teardown](../../internal/session/holder.go#L394-L434).
 18. <a id="source-18"></a> [Codex 0.177.1 saved queue test](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server/tests/suite/v2/thread_queue.rs#L554-L641).
 19. <a id="source-19"></a> [AIRC rc.10 Codex queue adapter](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/bin/airc-codex.rs#L158-L226) — `deliver` runs `codex queue` once and classifies its receipt.
 20. <a id="source-20"></a> [Adapter selection](../../internal/agentprofile/recipe.go#L17-L35) — tables keyed by adapter; `AdapterOf` in internal/agentprofile/adapter.go.

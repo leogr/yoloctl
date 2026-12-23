@@ -289,7 +289,7 @@ func TestBoxUseFirstScreenAfterFocus(t *testing.T) {
 		{name: "focus only", focus: []string{"\x1b[I", "\x1b[O"}},
 		{name: "typing only", beforeFocus: []string{"x"}, wantPeer: 1},
 		{name: "typing then focus from another attachment", beforeFocus: []string{"x"}, focus: []string{"\x1b[I"}, wantPeer: 1},
-		{name: "latest typing then repeated focus", beforeFocus: []string{"x", "\x1b[I", "y"}, focus: []string{"\x1b[O", "\x1b[I"}, wantPeer: 3},
+		{name: "latest typing then repeated focus", beforeFocus: []string{"x", "\x1b[O", "y"}, focus: []string{"\x1b[O", "\x1b[I"}, wantPeer: 3},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
