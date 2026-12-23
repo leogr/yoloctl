@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -333,17 +332,11 @@ func promptYesNo(ctx context.Context, prompt string, in io.Reader, out io.Writer
 	resumeSteps := suspendCLISteps()
 	defer resumeSteps()
 	_, _ = fmt.Fprint(out, prompt)
-	if err := setSetupInput(ctx, termio.InputRead); err != nil {
-		return false, err
-	}
 	line, err := awaitLine(ctx, func() (string, error) {
 		scanner := bufio.NewScanner(in)
 		scanner.Scan()
 		return scanner.Text(), scanner.Err()
 	})
-	if holdErr := setSetupInput(ctx, termio.InputHold); holdErr != nil {
-		return false, errors.Join(err, holdErr)
-	}
 	if err != nil {
 		return false, err
 	}
@@ -353,7 +346,16 @@ func promptYesNo(ctx context.Context, prompt string, in io.Reader, out io.Writer
 
 // awaitLine waits for read and ends with ctx. The read itself cannot be
 // interrupted for every kind of input; a cancelled command leaves it behind.
-func awaitLine(ctx context.Context, read func() (string, error)) (string, error) {
+// A tab that holds typed keys during the setup passes them on for this wait.
+func awaitLine(ctx context.Context, read func() (string, error)) (_ string, err error) {
+	if err := setSetupInput(ctx, termio.InputRead); err != nil {
+		return "", err
+	}
+	defer func() {
+		if holdErr := setSetupInput(ctx, termio.InputHold); err == nil {
+			err = holdErr
+		}
+	}()
 	type result struct {
 		line string
 		err  error
