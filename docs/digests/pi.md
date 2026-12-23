@@ -177,7 +177,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/pi_test.go#L23) — launch, maintenance, import, completion.
 5. <a id="source-5"></a> [Capability](../../internal/capabilities/capabilities.go#L238-L254).
 6. <a id="source-6"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15).
-7. <a id="source-7"></a> [Pi smoke](../../scripts/smoke/pi.sh#L1) — `check_pi_launch` at L56–68, verified at `3cf969c09` and accompanying changes.
+7. <a id="source-7"></a> [Pi smoke](../../scripts/smoke/pi.sh#L1) — `check_pi_launch` at L56–69, verified on `3d866bc4` and accompanying changes.
 8. <a id="source-8"></a> [Local runtime fixture](../../scripts/smoke/pi-runtime.mjs#L25-L106) — loopback request and history checks.
 9. <a id="source-9"></a> [Pi v1.0.3 bash](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/core/tools/bash.ts#L105).
 10. <a id="source-10"></a> [Pi v1.0.3 tool discovery](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/utils/tools-manager.ts#L30).

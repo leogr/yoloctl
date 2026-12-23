@@ -58,8 +58,13 @@ check_pi_launch() {
 import json, sys
 selection = json.load(sys.stdin)["model_resolution"]
 requested = (selection.get("requested_model"), selection.get("requested_effort"))
-assert requested == (("yolo-smoke/smoke-model", "high") if sys.argv[1] == "saved" else (None, None))
-assert selection["launch"] == {"provider": "yolo-smoke", "model": "smoke-model", "effort": "high", "source": "pi argv"}
+assert requested == (("yolo-smoke/smoke-model", "high") if sys.argv[1] == "saved" else (None, None)), selection
+# The installed model list supplies a source and version, but cannot map this
+# fixture model.
+launch = selection.get("launch", {})
+assert [launch.get(k) for k in ("provider", "model", "effort")] == ["yolo-smoke", "smoke-model", "high"], launch
+assert launch.get("source") in ("pi-ai", "pi argv"), launch
+assert "Model yolo-smoke/smoke-model is not mapped." in launch.get("reason", ""), launch
 ' "$1"
 }
 "$YOLOCTL" box set "$BOX" --space "$SMOKE_SPACE" --model yolo-smoke/smoke-model --effort high
