@@ -98,18 +98,19 @@ info "6/6 one-time codex import: native state remains agent-owned across lifecyc
 "$YOLOCTL" box stop "$BOX" --space "$SPACE"
 CODEX_LEAF="/home/sandbox/.codex"
 CODEX_IMPORT="${REAL_XDG}/codex-smoke-auth.json"
-printf '%s\n' '{"smoke":"imported-once"}' >"$CODEX_IMPORT"
+# The box starts Codex, and Codex exits when it cannot use its login.
+printf '%s\n' '{"OPENAI_API_KEY":"synthetic-imported-once"}' >"$CODEX_IMPORT"
 "$YOLOCTL" account auth import "$ACCOUNT" --space "$SPACE" codex --file "$CODEX_IMPORT" \
 	|| fail "account auth import codex"
 "$YOLOCTL" account auth status "$ACCOUNT" --space "$SPACE" codex \
 	|| fail "account auth status codex"
 "$YOLOCTL" box create --no-attach --space "$SPACE" --account "$ACCOUNT" --agent codex "$CODEX_BOX" \
 	|| fail "codex box create"
-"$YOLOCTL" box exec "$CODEX_BOX" --space "$SPACE" -- grep -q '"smoke":"imported-once"' "${CODEX_LEAF}/auth.json" \
+"$YOLOCTL" box exec "$CODEX_BOX" --space "$SPACE" -- grep -q '"OPENAI_API_KEY":"synthetic-imported-once"' "${CODEX_LEAF}/auth.json" \
 	|| fail "codex auth.json was not copied into native state"
-"$YOLOCTL" box exec "$CODEX_BOX" --space "$SPACE" -- sh -c 'printf "%s\n" "{\"smoke\":\"agent-owned\"}" > /home/sandbox/.codex/auth.json'
+"$YOLOCTL" box exec "$CODEX_BOX" --space "$SPACE" -- sh -c 'printf "%s\n" "{\"OPENAI_API_KEY\":\"synthetic-agent-owned\"}" > /home/sandbox/.codex/auth.json'
 "$YOLOCTL" box restart --no-attach "$CODEX_BOX" --space "$SPACE" --no-autoupdate || fail "codex box restart"
-"$YOLOCTL" box exec "$CODEX_BOX" --space "$SPACE" -- grep -q '"smoke":"agent-owned"' "${CODEX_LEAF}/auth.json" \
+"$YOLOCTL" box exec "$CODEX_BOX" --space "$SPACE" -- grep -q '"OPENAI_API_KEY":"synthetic-agent-owned"' "${CODEX_LEAF}/auth.json" \
 	|| fail "box restart rewrote agent-owned native state"
 
 echo "OK: account auth e2e passed (create-time env injection + one-time native import)"
