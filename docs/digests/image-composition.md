@@ -138,7 +138,7 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 26. <a id="source-26"></a> [State parents installer](../../internal/features/agent_state_parents.go#L20-L91) — directory selection and creation.
 27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`; `lookup` at L317–L327 resolves OCI and privileged setup before custom Features.
 28. <a id="source-28"></a> [Runtime lookup](../../internal/features/agentnpm.go#L32-L40) — `lookupRuntime` handles agent npm and state-parent setup before `lookup`.
-29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L35) — `loadUserFeatures` requires strict YAML before publishing an entry.
+29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L37) — `loadUserFeatures` requires strict YAML before publishing an entry.
 30. <a id="source-30"></a> [GitHub capability](../../internal/capabilities/capabilities.go#L257-L273) — `github` and `github-actions-storage` grants.
 31. <a id="source-31"></a> [GitHub feature](../../internal/features/features.go#L219-L227) — required capability. The five profiles in `internal/agentprofile/builtin/` require this feature.
 32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L254-L267) — the byte comparison triggers a restart.

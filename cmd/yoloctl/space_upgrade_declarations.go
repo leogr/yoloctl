@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -180,9 +179,7 @@ func loadUpgradeFeatures(space string) (map[string]features.Feature, error) {
 // upgradeFileRepair says what to change in a custom file, the kind of which is
 // feature, capability or agent. Only features are read again inside the VM.
 func upgradeFileRepair(space, kind, path, builtIn string, cause error) error {
-	if native := spaceenv.Current(); native != nil {
-		path = filepath.Join(native.HostConfigRoot, "features", filepath.Base(path))
-	}
+	path = layout.HostCatalogFile(path)
 	if builtIn != "" {
 		name := "update its name field and"
 		if kind == "capability" { // the field can be missing there

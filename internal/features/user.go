@@ -23,7 +23,9 @@ type UserFileError struct {
 	step    string
 }
 
-func (e *UserFileError) Error() string { return e.step + e.Path + ": " + e.Cause.Error() }
+func (e *UserFileError) Error() string {
+	return e.step + layout.HostCatalogFile(e.Path) + ": " + e.Cause.Error()
+}
 func (e *UserFileError) Unwrap() error { return e.Cause }
 
 // LoadUserFeatures discovers user-defined features under

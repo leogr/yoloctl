@@ -509,3 +509,14 @@ func BoxObservationPath(space, name string) (string, error) {
 	}
 	return filepath.Join(filepath.Dir(path), name+".observation"+ext), nil
 }
+
+// HostCatalogFile names the custom agent, feature or capability file at path
+// for the person. Inside the VM path is in a private copy of the catalogs, so
+// this is the same file under the host's config root.
+func HostCatalogFile(path string) string {
+	native := spaceenv.Current()
+	if native == nil {
+		return path
+	}
+	return filepath.Join(native.HostConfigRoot, filepath.Base(filepath.Dir(path)), filepath.Base(path))
+}

@@ -120,4 +120,4 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 17. <a id="source-17"></a> [Native launch plan](../../internal/agentbox/openshell_container_plan_linux.go#L151) — private bootstrap and literal precedence in `bootstrapForCreated`.
 18. <a id="source-18"></a> [Privileged engine launch](../../internal/container/container.go#L129) — private entry inheritance with only its key in argv.
 19. <a id="source-19"></a> [Privileged child environment](../../internal/boxendpoint/boxendpoint.go#L148-L201) — workload literals and account-map precedence.
-20. <a id="source-20"></a> [Profile decode](../../internal/agentprofile/profile.go#L917-L933) — strict load and rename diagnostic.
+20. <a id="source-20"></a> [Profile decode](../../internal/agentprofile/profile.go#L921-L937) — strict load and rename diagnostic.

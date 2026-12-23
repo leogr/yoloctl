@@ -901,9 +901,13 @@ func (p *Profile) validateAuth() error {
 func openFile(path, expectedName string) (*Profile, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
+		var file *fs.PathError
+		if errors.As(err, &file) {
+			file.Path = layout.HostCatalogFile(path)
+		}
 		return nil, err
 	}
-	return parseProfile(raw, path, expectedName)
+	return parseProfile(raw, layout.HostCatalogFile(path), expectedName)
 }
 
 // parseProfile parses and validates one profile from either an embedded
