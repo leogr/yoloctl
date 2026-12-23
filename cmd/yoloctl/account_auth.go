@@ -296,8 +296,8 @@ func importSecretIntoAccount(t accountAuthTarget, rule agentprofile.ImportSecret
 		if errors.Is(err, fs.ErrNotExist) {
 			return asUserError(fmt.Errorf(
 				"no login to import for %s: no native login file, and %s does not exist.\n"+
-					"  set the key directly: yoloctl account secret set %s %s",
-				t.display(), path, t.name, rule.Secret))
+					"  set the key directly: yoloctl account secret set %s %s --space %s",
+				t.display(), path, t.name, rule.Secret, t.space))
 		}
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -309,8 +309,8 @@ func importSecretIntoAccount(t accountAuthTarget, rule agentprofile.ImportSecret
 	if !ok {
 		return asUserError(fmt.Errorf(
 			"%s has no %q field — nothing to import.\n"+
-				"  set the key directly: yoloctl account secret set %s %s",
-			path, rule.Field, t.name, rule.Secret))
+				"  set the key directly: yoloctl account secret set %s %s --space %s",
+			path, rule.Field, t.name, rule.Secret, t.space))
 	}
 	var value string
 	if err := json.Unmarshal(raw, &value); err != nil || strings.TrimSpace(value) == "" {

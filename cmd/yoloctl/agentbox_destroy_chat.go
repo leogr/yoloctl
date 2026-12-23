@@ -71,7 +71,7 @@ func revokeDestroyedChatMember(ctx context.Context, space, name, boxID string, n
 		warn("(member %s) belongs to another box identity and was kept; if it is stale, %s", member.ID, retry)
 		return
 	case !r.RuntimeEnabled || !r.Prepared:
-		warn("(member %s) is still active because managed chat is not applied; run yoloctl chat ensure, then %s", member.ID, retry)
+		warn("(member %s) is still active because managed chat is not applied; run yoloctl chat ensure --space %s, then %s", member.ID, space, retry)
 		return
 	}
 	if err := requireServiceChatRoom(space, store, r); errors.Is(err, legacychat.ErrRoom) {

@@ -89,6 +89,28 @@ func TestImportSecretIntoAccount_RejectsMissingAccount(t *testing.T) {
 	}
 }
 
+// The advice after a failed import names the space, so it cannot set the key in
+// the account with the same name in the current space.
+func TestImportSecretIntoAccount_AdviceNamesTheSpace(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	target := claudeAuthTarget(t, "personal")
+	target.space = "work"
+	const want = "set the key directly: yoloctl account secret set personal ANTHROPIC_API_KEY --space work"
+	for name, file := range map[string]string{"no file": "", "no key": "{}"} {
+		if file != "" {
+			if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := importSecretIntoAccount(target, *target.profile.Auth.ImportSecret); err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%s: %v, want the advice %q", name, err, want)
+		}
+		_ = os.Remove(filepath.Join(home, ".claude.json"))
+	}
+}
+
 // TestImportSecretIntoAccount_NeverLogsValue: the extracted key value must never
 // appear in any emitted output (only the field/secret names + path).
 func TestImportSecretIntoAccount_NeverLogsValue(t *testing.T) {

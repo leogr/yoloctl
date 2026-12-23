@@ -134,6 +134,33 @@ func TestDestroyLeavesOtherChatMembershipsAlone(t *testing.T) {
 	}
 }
 
+// Both commands in the advice for a room that is not applied name the space.
+func TestDestroyChatAdviceForAnUnappliedRoomNamesTheSpace(t *testing.T) {
+	store, inventory := roomRuntimeFixture(t)
+	store.Space = "work"
+	room, err := store.Ensure("chat", "person", inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := agentbox.NewIdentity()
+	inventory.Declarations["worker"] = id
+	room, err = store.Enroll(managedchat.Box{Name: "worker", ID: id}, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, _ := activeChatMember(room, "worker")
+	old := nativeChatStoreFn
+	t.Cleanup(func() { nativeChatStoreFn = old })
+	nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
+	var notice bytes.Buffer
+	t.Cleanup(bindCLITestLogger(t, &notice))
+	revokeDestroyedChatMember(t.Context(), "work", "worker", id, &notice)
+	want := "run yoloctl chat ensure --space work, then run yoloctl chat revoke " + member.ID + " --space work"
+	if got := notice.String(); !strings.Contains(got, want) {
+		t.Fatalf("notice %q, want %q", got, want)
+	}
+}
+
 // The cleanup itself never fails: a saved revocation the server did not
 // apply says so and names chat ensure; an unavailable store names chat revoke.
 // (The release-path outcome is covered by the wrapped tests below.)
