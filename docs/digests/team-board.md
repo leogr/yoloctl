@@ -1,6 +1,6 @@
 # Team board and ticket tool
 
-Verification: `df91933d70c1c43e769e7f112271a3415307ebf3` and accompanying changes.
+Verification: `df91933d70c1c43e769e7f112271a3415307ebf3` and accompanying changes; ticket record and commands re-verified at `d44613d04d1f39ae90bdb26406ff45897d4d4562` and accompanying changes.
 
 [FACT] `yolo-team` is a standalone Rust program linked into the box PATH by
 `yolo.team`. The box-program build produces static musl executables for
@@ -24,6 +24,11 @@ records the actual landed commit and push. A new commit clears the prior marker.
 measurement with `—` in the commit cell. Cancellation remains a separate
 completion. Reopening retains frozen history. Done prints references in other
 tickets' Next or Waits on fields. [6](#source-6) [7](#source-7)
+
+[FACT] The record is the first code block of `TASK.md`; the next ticket command
+moves it above a title. An inconsistent record, such as a push receipt on a To do
+ticket, stops every command except `ticket set` or `done` on that ticket.
+[6](#source-6) [7](#source-7)
 
 [FACT] `board --adopt` compares the current board, archive, existing records
 and any old adoption snapshots. Report every conflicting current board row
@@ -82,12 +87,12 @@ silently. [13](#source-13) [16](#source-16) [17](#source-17) [18](#source-18)
 3. <a id="source-3"></a> [Companion selection](../../internal/browserbridge/pair.go#L116-L123) — the current companion requires the member.
 4. <a id="source-4"></a> [Project and safe reads](../../helpers/yolo-team/src/storage.rs#L38-L168) — `project`, `open`, `stat`, `folder`, `ticket_ids`, `read_file`.
 5. <a id="source-5"></a> [Atomic publication and lock](../../helpers/yolo-team/src/storage.rs#L209-L264) — `publish`, `lock`, `Lock::drop`.
-6. <a id="source-6"></a> [Command lifecycle](../../helpers/yolo-team/src/main.rs#L140-L323) — `update`, `complete` and `execute`.
-7. <a id="source-7"></a> [Ticket record](../../helpers/yolo-team/src/ticket.rs#L58-L290) — fields, `freeze_completion` and `validate`.
-8. <a id="source-8"></a> [View rendering](../../helpers/yolo-team/src/board.rs#L231-L345) — `covered`, `history`, `normal`, `render`, `publish`; rendering (L502–544).
-9. <a id="source-9"></a> [Adoption](../../helpers/yolo-team/src/board.rs#L349-L480) — `adopt`; complete board inspection (L51–146).
+6. <a id="source-6"></a> [Command lifecycle](../../helpers/yolo-team/src/main.rs#L152-L343) — `update`, `complete` and `execute`.
+7. <a id="source-7"></a> [Ticket record](../../helpers/yolo-team/src/ticket.rs#L59-L314) — fields, `freeze_completion`, `split` and `validate`.
+8. <a id="source-8"></a> [View rendering](../../helpers/yolo-team/src/board.rs#L231-L345) — `covered`, `history`, `normal`, `render`, `publish`; rendering (L514–556).
+9. <a id="source-9"></a> [Adoption](../../helpers/yolo-team/src/board.rs#L349-L481) — `adopt`; complete board inspection (L51–146).
 10. <a id="source-10"></a> [Bound verification](../../internal/browserbridge/install_linux.go#L184-L194) — older receipts can omit the member.
-11. <a id="source-11"></a> [Legacy dates](../../helpers/yolo-team/src/board.rs#L698-L711) — `legacy_date` for current board rows.
+11. <a id="source-11"></a> [Legacy dates](../../helpers/yolo-team/src/board.rs#L710-L722) — `legacy_date` for current board rows.
 12. <a id="source-12"></a> [Stage permissions](../../helpers/yolo-team/src/storage.rs#L170-L187) — source access bits set before the first write.
 13. <a id="source-13"></a> [Facts hook](../../helpers/yolo-team/src/facts.rs#L1055-L1202) — `run`; reset removal (L1013–1033), `ResetFailed` (L139–193).
 14. <a id="source-14"></a> [Input observation](../../helpers/yolo-team/src/facts.rs#L609-L851) — `observe_project`, `reminder`.
@@ -96,7 +101,7 @@ silently. [13](#source-13) [16](#source-16) [17](#source-17) [18](#source-18)
 17. <a id="source-17"></a> [agy signals](../../helpers/yolo-team/src/facts.rs#L867-L965) — `Transcript`, `transcript`, `agy_signals`.
 18. <a id="source-18"></a> [Facts tests](../../helpers/yolo-team/tests/facts.rs#L180-L733) — real-binary adapter coverage; reminder fixtures in `facts.rs`.
 19. <a id="source-19"></a> [agy hook file](../../assets/instructions-v1/hooks/agy-hooks.json#L3-L14) — registers `SessionStart` and `PreInvocation`.
-20. <a id="source-20"></a> [Board warnings](../../helpers/yolo-team/src/board.rs#L713-L780) — `warnings`, `warn_worktrees`.
+20. <a id="source-20"></a> [Board warnings](../../helpers/yolo-team/src/board.rs#L725-L792) — `warnings`, `warn_worktrees`.
 21. <a id="source-21"></a> [Skill hash and prompt](../../helpers/yolo-team/src/facts.rs#L526-L597) — `skill_files`, `skill_digest`, `skill_pair`, `prompt_pair`.
 22. <a id="source-22"></a> [Findings](../../helpers/yolo-team/src/findings.rs#L19-L376) — `prose`, `closed_names`, `links`, `stale`, `commits`, `overdue`.
 23. <a id="source-23"></a> [Layout](../../helpers/yolo-team/src/layout.rs#L5-L62) — directory names and exemptions.

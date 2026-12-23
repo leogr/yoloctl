@@ -355,6 +355,7 @@ impl<'a> Views<'a> {
             .unwrap_or_default();
         let tasks = self.folder.folder("tasks")?;
         let mut tickets = read_tickets(tasks.as_ref())?;
+        validate(&tickets)?;
         let original = tickets.clone();
         for (name, desired) in &board.tickets {
             if let Some(saved) = tickets.get(name) {
@@ -449,12 +450,12 @@ impl<'a> Views<'a> {
             let heading = format!("# {name}\n");
             let body = match &file {
                 Some(document) => Ticket::split(document)?.1,
-                None => heading.as_bytes(),
+                None => heading.as_bytes().into(),
             };
             pending.push((
                 name,
                 file.as_ref().map(|file| file.mode),
-                desired.encode(body)?,
+                desired.encode(&body)?,
             ));
         }
         println!(
@@ -479,6 +480,8 @@ impl<'a> Views<'a> {
         Ok(())
     }
 }
+
+/// Reads every record. A hand edit can leave one that `validate` refuses.
 pub fn read_tickets(folder: Option<&Folder>) -> Result<Tickets> {
     let mut tickets = Tickets::new();
     let Some(folder) = folder else {
@@ -497,6 +500,15 @@ pub fn read_tickets(folder: Option<&Folder>) -> Result<Tickets> {
         }
     }
     Ok(tickets)
+}
+
+pub fn validate(tickets: &Tickets) -> Result<()> {
+    for (name, ticket) in tickets {
+        ticket
+            .validate()
+            .with_context(|| format!("read tasks/{name}/TASK.md"))?;
+    }
+    Ok(())
 }
 
 fn render(header: &Header, tickets: &Tickets, past: &[ArchiveRow], time: &str) -> (String, String) {

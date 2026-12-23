@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 const FENCE: &[u8] = b"```yolo-team-ticket\n";
 
@@ -207,18 +208,41 @@ impl Ticket {
         Ok(contents)
     }
 
-    pub fn split(contents: &[u8]) -> Result<(Option<Self>, &[u8])> {
-        let Some(rest) = contents.strip_prefix(FENCE) else {
-            return Ok((None, contents));
-        };
+    /// Reads the record, not yet validated, and the rest of the file. The record
+    /// is the file's first code block: a hand edit can put a title above it.
+    pub fn split(contents: &[u8]) -> Result<(Option<Self>, Cow<'_, [u8]>)> {
+        let text = contents
+            .strip_prefix("\u{feff}".as_bytes())
+            .unwrap_or(contents);
+        let mut start = 0;
+        for line in text.split_inclusive(|byte| *byte == b'\n') {
+            if line.starts_with(b"```") || line.starts_with(b"~~~") {
+                break;
+            }
+            start += line.len();
+        }
+        let (above, block) = text.split_at(start);
+        let end = block.iter().position(|byte| *byte == b'\n');
+        let (fence, rest) = block.split_at(end.map_or(block.len(), |index| index + 1));
+        if fence.trim_ascii_end() != FENCE.trim_ascii_end() {
+            return Ok((None, contents.into()));
+        }
         let mut start = 0;
         for line in rest.split_inclusive(|byte| *byte == b'\n') {
-            if line == b"```\n" || line == b"```" {
+            if line.trim_ascii_end() == b"```" {
                 let ticket: Self = serde_yaml_ng::from_slice(&rest[..start])
                     .context("read yolo-team-ticket fields")?;
-                ticket.validate()?;
                 let body = &rest[start + line.len()..];
-                return Ok((Some(ticket), body.strip_prefix(b"\n").unwrap_or(body)));
+                let body = body
+                    .strip_prefix(b"\n")
+                    .or_else(|| body.strip_prefix(b"\r\n"))
+                    .unwrap_or(body);
+                let body = if above.trim_ascii().is_empty() {
+                    body.into()
+                } else {
+                    [above, body].concat().into()
+                };
+                return Ok((Some(ticket), body));
             }
             start += line.len();
         }

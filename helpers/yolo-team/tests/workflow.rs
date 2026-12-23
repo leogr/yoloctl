@@ -655,3 +655,149 @@ fn board_warnings_use_the_current_records_and_layout_exceptions() {
         assert!(!warnings.contains(exempt), "{warnings}");
     }
 }
+
+const RECEIPT: &str =
+    "a push receipt needs a Done ticket with a commit. Set --commit and --section done first";
+
+#[test]
+fn a_damaged_record_is_repaired_with_ticket_set() {
+    let p = Project::new();
+    let damaged = b"```yolo-team-ticket\nsection: todo\nstate: completed\nstage: Merge\ncommit: abc\norder: 1\npushed_in: push\n```\n\n# By hand\n";
+    p.ok(&["ticket", "new", "other"]);
+    p.write("tasks/first/TASK.md", damaged);
+    let before = p.read("tasks/other/TASK.md");
+    // Another ticket's command stops before a write and names the damaged file.
+    p.refused(
+        &["ticket", "set", "other", "--owner", "dev"],
+        "read tasks/first/TASK.md",
+    );
+    p.refused(&["board"], RECEIPT);
+    assert_eq!(p.read("tasks/other/TASK.md"), before);
+    // A change that doesn't repair the record is refused and saves nothing.
+    p.refused(&["ticket", "set", "first", "--owner", "dev"], RECEIPT);
+    assert_eq!(p.read("tasks/first/TASK.md").as_bytes(), damaged);
+    // The advice of the refusal works.
+    p.ok(&[
+        "ticket",
+        "set",
+        "first",
+        "--commit",
+        "abc",
+        "--section",
+        "done",
+    ]);
+    assert!(
+        p.read("ARCHIVED.md")
+            .contains("| [first](tasks/first/) | abc |")
+    );
+    assert!(p.read("tasks/first/TASK.md").ends_with("\n\n# By hand\n"));
+
+    // Two damaged records don't hold each other.
+    p.write("tasks/first/TASK.md", damaged);
+    p.write("tasks/second/TASK.md", damaged);
+    p.refused(
+        &["ticket", "set", "first", "--section", "todo"],
+        "read tasks/second/TASK.md",
+    );
+    assert!(!p.read("tasks/first/TASK.md").contains("pushed_in"));
+    p.ok(&["ticket", "set", "second", "--section", "todo"]);
+    let board = p.read("BOARD.md");
+    assert!(board.contains("[first](tasks/first/)") && board.contains("[second](tasks/second/)"));
+}
+
+#[test]
+fn a_header_below_other_lines_keeps_its_fields() {
+    let header = "```yolo-team-ticket\nsection: in-progress\nstate: active\nstage: QA\nowner: dev\norder: 7\n```\n";
+    let row = "| [sample](tasks/sample/) | ▶️ QA | dev | — | next |";
+    for (name, content, body) in [
+        (
+            "title",
+            format!("# Sample\n\n{header}\nText\n"),
+            "# Sample\n\nText\n",
+        ),
+        (
+            "blank line",
+            format!("\n{header}\n# Sample\n"),
+            "# Sample\n",
+        ),
+        (
+            "byte order mark",
+            format!("\u{feff}{header}\n# Sample\n"),
+            "# Sample\n",
+        ),
+        (
+            "CRLF",
+            format!("{header}\n# Sample\n").replace('\n', "\r\n"),
+            "# Sample\r\n",
+        ),
+    ] {
+        let p = Project::new();
+        p.write("tasks/sample/TASK.md", content.as_bytes());
+        p.ok(&["ticket", "set", "sample", "--next", "next"]);
+        assert!(
+            p.read("BOARD.md").contains(row),
+            "{name}: {}",
+            p.read("BOARD.md")
+        );
+        let saved = p.read("tasks/sample/TASK.md");
+        assert!(
+            saved.starts_with("```yolo-team-ticket\n"),
+            "{name}: {saved}"
+        );
+        assert_eq!(
+            saved.matches("yolo-team-ticket").count(),
+            1,
+            "{name}: {saved}"
+        );
+        assert!(
+            saved.ends_with(&format!("order: 7\n```\n\n{body}")),
+            "{name}: {saved}"
+        );
+    }
+
+    // A quoted example is not a header.
+    let p = Project::new();
+    let quoted = format!("# Sample\n\n````markdown\n{header}````\n");
+    p.write("tasks/sample/TASK.md", quoted.as_bytes());
+    p.ok(&["ticket", "set", "sample", "--owner", "sol"]);
+    assert!(
+        p.read("BOARD.md")
+            .contains("| [sample](tasks/sample/) | ⚪ Plan |")
+    );
+    assert!(p.read("tasks/sample/TASK.md").ends_with(&quoted));
+}
+
+#[test]
+fn a_forgotten_name_creates_no_ticket() {
+    let p = Project::new();
+    p.refused(
+        &["ticket", "new", "--owner=dev"],
+        "expected board or ticket new/set/done",
+    );
+    assert!(!p.team.join("tasks").exists());
+    // A ticket that an earlier version created stays reachable.
+    p.write("tasks/--owner=dev/TASK.md", b"```yolo-team-ticket\nsection: todo\nstate: unstarted\nstage: Plan\norder: 1\n```\n\n# x\n");
+    p.ok(&["ticket", "done", "--owner=dev", "--cancelled", "wrong name"]);
+}
+
+#[test]
+fn help_is_shown_after_a_name_or_a_field() {
+    let p = Project::new();
+    for args in [
+        &["ticket", "new", "sample", "--help"][..],
+        &["ticket", "set", "sample", "-h"],
+        &["ticket", "done", "sample", "--commit", "abc", "--help"],
+        &["board", "--main", "abc", "-h"],
+    ] {
+        let out = p.run(args);
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with("Manage the shared project's"));
+    }
+    assert!(!p.team.join("tasks").exists());
+    p.ok(&["ticket", "new", "sample", "--notes", "--help"]);
+    assert!(p.read("BOARD.md").contains("| --help |"));
+}

@@ -69,7 +69,6 @@ fn parse(mut args: Vec<String>) -> Result<(Option<PathBuf>, Command)> {
         project = Some(PathBuf::from(directory));
         args.remove(0);
     }
-    let help = |arg: &str| matches!(arg, "-h" | "--help");
     if matches!(args.as_slice(), [])
         || matches!(args.as_slice(), [arg] if help(arg))
         || matches!(args.as_slice(), [command, arg] if command == "board" && help(arg))
@@ -82,10 +81,13 @@ fn parse(mut args: Vec<String>) -> Result<(Option<PathBuf>, Command)> {
             if rest == ["--adopt"] {
                 Command::Adopt
             } else {
-                Command::Board(flags(rest, &["main", "pushed"])?)
+                flags(rest, &["main", "pushed"])?.map_or(Command::Help, Command::Board)
             }
         }
-        [command, action, name, rest @ ..] if command == "ticket" => {
+        // A new name that looks like a flag is a forgotten name.
+        [command, action, name, rest @ ..]
+            if command == "ticket" && !(action == "new" && name.starts_with('-')) =>
+        {
             validate_id(name)?;
             let (action, allowed) = match action.as_str() {
                 "new" => (Action::New, FIELDS),
@@ -96,17 +98,27 @@ fn parse(mut args: Vec<String>) -> Result<(Option<PathBuf>, Command)> {
                 ),
                 _ => bail!("unknown ticket command {action:?}. Run yolo-team --help"),
             };
-            Command::Ticket(action, name.clone(), flags(rest, allowed)?)
+            flags(rest, allowed)?.map_or(Command::Help, |fields| {
+                Command::Ticket(action, name.clone(), fields)
+            })
         }
         _ => bail!("expected board or ticket new/set/done. Run yolo-team --help"),
     };
     Ok((project, command))
 }
 
-fn flags(args: &[String], allowed: &[&str]) -> Result<Flags> {
+fn help(arg: &str) -> bool {
+    matches!(arg, "-h" | "--help")
+}
+
+/// Reads the field flags, or nothing when help is asked in a flag's place.
+fn flags(args: &[String], allowed: &[&str]) -> Result<Option<Flags>> {
     let mut fields = Flags::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
+        if help(arg) {
+            return Ok(None);
+        }
         let option = arg
             .strip_prefix("--")
             .with_context(|| format!("expected a field flag, got {arg:?}"))?;
@@ -129,7 +141,7 @@ fn flags(args: &[String], allowed: &[&str]) -> Result<Flags> {
             bail!("--{key} was supplied twice")
         }
     }
-    Ok(fields)
+    Ok(Some(fields))
 }
 
 fn set<T: DeserializeOwned>(value: String, name: &str) -> Result<T> {
@@ -138,9 +150,7 @@ fn set<T: DeserializeOwned>(value: String, name: &str) -> Result<T> {
 }
 
 fn update(row: &mut Ticket, mut flags: Flags) -> Result<()> {
-    if let Some(section) = flags.remove("section") {
-        row.section = set::<Section>(section, "section")?;
-    }
+    let section = flags.remove("section");
     if let Some(state) = flags.remove("state") {
         row.state = set::<State>(state, "state")?;
     }
@@ -160,11 +170,14 @@ fn update(row: &mut Ticket, mut flags: Flags) -> Result<()> {
             row.cancelled.clear();
         }
     }
-    if row.section != Section::Done {
-        row.pushed_in.clear();
-        row.cancelled.clear();
-        row.archive_index = None;
-        row.no_commit = false;
+    if let Some(section) = section {
+        row.section = set::<Section>(section, "section")?;
+        if row.section != Section::Done {
+            row.pushed_in.clear();
+            row.cancelled.clear();
+            row.archive_index = None;
+            row.no_commit = false;
+        }
     }
     for (name, value) in flags {
         *match name.as_str() {
@@ -229,6 +242,13 @@ fn execute(folder: &Folder, command: Command, clock: &Clock) -> Result<()> {
     }
     let tasks = folder.folder("tasks")?;
     let mut tickets = read_tickets(tasks.as_ref())?;
+    // A damaged record can be repaired with its own ticket command, also beside
+    // another damaged one. Any other command stops before its first write.
+    let repairs = matches!(&command, Command::Ticket(_, name, _)
+        if tickets.get(name).is_some_and(|ticket| ticket.validate().is_err()));
+    if !repairs {
+        board::validate(&tickets)?;
+    }
     let mut header: Header = views.normal(&tickets)?;
     match command {
         Command::Board(flags) => {
@@ -260,7 +280,7 @@ fn execute(folder: &Folder, command: Command, clock: &Clock) -> Result<()> {
             let heading = format!("# {name}\n");
             let (record, body) = match file.as_deref() {
                 Some(content) => Ticket::split(content)?,
-                None if action == Action::New => (None, heading.as_bytes()),
+                None if action == Action::New => (None, heading.as_bytes().into()),
                 None => bail!("ticket {name:?} is missing. Run yolo-team ticket new"),
             };
             if action == Action::Done && record.is_none() {
@@ -285,7 +305,7 @@ fn execute(folder: &Folder, command: Command, clock: &Clock) -> Result<()> {
             } else {
                 update(&mut row, changes)?;
             }
-            let contents = row.encode(body)?;
+            let contents = row.encode(&body)?;
             let leaf = match existing {
                 Some(directory) => directory,
                 None => folder.ensure_folder("tasks")?.ensure_folder(&name)?,
@@ -306,8 +326,8 @@ fn execute(folder: &Folder, command: Command, clock: &Clock) -> Result<()> {
                 }
             }
             tickets.insert(name, row);
-            return views
-                .render(&header, &tickets, &clock.time)
+            return board::validate(&tickets)
+                .and_then(|()| views.render(&header, &tickets, &clock.time))
                 .with_context(|| {
                     format!(
                         "saved {}. Run yolo-team board to regenerate the views",
