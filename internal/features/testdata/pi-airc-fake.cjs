@@ -25,7 +25,14 @@ const { spawn } = require("node:child_process");
 
 const dir = process.env.PI_FAKE_AIRC_DIR;
 const file = name => path.join(dir, name);
-const read = name => fs.existsSync(file(name)) ? fs.readFileSync(file(name), "utf8") : undefined;
+// A fixture can remove a file at any moment, so only the read itself says whether it is there.
+const read = name => {
+  try {
+    return fs.readFileSync(file(name), "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+};
 const args = process.argv.slice(2);
 
 if (args[0] === "--managed-state-dir") {
