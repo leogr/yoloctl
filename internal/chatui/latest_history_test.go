@@ -319,3 +319,90 @@ func TestLatestHistoryKeepsTheGapBeforeAReceiptOnlySend(t *testing.T) {
 		})
 	}
 }
+
+// Messages that arrived while the connection was lost come back in the join's
+// history. They are as new to the person as live ones; what the view held
+// before, and the history of a first join, is not.
+func TestMessagesMissedWhileDisconnectedAreUnread(t *testing.T) {
+	row := func(id, text string) Message {
+		return Message{ID: id, Channel: "#build", Account: "sol", Nick: "sol", Text: text}
+	}
+	const note, mention = "a note", "@human please answer"
+	event := row("e1", "box started")
+	event.System = &SystemLine{Severity: SystemInfo}
+	for _, tc := range []struct {
+		name             string
+		empty            bool      // the first join's history was complete and empty
+		held             []Message // read before the connection was lost
+		before           []Message // live, before the history starts
+		early            []Message // live, before the history is complete
+		history          []Message
+		shown            bool // #build is the channel on screen
+		unread, mentions int
+	}{
+		{name: "after the last held one", held: []Message{row("b1", note)}, history: []Message{row("b0", note), row("b1", note), row("b2", mention), event}, unread: 1, mentions: 1},
+		{name: "more than the history holds", held: []Message{row("b1", note)}, history: []Message{row("b8", note), row("b9", mention)}, unread: 2, mentions: 1},
+		{name: "nothing missed", held: []Message{row("b1", note)}, history: []Message{row("b0", mention), row("b1", note)}},
+		{name: "beside live ones", held: []Message{row("b1", note)}, early: []Message{row("b3", note)}, history: []Message{row("b1", note), row("b2", note), row("b3", note)}, unread: 2},
+		{name: "beside live ones before the history starts", held: []Message{row("b1", note)}, before: []Message{row("b3", note)}, history: []Message{row("b1", note), row("b2", mention), row("b3", note)}, unread: 2, mentions: 1},
+		{name: "in a channel that was empty", empty: true, history: []Message{row("b1", mention)}, unread: 1, mentions: 1},
+		{name: "first join", history: []Message{row("b1", mention)}},
+		{name: "first join beside a live one", early: []Message{row("b2", note)}, history: []Message{row("b1", mention), row("b2", note)}, unread: 1},
+		{name: "on screen", held: []Message{row("b1", note)}, history: []Message{row("b1", note), row("b2", mention)}, shown: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _, _ := channelModel(t)
+			m.opts.Account, m.opts.RoomID = "mhuman", "room"
+			if tc.empty {
+				m.Update(LatestHistoryMsg{Channel: "#build", ID: "empty", Started: true})
+				m.Update(LatestHistoryMsg{Channel: "#build", ID: "empty"})
+			}
+			for _, msg := range tc.held {
+				m.Update(IncomingMsg{Message: msg})
+			}
+			alt(m, '2') // read them
+			if !tc.shown {
+				alt(m, '1')
+			}
+			for _, id := range []string{"first", "second"} { // the second finds nothing new
+				reopened(t, m)
+				for _, msg := range tc.before {
+					m.Update(IncomingMsg{Message: msg})
+				}
+				m.Update(LatestHistoryMsg{Channel: "#build", ID: id, Started: true})
+				for _, msg := range tc.early {
+					m.Update(IncomingMsg{Message: msg})
+				}
+				history := slices.Clone(tc.history)
+				for i := range history {
+					history[i].Replay = true
+				}
+				m.Update(LatestHistoryMsg{Channel: "#build", ID: id, Messages: history})
+				if v := m.views["#build"]; v.unread != tc.unread || v.unreadMentions != tc.mentions {
+					t.Fatalf("%s reconnect: %d unread, %d for me; want %d and %d", id, v.unread, v.unreadMentions, tc.unread, tc.mentions)
+				}
+			}
+		})
+	}
+}
+
+// A missed reply shows in the open thread like a live one, however many come
+// at once: only what the filter hides is counted beside its name.
+func TestMissedRepliesToAnOpenThreadAreNotHidden(t *testing.T) {
+	m, _, _ := filterModel(t)
+	threadRoom(m)
+	threadOf(t, m, "ask")
+	reply := func(id, to string) Message {
+		return Message{ID: id, Account: "mo", Nick: "opus", Text: "answer", ReplyTo: to}
+	}
+	history := slices.Clone(m.messages)
+	replayLatest(m, append(history, reply("late-1", "ask"), reply("late-2", "ask"), reply("late-3", "late-1"))...)
+	if got := shownIDs(m); !slices.Equal(got[len(got)-3:], []string{"late-1", "late-2", "late-3"}) || m.filter.hiddenNew != 0 {
+		t.Fatalf("missed replies: %d counted as hidden, shown %v", m.filter.hiddenNew, got)
+	}
+	history = slices.Clone(m.messages)
+	replayLatest(m, append(history, reply("late-4", "ask"), Message{ID: "unrelated", Account: "mq", Nick: "qa", Text: "other"}, reply("late-5", "ask"))...)
+	if m.filter.hiddenNew != 1 || slices.Contains(shownIDs(m), "unrelated") {
+		t.Fatalf("an unrelated message: %d counted as hidden, shown %v", m.filter.hiddenNew, shownIDs(m))
+	}
+}

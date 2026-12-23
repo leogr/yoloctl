@@ -119,7 +119,7 @@ publication. A confirmed `NO_JOINED_CHANNELS` for that selector is a quiet skip.
 16. <a id="source-16"></a> [AIRC JSONL routing](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/agent-api.md#L833-L846).
 17. <a id="source-17"></a> [Page cursor and gap](../../internal/chatstream/channels_client.go#L253-L289) — `readOne`.
 18. <a id="source-18"></a> [Legacy live delivery](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/server/core/system.rs#L314-L374).
-19. <a id="source-19"></a> [Per-tab row deduplication](../../internal/chatui/model.go#L2433-L2463) — `incoming`.
+19. <a id="source-19"></a> [Per-tab row deduplication](../../internal/chatui/model.go#L2396-L2451) — `incoming`.
 20. <a id="source-20"></a> [rc.6 audience selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/server/core/system.rs#L215-L276) — `LocalTarget::All`, `LocalTarget::Accounts` and `LocalTarget::JoinedAccount`.
 21. <a id="source-21"></a> [Controller sender](../../cmd/yoloctl/chat_system_post.go#L20-L59) — `chatSystemPoster.post`.
 22. <a id="source-22"></a> [Joined-account fixture](../../internal/chatstream/airc_system_integration_test.go#L302-L395) — `TestRealAIRCActivityTargetsLiveJoinedAccount`.

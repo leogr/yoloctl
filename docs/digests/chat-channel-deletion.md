@@ -82,7 +82,7 @@ refusal on older servers. None of these proves a VM or live room.
 10. <a id="source-10"></a> [Catalog](../../internal/chatstream/channel_catalog.go#L29-L221) — header ledger validation, `refreshCatalog`, `markDeleted`.
 11. <a id="source-11"></a> [Driver](../../internal/chatstream/channels_client.go#L19-L267) — `deleted`, `origin`, `send`; history refusal in channel_history.go.
 12. <a id="source-12"></a> [Controls](../../internal/chatstream/channel_events.go#L31-L359) — deleted refusals; `membershipEvent` finishes a pending action uncertain on a self-KICK.
-13. <a id="source-13"></a> [View](../../internal/chatui/channels.go#L72-L725) — `offeredChannels`, `deleted`, `canSend`, `membershipChanged`, `control`.
+13. <a id="source-13"></a> [View](../../internal/chatui/channels.go#L77-L730) — `offeredChannels`, `deleted`, `canSend`, `membershipChanged`, `control`.
 14. <a id="source-14"></a> [Composer](../../internal/chatui/model.go#L2195-L2283) — Read-only send; the window pager also checks channel membership in window.go.
 15. <a id="source-15"></a> [Controller regressions](../../cmd/yoloctl/chat_channel_delete_test.go#L1-L329) — request/CLI, feature gate, one reload, lost acknowledgment, create gate, relay, view catalog identity.
 16. <a id="source-16"></a> [Native regressions](../../internal/managedchat/channel_delete_test.go#L1-L197) — mutation, ledger bounds, rendering and import.

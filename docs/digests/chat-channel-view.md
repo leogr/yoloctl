@@ -191,7 +191,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 16. <a id="source-16"></a> [Rendering](../../internal/chatui/roster.go#L73) — `panelTop`: unobserved output and separate observed-pending wording under the channels.
 17. <a id="source-17"></a> [View wiring](../../cmd/yoloctl/chat_view.go#L35) — default/single/observed refresh and pre-JOIN route, local correlation and errors.
 18. <a id="source-18"></a> [Desired-read tests](../../cmd/yoloctl/chat_catalog_test.go#L44) — mode routing, coalescing, finite framing and stale-action refusal.
-19. <a id="source-19"></a> [UI discriminator](../../internal/chatui/channels.go#L388) — `CatalogMsg`, `catalog`, clearing stale applied proof.
+19. <a id="source-19"></a> [UI discriminator](../../internal/chatui/channels.go#L393) — `CatalogMsg`, `catalog`, clearing stale applied proof.
 20. <a id="source-20"></a> [UI regressions](../../internal/chatui/catalog_unobserved_test.go#L8) — unobserved transitions and refresh ownership.
 21. <a id="source-21"></a> [Driver regression](../../internal/chatstream/catalog_unobserved_test.go#L5) — removal of applied/pending claims while preserving local read identity.
 

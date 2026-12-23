@@ -33,10 +33,15 @@ func (m *Model) latestHistory(msg LatestHistoryMsg) {
 			return
 		}
 		m.latestHistoryID = ""
-		if msg.Err != nil || len(msg.Messages) == 0 {
+		if msg.Err != nil {
 			return
 		}
-		m.onLive(func() { m.applyLatestHistory(msg) })
+		after := m.missedAfter
+		m.missedAfter, m.historyLoaded = nil, true
+		if len(msg.Messages) == 0 {
+			return
+		}
+		m.onLive(func() { m.applyLatestHistory(msg, after) })
 		m.trimAggregate()
 		applied = true
 	})
@@ -45,7 +50,9 @@ func (m *Model) latestHistory(msg LatestHistoryMsg) {
 	}
 }
 
-func (m *Model) applyLatestHistory(batch LatestHistoryMsg) {
+// applyLatestHistory merges the batch and counts what it adds after the row
+// named by after; nil counts nothing.
+func (m *Model) applyLatestHistory(batch LatestHistoryMsg, after *string) {
 	old := m.messages
 	byID := make(map[string]Message, len(old))
 	for _, row := range old {
@@ -124,9 +131,17 @@ func (m *Model) applyLatestHistory(batch LatestHistoryMsg) {
 	m.historyBreakPending = false
 	m.placeAt(at)
 	m.release(old)
-	for _, row := range replay {
+	missed := 0
+	if after != nil {
+		missed = 1 + slices.IndexFunc(replay, func(row Message) bool { return row.ID == *after })
+	}
+	shown := m.shown(m.bindings()) // threads need the whole merged list
+	for i, row := range replay {
 		m.observeAnswer(row)
 		m.pinHistory(row)
+		if _, held := byID[row.ID]; after != nil && i >= missed && !held {
+			m.countArrival(row, shown[m.indexOfID(row.ID)])
+		}
 	}
 	m.boundLive()
 	if gap != nil {
@@ -168,6 +183,9 @@ func (m *Model) breakHistory() {
 	m.yourCallHistoryGap(m.name)
 	m.onLive(func() {
 		m.historyBreakPending = len(m.messages) != 0
+		if last := m.edgeID(true); m.missedAfter == nil && (last != "" || m.historyLoaded) {
+			m.missedAfter = &last
+		}
 		m.historyEnd = false
 	})
 	if m.win != nil {

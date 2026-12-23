@@ -2445,13 +2445,21 @@ func (m *Model) incoming(msg Message) {
 		m.markLiveOrder(&msg)
 	}
 	m.append(msg)
+	if !msg.Replay {
+		m.countArrival(msg, m.filter == nil || m.arrivalShown(msg))
+	}
+}
+
+// countArrival counts a message that is new to this view: live, or missed
+// while the connection was lost. shown is false when the filter hides it.
+func (m *Model) countArrival(msg Message, shown bool) {
 	if msg.eventLine() {
 		return // an event row reports: it is never unread, new or a mention
 	}
-	if m.filter != nil && !msg.Replay && !m.arrivalShown(msg) {
+	if !shown {
 		m.filter.hiddenNew++
 	}
-	if (!m.follow || !m.isCurrent() || m.yourCall != nil) && !msg.Replay {
+	if !m.follow || !m.isCurrent() || m.yourCall != nil {
 		m.unread++
 		if msg.Account != m.opts.Account && mentions(msg.Text, m.selfNames()) {
 			m.unreadMentions++

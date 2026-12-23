@@ -55,6 +55,11 @@ type channelView struct {
 	summaries      map[string]summaryResult
 	// latestHistoryID is cleared when this join loses continuity.
 	latestHistoryID string
+	// historyLoaded: a join's history was complete once.
+	historyLoaded bool
+	// missedAfter names the last ordered row at the first break since the
+	// last complete history, "" in a channel known to be empty.
+	missedAfter *string
 	// rowCache holds each shown message's body rows as the last
 	// transcript assembled them (transcript.go assembleRows), at
 	// rowCacheWidth, the width of the last build.

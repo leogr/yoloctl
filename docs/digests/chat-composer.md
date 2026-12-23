@@ -23,7 +23,9 @@ can explicitly reopen its stream without replacing the model. The draft and the
 uncertain mark stay, and sending the same text again is a separate message.
 [5](#source-5) A correlated full echo must also match the original text, and
 only it confirms an uncertain message. Replay
-overlap is deduplicated by message ID without counting as unread. When
+overlap is deduplicated by message ID without counting as unread. Messages in
+a rejoin's history after the last one the view held when continuity was lost
+count like live ones; a first join's history counts none. [8](#source-8) When
 disconnected, reconnecting, unjoined, deleted or resolving actions, empty draft
 placeholders and the default footer truthfully display blocking status and draft
 retention rather than advertising send, while local slash commands remain
@@ -51,3 +53,4 @@ unavailable; explicit reconnect starts back with no replay. [6](#source-6)
 5. <a id="source-5"></a> [Disconnected reopen](../../internal/chatui/reopen.go#L13) — `reopenOffered`, `reopenKey`, `reopen`, `reopenFooter`; `connection` in model.go marks uncertain delivery before explicit reconnect. `reopen_test.go` covers draft/reply/history retention, input priority, errors, duplicate activation and telemetry/deleted-channel exclusion.
 6. <a id="source-6"></a> [Own availability](../../internal/chatui/availability.go#L1) — `availabilityCommand`, `availability`, `availabilitySummary`; `controlDone` in channels.go preserves the original draft.
 7. <a id="source-7"></a> [Away mark](../../internal/chatui/view.go#L697-L726) — `withChip` in `composerDivider`; `TestTheAwayMarkSitsBesideForMe` (120 to 28 columns), `TestTheAwayMarkGivesWayToTheJump`, `TestTheAwayMarkFollowsTheFilterAndPrecedesTheSourceLabel` `TestPendingAwayAndBackShowOnTheComposerLine` and `TestYourCallHidesTheAwayMarkUntilItCloses` in away_mark_test.go.
+8. <a id="source-8"></a> [Join history](../../internal/chatui/latest_history.go#L55) — `applyLatestHistory`, `breakHistory` keeps `missedAfter`; `countArrival` in model.go; `TestMessagesMissedWhileDisconnectedAreUnread`.
