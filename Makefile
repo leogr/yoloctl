@@ -520,7 +520,7 @@ test-agent-observe:
 		AGENT_OBSERVE_TEST_BINARY="$$root/agent-observe-target/$(BOX_PROGRAM_MUSL)/release/agent-observe-harness" go test -count=1 -run TestAgentObserve ./helpers/agent-observe; \
 	else echo "the agent reporter's tests require Linux"; fi
 
-# Run the Linux descriptor handoff through real Rust peers during the gate.
+# Run the Linux tests of the Rust helper with real Rust peers during the gate.
 # macOS release builds can cross-compile the peers but cannot execute them.
 ifeq ($(BUILD_HOST_OS),linux)
 check: test-openshell-handoff

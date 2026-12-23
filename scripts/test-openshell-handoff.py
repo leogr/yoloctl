@@ -1,4 +1,4 @@
-"""Run the Linux handoff tests with Rust peers built from this checkout.
+"""Run the Linux tests of the Rust helper with peers built from this checkout.
 
 The only argument is the Cargo directory, kept between runs so Cargo reuses
 compiled work.
@@ -23,7 +23,7 @@ def main():
     env = dict(os.environ, CARGO_TARGET_DIR=work, CARGO_BUILD_BUILD_DIR=work)
     result = subprocess.run(
         ["rustup", "run", pins["rust"], "cargo", "test", "--locked", "--no-run",
-         "--lib", "--test", "spawn_peer", "--target", target,
+         "--lib", "--test", "spawn_peer", "--test", "activation_peer", "--target", target,
          "--config", f'target.{target}.linker="rust-lld"', "--message-format=json-render-diagnostics"],
         cwd=CRATE, env=env, stdout=subprocess.PIPE, text=True, check=True,
     )
@@ -33,9 +33,9 @@ def main():
         if artifact.get("executable") and artifact["profile"]["test"]:
             peers[artifact["target"]["name"]] = artifact["executable"]
     env.update(YOLOCTL_RUST_LIBRARY_TEST=peers["yoloctl_openshell_helper"],
-               YOLOCTL_RUST_SPAWN_TEST=peers["spawn_peer"])
-    subprocess.run(["go", "test", "-count=1", "-v", "-run",
-                    "^TestRust(SharedDirectories|ChildSources|PrivateSpawn|PID1PassesRuntimePairFDToBothChildren)$",
+               YOLOCTL_RUST_SPAWN_TEST=peers["spawn_peer"],
+               YOLOCTL_RUST_ACTIVATION_TEST=peers["activation_peer"])
+    subprocess.run(["go", "test", "-count=1", "-v", "-run", "^TestRust",
                     "./internal/openshell"], cwd=ROOT, env=env, check=True)
 
 

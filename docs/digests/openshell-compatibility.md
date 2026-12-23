@@ -3,7 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; v0.1.10 runtime and recorded releases at `f357061bf0f425f6d0a007d6fb31f575f038c827` and accompanying changes, upstream v0.1.10 `152c59d3178039e3fbb4a5595f9fff7216a6be92` plus `third_party/openshell/patches/`; runtime selection `1d265df` and accompanying changes; mediated signal delivery at `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; its measurement and `signalOnce` at `658ead276` and accompanying changes; main-output backpressure at `fa7a6fe46880fd7232f8ed7eda0e81ccc934d389` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes.
 
 Signal logging verified at `dd108cb9` and accompanying changes. The packaged
-Firecracker comparison used `3016d4e9` and candidate tree `179bfd13`. Helper build inputs verified at `98fd14d8` and accompanying changes. Rust child handoff verified at `b52ff712` with accompanying changes; its Linux gate re-anchored at `9817080f121bde8e0154e9e8ca6f0e1c5a0f2de8` and accompanying changes. Patch-stack rule and its tests verified at `eaa1b7954f0d7c2132909f3ca4f1cb38b1c179ff` and accompanying changes.
+Firecracker comparison used `3016d4e9` and candidate tree `179bfd13`. Helper build inputs verified at `98fd14d8` and accompanying changes. Rust child handoff verified at `b52ff712` with accompanying changes; its Linux gate verified at `d44613d04d1f39ae90bdb26406ff45897d4d4562` and accompanying changes. Patch-stack rule and its tests verified at `eaa1b7954f0d7c2132909f3ca4f1cb38b1c179ff` and accompanying changes.
 
 [FACT] A native space selects the embedded OpenShell v0.1.10 runtime
 (`github.com/ai-openshell/openshell`, with ten yoloctl patches) for every new
@@ -279,7 +279,8 @@ upstream pair on a cache miss requires rustup, Zig and cargo-zigbuild.
 [FACT] Rust PID 1 opens the installed runtime pair at `/.openshell/runtime`.
 The supervisor and boundary each receive that directory on FD 6 and verify its
 owner, mode, device and inode before constructing their private views.
-Linux `make check` builds the Rust test peers and checks which directory both
+Linux `make check` builds the Rust test peers and runs every `TestRust…` test
+of `internal/openshell` with them, including the check of which directory both
 children actually receive. [47](#source-47)
 
 [FACT] Withdrawing a box's port forwards (destroy, and the stop/recreate path
