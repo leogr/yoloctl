@@ -41,7 +41,9 @@ policy, not live enforcement. [21](#source-21)
 
 [FACT] A custom network egress grant names its hosts, ports and binaries; a
 grant that lacks one of them is refused when the capability loads, as it could
-never match. [13](#source-13)
+never match. All custom capability files load together, so one that can't be used
+also stops the start of a box that doesn't select it; the refusal names the file
+on the host, also when the VM read its private copy. [13](#source-13)
 
 [FACT] A network egress grant can opt into `allow_encoded_slash` for scoped npm
 URLs. The compiler emits a REST endpoint with enforced full HTTP access and the
@@ -107,7 +109,7 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 11. <a id="source-11"></a> [assets/entrypoint_test.go](../../assets/entrypoint_test.go#L11) — prepared-identity no-op, group collisions and rejection before mutation.
 12. <a id="source-12"></a> [Operator implementation](operator.md).
 
-13. <a id="source-13"></a> [Capability authoring](../../internal/capabilities/user.go#L59) — `EgressGrant`, `translate`, `toGrants`.
+13. <a id="source-13"></a> [Capability authoring](../../internal/capabilities/user.go#L60) — `EgressGrant`, `translate`, `toGrants`, `UserFileError`; starts in cmd/yoloctl/custom_capability_start_test.go.
 14. <a id="source-14"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L494) — `toNetworkPolicyFromGrant`.
 15. <a id="source-15"></a> [Capability display](../../cmd/yoloctl/capability.go#L99) — text and JSON grants.
 16. <a id="source-16"></a> [OpenShell L7 config](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-network/src/l7/mod.rs#L164) — `parse_l7_config`, `expand_access_presets` at L1460.

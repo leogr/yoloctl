@@ -12,6 +12,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"gopkg.in/yaml.v3"
 
 	"github.com/leogr/yoloctl/internal/strictyaml"
@@ -169,7 +170,12 @@ func (e *UserFileError) Error() string {
 	if errors.As(e.Cause, &read) {
 		return e.Cause.Error() // names the file already
 	}
-	return e.Path + ": " + e.Cause.Error()
+	path := e.Path
+	if native := spaceenv.Current(); native != nil {
+		// Inside the VM the files are a private copy; the person changes this one.
+		path = filepath.Join(native.HostConfigRoot, "capabilities", filepath.Base(path))
+	}
+	return path + ": " + e.Cause.Error()
 }
 
 func (e *UserFileError) Unwrap() error { return e.Cause }
