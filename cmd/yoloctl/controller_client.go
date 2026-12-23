@@ -34,6 +34,7 @@ import (
 type controllerTarget struct {
 	Space    string
 	DiskID   string
+	Mounts   []spaceconfig.Mount // the space's saved grants, on the host only
 	Operator bool
 	Call     func(context.Context, controller.Request, controller.ClientIO) error
 }
@@ -103,7 +104,7 @@ func hostTarget(ctx context.Context, space string) (controllerTarget, error) {
 	if err != nil {
 		return controllerTarget{}, err
 	}
-	return controllerTarget{Space: space, DiskID: boot.DiskID, Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
+	return controllerTarget{Space: space, DiskID: boot.DiskID, Mounts: boot.Mounts, Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
 		return callHostController(ctx, boot, req, streams)
 	}}, nil
 }
@@ -202,7 +203,7 @@ func routeControllerCommands(root *cobra.Command) {
 		}
 		req.Flags = controllerCommandFlags(cmd)
 		if !target.Operator {
-			if err := expandControllerPaths(&req, target.DiskID); err != nil {
+			if err := expandControllerPaths(&req, target.DiskID, target.Mounts...); err != nil {
 				return err
 			}
 		}
@@ -275,10 +276,10 @@ func prepareControllerSecret(cmd *cobra.Command, req *controller.Request) error 
 	return err
 }
 
-func expandControllerPaths(req *controller.Request, diskID string) error {
+func expandControllerPaths(req *controller.Request, diskID string, grants ...spaceconfig.Mount) error {
 	identity := &spaceconfig.Config{AccountDiskID: diskID}
 	canonicalize := func(raw string) (string, error) {
-		path, _, err := canonicalizeMountArg(raw)
+		path, _, err := canonicalizeTypedPath(raw, grants...)
 		if err != nil {
 			return "", err
 		}
@@ -363,7 +364,7 @@ func editThroughController(cmd *cobra.Command, target controllerTarget, method s
 		return nil
 	}
 	if method == "box.edit" && !target.Operator {
-		if doc.Workdir, err = resolveEditedWorkdir(doc.Data, edited, target.DiskID); err != nil {
+		if doc.Workdir, err = resolveEditedWorkdir(doc.Data, edited, target.DiskID, target.Mounts...); err != nil {
 			retain = true
 			return fmt.Errorf("edits kept at %s: %w", path, err)
 		}

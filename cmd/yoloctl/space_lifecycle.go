@@ -30,10 +30,10 @@ var (
 )
 
 func rejectManagedHostPath(path string) error {
-	return rejectManagedHostPathWith(path, limaHomesForNewGrants)
+	return rejectManagedHostPathWith(path, limaHomesForNewGrants, hostPathsIntersect)
 }
 
-func rejectManagedHostPathWith(path string, limaHomes func() ([]string, error)) error {
+func rejectManagedHostPathWith(path string, limaHomes func() ([]string, error), intersect func(a, b string) bool) error {
 	root, err := layout.ConfigRoot()
 	if err != nil {
 		return err
@@ -59,7 +59,7 @@ func rejectManagedHostPathWith(path string, limaHomes func() ([]string, error)) 
 		if err != nil {
 			return err
 		}
-		if pathsIntersect(candidate, canonical) {
+		if intersect(candidate, canonical) {
 			return asUserError(fmt.Errorf("host mount %s intersects yoloctl managed storage %s", path, canonical))
 		}
 	}
@@ -69,16 +69,25 @@ func rejectManagedHostPathWith(path string, limaHomes func() ([]string, error)) 
 // Host paths retain their names in the guest. Reject both native account
 // aliases (and their ancestors) before a share can shadow the data disk.
 func rejectSpaceHostPath(path string, cfg *spaceconfig.Config) error {
-	return rejectSpaceHostPathWith(path, cfg, limaHomesForNewGrants)
+	return rejectSpaceHostPathWith(path, cfg, limaHomesForNewGrants, hostPathsIntersect)
 }
 
-// rejectExistingSpaceHostPath revalidates a saved grant at start.
+// hostPathsIntersect also compares the spelling on the disk. A typed path has it
+// already, but YOLOCTL_HOME may name the same folder in another one.
+func hostPathsIntersect(a, b string) bool {
+	return pathsIntersect(a, b) || volumeFoldsNames && pathsIntersect(diskSpelling(a), diskSpelling(b))
+}
+
+// rejectExistingSpaceHostPath revalidates a saved grant at start. It compares
+// the text only, as when the grant was saved: a refusal here would leave a space
+// that cannot start, and removing a grant needs a running one. Removal uses the
+// same check.
 func rejectExistingSpaceHostPath(path string, cfg *spaceconfig.Config) error {
-	return rejectSpaceHostPathWith(path, cfg, limaHomesForExistingGrants)
+	return rejectSpaceHostPathWith(path, cfg, limaHomesForExistingGrants, pathsIntersect)
 }
 
-func rejectSpaceHostPathWith(path string, cfg *spaceconfig.Config, limaHomes func() ([]string, error)) error {
-	if err := rejectManagedHostPathWith(path, limaHomes); err != nil {
+func rejectSpaceHostPathWith(path string, cfg *spaceconfig.Config, limaHomes func() ([]string, error), intersect func(a, b string) bool) error {
+	if err := rejectManagedHostPathWith(path, limaHomes, intersect); err != nil {
 		return err
 	}
 	root, err := layout.AccountStateRoot()
@@ -103,7 +112,7 @@ func rejectSpaceHostPathWith(path string, cfg *spaceconfig.Config, limaHomes fun
 		if err != nil {
 			return err
 		}
-		if pathsIntersect(canonical, reserved) || pathsIntersect(canonical, resolved) || pathsIntersect(path, reserved) {
+		if pathsIntersect(canonical, reserved) || intersect(canonical, resolved) || pathsIntersect(path, reserved) {
 			return asUserError(fmt.Errorf("host mount %s intersects managed account or controller storage (%s); choose a project directory", path, reserved))
 		}
 	}

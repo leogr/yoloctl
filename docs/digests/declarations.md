@@ -97,6 +97,11 @@ Lima homes, account disk aliases and controller infrastructure. Before new Lima
 storage is placed, the [placement check](lima-storage.md) also rejects overlaps
 with previously saved grants, including during pending-allocation recovery. [9](#source-9)
 [10](#source-10) [11](#source-11) [39](#source-39)
+On a Mac, whose volume opens `~/Code` and `~/code` as one folder, a typed path
+also takes the disk's spelling, or the spelling of the grant that covers it.
+The check of a new folder against yoloctl's own compares both spellings; a
+saved grant is compared by its text, so it can start and be removed.
+[14](#source-14)
 
 [FACT] `canonical` decides which folder a box gets. When an edit changes the
 workdir and leaves `canonical` out or as it was, `box edit` resolves `source`

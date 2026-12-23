@@ -13,7 +13,7 @@ import (
 // resolveEditedWorkdir resolves a host workdir that an edit changed on the
 // host, whose links and aliases the controller's Linux VM cannot follow. It
 // returns "" when nothing is left to resolve and for text the controller refuses.
-func resolveEditedWorkdir(before, after []byte, diskID string) (string, error) {
+func resolveEditedWorkdir(before, after []byte, diskID string, grants ...spaceconfig.Mount) (string, error) {
 	previous, err := agentbox.ReadCorrectiveWorkdir(before)
 	if err != nil {
 		previous = &agentbox.Config{}
@@ -22,7 +22,7 @@ func resolveEditedWorkdir(before, after []byte, diskID string) (string, error) {
 	if err != nil || !edited.Workdir.Unresolved(previous.Workdir) || !filepath.IsAbs(edited.Workdir.Source) {
 		return "", nil
 	}
-	path, _, err := canonicalizeMountArg(edited.Workdir.Source)
+	path, _, err := canonicalizeTypedPath(edited.Workdir.Source, grants...)
 	if err != nil {
 		return "", err
 	}

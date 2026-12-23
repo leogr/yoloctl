@@ -544,7 +544,7 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 		if _, exists := mappings[old]; exists {
 			return nil, errors.New("duplicate import path mapping")
 		}
-		canonical, exists, err := canonicalizeMountArg(next)
+		canonical, exists, err := canonicalizeTypedPath(next)
 		if err != nil {
 			return nil, err
 		}

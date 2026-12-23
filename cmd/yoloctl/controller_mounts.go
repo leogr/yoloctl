@@ -49,12 +49,16 @@ func controllerMountChange(action string) func(*cobra.Command, []string) error {
 		if err != nil {
 			return err
 		}
-		canonical, exists, err := canonicalizeMountArg(args[1])
+		canonical, exists, err := canonicalizeTypedPath(args[1], boot.Mounts...)
 		if err != nil {
 			return err
 		}
 		identity := &spaceconfig.Config{AccountDiskID: boot.DiskID}
-		if err := rejectSpaceHostPath(canonical, identity); err != nil {
+		reject := rejectSpaceHostPath
+		if action == "remove" {
+			reject = rejectExistingSpaceHostPath // what a start accepts can be removed
+		}
+		if err := reject(canonical, identity); err != nil {
 			return err
 		}
 		var settings spaceconfig.Config

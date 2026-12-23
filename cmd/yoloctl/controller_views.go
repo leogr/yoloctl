@@ -135,15 +135,32 @@ func controllerAllSpaces(cmd *cobra.Command, method string) error {
 	var agents []agentStatusRow
 	asJSON, _ := cmd.Flags().GetBool("json")
 	warnedDisk := false
+	workdir := ""
+	if method == "box.list" {
+		if workdir, _ = cmd.Flags().GetString("workdir"); workdir != "" {
+			if _, _, err := canonicalizeMountArg(workdir); err != nil {
+				return err
+			}
+		}
+	}
 	unavailable, err := eachControllerSpace(cmd.Context(), func(ctx context.Context, boot *spaceconfig.Bootstrap) error {
 		switch method {
 		case "box.list":
 			var view []controllerBoxView
 			err := controllerJSON(ctx, boot, "box.inventory", nil, nil, &view, cmd.ErrOrStderr())
+			found := make([]boxstate.Box, 0, len(view))
 			for _, b := range view {
 				b.State.Config, b.State.Container = b.Config, b.Container
-				boxes = append(boxes, b.State)
+				found = append(found, b.State)
 			}
+			if workdir != "" && err == nil {
+				var path string
+				if path, _, err = canonicalizeTypedPath(workdir, boot.Mounts...); err != nil {
+					return err
+				}
+				found = filterBoxStatesByWorkdir(found, path)
+			}
+			boxes = append(boxes, found...)
 			if err == nil && !asJSON && !warnedDisk {
 				warnedDisk = warnHostDisk(ctx, boot)
 			}
@@ -173,14 +190,6 @@ func controllerAllSpaces(cmd *cobra.Command, method string) error {
 	}
 	switch method {
 	case "box.list":
-		workdir, _ := cmd.Flags().GetString("workdir")
-		if workdir != "" {
-			canonical, _, err := canonicalizeMountArg(workdir)
-			if err != nil {
-				return err
-			}
-			boxes = filterBoxStatesByWorkdir(boxes, canonical)
-		}
 		if value, _ := cmd.Flags().GetBool("running"); value {
 			boxes = filterBoxStatesRunning(boxes)
 		}

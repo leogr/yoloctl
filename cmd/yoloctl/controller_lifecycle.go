@@ -401,7 +401,7 @@ func createControllerSpace(cmd *cobra.Command, space string) error {
 	if strings.TrimSpace(workdir) == "" {
 		return asUserError(errors.New("a default workdir is required: pass --workdir PATH"))
 	}
-	canonical, exists, err := canonicalizeMountArg(workdir)
+	canonical, exists, err := canonicalizeTypedPath(workdir)
 	if err != nil {
 		return err
 	}
