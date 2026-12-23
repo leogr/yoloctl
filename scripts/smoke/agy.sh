@@ -47,8 +47,10 @@ PY
 smoke_info "checking launcher defaults and read-only operator guidance before native startup"
 # Temporarily replace the native executable in this disposable box. Observe
 # setup before native agy can rewrite its settings, then restore its binary.
+# The session of this box has already started agy, so its account has settings.
+# The launcher gets an empty home of its own.
 in_box python3 -I -c '
-import json, os, pathlib, subprocess, tempfile
+import json, os, pathlib, shutil, subprocess, tempfile
 native = pathlib.Path("/home/sandbox/.local/share/yoloctl/agy/agy")
 temp = pathlib.Path(tempfile.mkdtemp(prefix=".launch-fixture-", dir=native.parent))
 saved = temp / "agy"
@@ -63,28 +65,32 @@ print(json.dumps([sys.argv[1:], os.environ["AGY_CLI_DISABLE_AUTO_UPDATE"],
 sys.exit(37)
 """)
     native.chmod(0o755)
-    env = dict(os.environ, AGY_LAUNCH_FIXTURE="inherited", AGY_CLI_DISABLE_AUTO_UPDATE="false")
-    settings = pathlib.Path.home() / ".gemini/antigravity-cli/settings.json"
-    assert not settings.exists()
+    root = temp / "home/.gemini"
+    env = dict(os.environ, HOME=str(root.parent), AGY_LAUNCH_FIXTURE="inherited", AGY_CLI_DISABLE_AUTO_UPDATE="false")
+    settings = root / "antigravity-cli/settings.json"
     for option in ("--help", "-h", "--version", "help", "update"):
         result = subprocess.run(["agy", option], env=env, capture_output=True, text=True)
         assert result.returncode == 37 and not result.stderr, result
         assert json.loads(result.stdout) == [[option], "true", "inherited", os.getcwd()]
-        assert not settings.exists()
+        assert not settings.exists(), settings.read_text()
     args = ["--sandbox=false", "--help", "two words"]
     result = subprocess.run(["agy", *args], env=env, capture_output=True, text=True)
     assert result.returncode == 37 and not result.stderr, result
     assert json.loads(result.stdout) == [args, "true", "inherited", os.getcwd()]
+    s = json.loads(settings.read_text())
+    # A later start keeps the settings of the person.
+    own = json.dumps({"statusLine": {"command": "own"}})
+    settings.write_text(own)
+    result = subprocess.run(["agy", *args], env=env, capture_output=True, text=True)
+    assert result.returncode == 37 and not result.stderr, result
+    assert settings.read_text() == own, settings.read_text()
 finally:
     saved.replace(native)
-temp.rmdir()
-root = pathlib.Path.home() / ".gemini"
-s = json.loads((root / "antigravity-cli/settings.json").read_text())
-assert s["enableTelemetry"] is False and s["enableTerminalSandbox"] is False
+assert s["enableTelemetry"] is False and s["enableTerminalSandbox"] is False, s
 # yolo.agent.observe-agy: a new account names the installed reporter.
 reporter = "/usr/local/libexec/yoloctl/agent-statusline-agy"
 assert os.access(reporter, os.X_OK)
-assert s["statusLine"] == {"type": "command", "command": reporter, "stack_with_default": True}
+assert s["statusLine"] == {"type": "command", "command": reporter, "stack_with_default": True}, s
 skill = root / "antigravity-cli/skills/yolo-space-operator/SKILL.md"
 assert skill.is_file()
 try:
@@ -93,6 +99,7 @@ except PermissionError:
     pass
 else:
     raise AssertionError("operator skill is writable")
+shutil.rmtree(temp)
 '
 
 smoke_info "checking native OAuth traffic and denied curl attribution"
