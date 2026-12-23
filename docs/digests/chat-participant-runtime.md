@@ -63,10 +63,12 @@ non-revoked members, so a same-name box with a new ID gets none.
 [FACT] The controller includes the box's model, effort, version, context,
 state, session totals and report read result in the inventory reply. The
 member display consumes those reports for a running box and session with
-`Live=current` and `ok` health. Historical groups carry their own report times.
+`Live=current` and `ok` health. After a [gap](agent-reports.md) it shows only
+model with effort, context and session totals, each when a status line of this
+read brought it; the state stays out. Historical groups carry their own report times.
 The stopped roster dates the selection itself. A compact fallback gives
-the latest report time across groups. [20](#source-20) Stopped activity never provides a live wait. Assignment and action proof remain independent of model evidence. [16](#source-16) [17](#source-17) [18](#source-18) An unreadable read or
-gap is unavailable. The time of a model report does not age it; the read
+the latest report time across groups. [20](#source-20) Stopped activity never provides a live wait. Assignment and action proof remain independent of model evidence. [16](#source-16) [17](#source-17) [18](#source-18) An unreadable read
+is unavailable. The time of a model report does not age it; the read
 time does. Model and effort come from one complete selection read. Launch
 arguments yield no observations. Model, effort, context, version and plan
 never come from the space telemetry stream, which chat reads only for

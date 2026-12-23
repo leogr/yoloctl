@@ -198,7 +198,8 @@ func (s *Status) finishComparison(ctx context.Context, cfg *agentbox.Config, pro
 		s.OriginRequest = requestInputs(*origin, adapter)
 	}
 	o := s.Observed
-	if o == nil || o.Model == nil || o.Effort == nil || live && o.Live != "current" || o.Health != string(observe.HealthOK) || adapter == agentprofile.ModelNative {
+	comparable := o != nil && (o.Health == string(observe.HealthOK) || o.Health == string(observe.HealthGap) && o.brought.selection)
+	if !comparable || o.Model == nil || o.Effort == nil || live && o.Live != "current" || adapter == agentprofile.ModelNative {
 		return
 	}
 	var catalog SelectionCatalog

@@ -67,7 +67,7 @@ func boxReportedValues(st *agentsession.Status) *boxReportView {
 	if st == nil || st.Observed == nil {
 		return nil
 	}
-	o := st.Observed
+	o := st.Observed.Current()
 	return &boxReportView{Live: o.Live, Health: o.Health, Model: o.Model, Effort: o.Effort,
 		Version: o.Version, LastTurn: o.LastTurn, Context: o.Context, State: o.State, Session: o.Session}
 }

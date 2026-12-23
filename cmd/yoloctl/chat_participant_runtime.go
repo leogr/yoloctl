@@ -202,6 +202,8 @@ func observedRuntime(b controllerBoxView) (*boxReportView, string) {
 		return nil, "the agent session is not running"
 	case o.Live != "current":
 		return nil, reportsUnreadNote
+	case o.Health == string(observe.HealthGap) && (o.Model != nil || o.Context != nil || o.Session != nil):
+		return o, "" // boxReportedValues left only what was reported after it
 	case o.Health != string(observe.HealthOK):
 		return nil, "agent reports are " + o.Health
 	}

@@ -316,7 +316,7 @@ func TestReadFollowsRotationAndReportsGaps(t *testing.T) {
 	writeEvents(t, f, 2, 0, event("Stop", ""))
 	writeEvents(t, f, 2, 1, event("Stop", `,"effort":"max"`))
 	res := read(t, f, 2, first.Cursor)
-	if res.Health != HealthOK || len(res.Observations) != 2 || res.Cursor.K != 1 {
+	if res.Health != HealthOK || !res.Whole || len(res.Observations) != 2 || res.Cursor.K != 1 {
 		t.Fatalf("file 0's tail then file 1: %+v", res)
 	}
 	// The writer started file 2 and removed file 0: the cursor still sits in
@@ -329,19 +329,26 @@ func TestReadFollowsRotationAndReportsGaps(t *testing.T) {
 	}
 	// A reader left behind in file 0 after two rotations lost its tail.
 	stale := read(t, f, 2, first.Cursor)
-	if stale.Health != HealthGap || len(stale.Observations) != 2 {
+	if stale.Health != HealthGap || !stale.Whole || len(stale.Observations) != 2 {
 		t.Fatalf("a rotated-away cursor is a visible gap: %+v", stale)
 	}
 	// A fresh reader that never saw file 0 also reports the loss.
-	if fresh := read(t, f, 2, Cursor{}); fresh.Health != HealthGap {
+	if fresh := read(t, f, 2, Cursor{}); fresh.Health != HealthGap || !fresh.Whole {
 		t.Fatalf("missing first file: %+v", fresh)
 	}
 	// Missing indices between files are a gap too.
 	g := preparedGen(t, 3)
 	writeEvents(t, g, 3, 0, event("Stop", ""))
-	writeEvents(t, g, 3, 2, event("Stop", ""))
-	if res := read(t, g, 3, Cursor{}); res.Health != HealthGap || len(res.Observations) != 2 {
+	last := writeEvents(t, g, 3, 2, event("Stop", ""))
+	if res := read(t, g, 3, Cursor{}); res.Health != HealthGap || res.Whole || len(res.Observations) != 2 {
 		t.Fatalf("hole between files: %+v", res)
+	}
+	// The hole counts even when nothing follows it yet.
+	if err := os.Truncate(last, 0); err != nil {
+		t.Fatal(err)
+	}
+	if res := read(t, g, 3, Cursor{}); res.Health != HealthGap || res.Whole || len(res.Observations) != 1 {
+		t.Fatalf("hole before an empty file: %+v", res)
 	}
 }
 
@@ -353,13 +360,13 @@ func TestReadNoticesRewrittenFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := read(t, f, 1, res.Cursor)
-	if again.Health != HealthGap || len(again.Observations) != 1 || again.Observations[0].Effort != "max" {
+	if again.Health != HealthGap || again.Whole || len(again.Observations) != 1 || again.Observations[0].Effort != "max" {
 		t.Fatalf("a rewritten line is a gap and the file is reread: %+v", again)
 	}
 	if err := os.Truncate(path, 0); err != nil {
 		t.Fatal(err)
 	}
-	if res := read(t, f, 1, again.Cursor); res.Health != HealthGap {
+	if res := read(t, f, 1, again.Cursor); res.Health != HealthGap || res.Whole {
 		t.Fatalf("a truncated file is a gap: %+v", res)
 	}
 }

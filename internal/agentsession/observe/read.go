@@ -247,6 +247,9 @@ type Result struct {
 	Observations []Observation
 	Cursor       Cursor
 	Health       Health
+	// Whole: no report behind the first one read is missing. Reports before it
+	// may be lost: the file of the cursor can have been rotated away.
+	Whole bool
 	// Rejected counts malformed or oversized lines that were skipped.
 	Rejected int
 	// Ignored counts regular files with names the writer never uses.
@@ -334,7 +337,7 @@ func ReadWithin(ctx context.Context, dir string, gen uint64, cur Cursor, uid int
 		res.Health = HealthInvalid
 		return res, nil
 	}
-	health := HealthOK
+	health, whole := HealthOK, true
 	off, last := cur.Offset, cur.Last
 	if files[start] != cur.K {
 		// The cursor's file was rotated away: its unread tail is lost.
@@ -344,7 +347,7 @@ func ReadWithin(ctx context.Context, dir string, gen uint64, cur Cursor, uid int
 		k := files[i]
 		if i > start {
 			if k != files[i-1]+1 {
-				health = Worse(health, HealthGap)
+				health, whole = Worse(health, HealthGap), false
 			}
 			off, last = 0, [32]byte{}
 		}
@@ -359,7 +362,7 @@ func ReadWithin(ctx context.Context, dir string, gen uint64, cur Cursor, uid int
 		}
 		if off > int64(len(data)) || (off > 0 && sha256.Sum256(data[lineStart(data, off):off]) != last) {
 			// Truncated or rewritten since the last read: start the file over.
-			health, off = Worse(health, HealthGap), 0
+			health, whole, off = Worse(health, HealthGap), false, 0
 		}
 		for n := 1; ; n++ {
 			if n%256 == 0 {
@@ -391,7 +394,7 @@ func ReadWithin(ctx context.Context, dir string, gen uint64, cur Cursor, uid int
 	if res.Cursor.K == 0 && res.Cursor.Offset == 0 && health == HealthOK {
 		health = HealthNoReport
 	}
-	res.Health = health
+	res.Health, res.Whole = health, whole
 	return res, nil
 }
 

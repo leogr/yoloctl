@@ -244,6 +244,30 @@ func TestApplyRereadsAndReemissionChangeNothing(t *testing.T) {
 	}
 }
 
+// A status line that doesn't name the foreground conversation proves nothing
+// about it: after a gap the pair of another one stays refused.
+func TestApplyMarksNoPairOfAnotherConversationAfterAGap(t *testing.T) {
+	pair := func(id string) func(*observe.Observation) {
+		return func(o *observe.Observation) { o.SessionID, o.Model, o.Effort = id, "model", "high" }
+	}
+	r := resuming()
+	r.applyDefault(result(3, observe.HealthOK, line(3, 10, "SessionStart", start(convA, "resume")), line(3, 20, observe.StatusLine, pair(convA))))
+	for _, c := range []struct {
+		id   string
+		want bool
+	}{{convB, false}, {convA, true}} {
+		read := result(3, observe.HealthGap, line(3, 30, observe.StatusLine, pair(c.id)))
+		read.Whole = true
+		view := *r.Observed
+		after := *r
+		after.Observed = &view
+		after.applyDefault(read)
+		if after.Observed.brought.selection != c.want || after.Observed.CompleteSelection() != c.want {
+			t.Errorf("conversation %s: %+v", c.id, after.Observed)
+		}
+	}
+}
+
 func TestApplyKeepsSubagentReportsOutOfBoxValues(t *testing.T) {
 	r := resuming()
 	r.applyDefault(result(3, observe.HealthOK,

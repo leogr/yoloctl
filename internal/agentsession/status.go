@@ -134,6 +134,28 @@ type ObservedView struct {
 	// PendingOutcome is an outcome the latest reports would decide. It is
 	// agent-reported and pending the persisted fold at the next start.
 	PendingOutcome string `json:"pending_outcome,omitempty"`
+	// brought is set for a live launch only.
+	brought broughtGroups
+}
+
+// Current is what a view may show as the running launch's present values.
+// After a gap that is only what a status line of this read brought.
+func (o *ObservedView) Current() ObservedView {
+	current := *o
+	if o.Live != "current" || o.Health != string(observe.HealthGap) {
+		return current
+	}
+	current.Version, current.LastTurn, current.State = nil, nil, nil
+	if !o.brought.selection {
+		current.Model, current.Effort = nil, nil
+	}
+	if !o.brought.context {
+		current.Context = nil
+	}
+	if !o.brought.session {
+		current.Session = nil
+	}
+	return current
 }
 
 type CompactionView struct {
@@ -606,6 +628,9 @@ func DescribeLaunchContext(ctx context.Context, cfg *agentbox.Config, profile *a
 	}
 	if st.Observed != nil {
 		st.Observed.Live, st.Observed.PendingOutcome = fold.live, fold.pendingOutcome
+		if live {
+			st.Observed.brought = rec.Observed.brought
+		}
 		if st.Observed.Diverged != nil {
 			st.Observed.Diverged.Pending = fold.pendingDivergence
 		}

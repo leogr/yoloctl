@@ -121,7 +121,8 @@ enrichment. [15](#source-15)
 `ReadWithin` checks context between filesystem steps, so an in-progress
 step can overrun the deadline. The cursor
 (generation, k, offset, SHA-256 of the last line) makes rereads idempotent. A partial last line waits for the next read. A rotated-away
-cursor, a missing index or a rewritten line is a `gap`. Health (`ok`,
+cursor, a missing index or a rewritten line is a `gap`. The first loses only
+reports before the ones read, so such a read is still `Whole`. Health (`ok`,
 `no-report`, `gap`, `invalid`) is reported beside observations; it never
 decides an outcome. [3](#source-3) [11](#source-11)
 

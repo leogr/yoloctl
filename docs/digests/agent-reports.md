@@ -84,6 +84,14 @@ is lost. [14](#source-14)
   prompt identity and a symbolic final failure code. The fold classifies the
   current prompt through its profile. [9](#source-9)
 - Health is the worst read of the generation and never changes an outcome.
+- Each fold notes, in memory only, whether a newly applied status line set the
+  model with effort, the context or the session totals. Another foreground
+  conversation clears the last two notes, and a read with a break behind its
+  start clears all. After a `gap` only noted groups count as current in the
+  chat, and only a noted pair is compared; the record, a later resume and a
+  stopped view don't use the notes. A query, a hook line and an OpenCode
+  snapshot set none, since another conversation can be in front since the lost
+  reports; so Codex and OpenCode show nothing until the next launch.
 [4](#source-4) [5](#source-5)
 
 [FACT] Known limit of the plan and session groups and the model name, only after a space is

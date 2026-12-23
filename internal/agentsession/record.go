@@ -225,7 +225,16 @@ type Observed struct {
 	Diverged *Divergence `yaml:"diverged,omitempty"`
 	Cursor   []byte      `yaml:"cursor,omitempty"`
 	Applied  []byte      `yaml:"applied,omitempty"`
+	// brought is about the latest Apply alone and is never saved.
+	brought broughtGroups
 }
+
+// broughtGroups notes the groups of values that a status line newly applied by
+// one read set itself. After a gap only those are current: a saved value, or
+// one carried on from it, can have changed in the lost reports. A status line
+// comes from the conversation in front. A query asks about the one known
+// before, and a hook can report it.
+type broughtGroups struct{ selection, context, session bool }
 
 // Divergence is an agent-reported conversation other than the assigned one.
 // It is shown as a switch and decides nothing; Current selects the resume.

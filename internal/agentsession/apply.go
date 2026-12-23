@@ -228,6 +228,7 @@ func (r *Record) apply(res observe.Result, rule Fold, deciding *Current) bool {
 		r.BeginObservation(gen, observe.HealthNoReport, "")
 		o, changed = r.Observed, true
 	}
+	o.brought = broughtGroups{}
 	applied := observe.Cursor{Generation: gen}
 	if len(o.Applied) > 0 {
 		var c observe.Cursor
@@ -273,6 +274,9 @@ func (r *Record) apply(res observe.Result, rule Fold, deciding *Current) bool {
 		if pending && r.Resume.Outcome != OutcomeUnverified {
 			*deciding = Current{ID: o.ID, Source: o.Source, At: o.At, ReadAt: o.ReadAt, Generation: gen}
 		}
+	}
+	if !res.Whole {
+		o.brought = broughtGroups{}
 	}
 	if high != applied {
 		o.Applied, _ = high.MarshalText()
@@ -393,6 +397,7 @@ func applySelection(o *Observed, ob observe.Observation, source, session, curren
 	}
 	o.Model = &ObservedValue{Value: ob.Model, Name: ob.ModelName, Provider: ob.ModelProvider, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt, Session: session}
 	o.Effort = &ObservedValue{Value: ob.Effort, Kind: ob.EffortKind, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt, Session: session}
+	o.brought.selection = ob.Event == observe.StatusLine
 	return true
 }
 
@@ -495,6 +500,7 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 	}
 	if switched {
 		o.LastTurn = nil
+		o.brought.context, o.brought.session = false, false
 	}
 	if ob.Event == observe.PiSettled && rule.PiSavedIdentity && session != "" {
 		if ob.TurnModel != "" && (o.LastTurn == nil || !ob.AgentTS.Before(o.LastTurn.At)) {
@@ -564,7 +570,7 @@ func applyReportGroups(o *Observed, ob observe.Observation, source, session stri
 		o.Session = &ObservedSession{CostUSD: s.CostUSD, CostEstimate: s.CostEstimate, LinesAdded: s.LinesAdded,
 			LinesRemoved: s.LinesRemoved, CacheWarm: s.CacheWarm, CacheExpires: s.CacheExpires,
 			Source: source, Session: session, At: ob.AgentTS, ReadAt: ob.ReadAt}
-		changed = true
+		o.brought.session, changed = ob.Event == observe.StatusLine, true
 	}
 	if c := ob.Context; c != nil && (o.Context == nil || !ob.AgentTS.Before(o.Context.At)) {
 		o.Context = &ObservedContext{Size: c.Size, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}
@@ -576,7 +582,7 @@ func applyReportGroups(o *Observed, ob observe.Observation, source, session stri
 			used := c.Used
 			o.Context.Used = &used
 		}
-		changed = true
+		o.brought.context, changed = ob.Event == observe.StatusLine, true
 	}
 	return changed
 }

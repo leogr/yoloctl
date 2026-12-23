@@ -199,8 +199,11 @@ func TestObservedRuntimeUsesBoxReports(t *testing.T) {
 		"read unavailable": func(b *controllerBoxView) {
 			b.Report.Live = "unavailable: skipped: this command's live-read budget is spent"
 		},
-		"not read":    func(b *controllerBoxView) { b.Report.Live = "" },
-		"reports gap": func(b *controllerBoxView) { b.Report.Health = "gap" },
+		"not read": func(b *controllerBoxView) { b.Report.Live = "" },
+		"reports gap": func(b *controllerBoxView) {
+			b.State.Conversation.Observed.Health = "gap"
+			b.Report = boxReportedValues(b.State.Conversation)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := currentObservation(cfg, "claude-opus-5-5", "max")
