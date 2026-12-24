@@ -7,7 +7,7 @@ Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying change
 it to `GraphemeWidth`; other modes and values do nothing. Repeated accepted
 reports are idempotent and ignored reports never revert it. This mirrors the
 existing TUI predicate; Bubble Tea owns terminal negotiation, with no second
-query/set loop in chat. The pins are Bubble Tea v2.0.10 and x/ansi v0.12.1.
+query/set loop in chat. The pins are Bubble Tea v2.4.1 and x/ansi v0.12.1.
 [1](#source-1) [2](#source-2)
 
 [FACT] Pure geometry helpers receive the method explicitly. Row painting,

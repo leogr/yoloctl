@@ -21,12 +21,12 @@
     }
   },
   "classification_note": "Go file classifications are evidence heuristics, not complete SPDX elections; read the full text, including mixed/by-file terms. Rust license expressions are upstream Cargo metadata, not certification of all bundled code.",
-  "bundle_sha256": "78089724031b5675658bce2fd7139737d0ddca273aa7a331ad40f93029459de1",
-  "unique_texts": 575,
+  "bundle_sha256": "bda472fa4dc3f22414af894568f04c7f048b0c293b78019b0dbcdff03f5c1957",
+  "unique_texts": 576,
   "go_modules": [
     {
       "module": "charm.land/bubbletea/v2",
-      "version": "v2.0.10",
+      "version": "v2.4.1",
       "files": [
         {
           "path": "LICENSE",
@@ -40,8 +40,29 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/charm.land/bubbletea/v2/@v/v2.0.10.zip",
-      "archive_sha256": "a6f3e3ec997b59bda0efbd9139cf3e5e6ec0f561e6b17fae31e35791ba869d64",
+      "source": "https://proxy.golang.org/charm.land/bubbletea/v2/@v/v2.4.1.zip",
+      "archive_sha256": "cf08675b649da778b723fd61ccdd869ca3c795340b2c0285d3f0683155ce9eca",
+      "source_spdx": [],
+      "notice_files": []
+    },
+    {
+      "module": "github.com/bits-and-blooms/bitset",
+      "version": "v1.24.6",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "409ae7da5df143584d1ae1e94bd0f1d5b3b2d134d1e354cf3160cdbf263849d1",
+          "classification": "BSD-3-Clause",
+          "copyright_statements": [
+            "Copyright (c) 2014 the bitset authors. All rights reserved."
+          ],
+          "bundle": "THIRD_PARTY_LICENSES.txt",
+          "payload_offset": 1967278,
+          "payload_bytes": 1483
+        }
+      ],
+      "source": "https://proxy.golang.org/github.com/bits-and-blooms/bitset/@v/v1.24.6.zip",
+      "archive_sha256": "755718ffe81e5e54a3f15e46ca3573e0d52fdfbcdcbe40ecc7021834d80f57df",
       "source_spdx": [],
       "notice_files": []
     },
