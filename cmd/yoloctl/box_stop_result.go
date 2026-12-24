@@ -144,6 +144,7 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 	}
 	leftover("port forwards", forwardErr)
 	var requestedStop bool
+	var stopErr error
 	switch {
 	case target.Present && target.Running && engineStopDone:
 		result.Notes = append(result.Notes, "container stop: already attempted by the start's own cleanup; not repeated")
@@ -152,6 +153,7 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 		// the namespace retirement performs it. It no longer waits for the
 		// forwards: their check guards the endpoint removal below.
 		err := steps.stop(ctx, target)
+		stopErr = err
 		if steps.expectedRun != nil {
 			if workerEffectsUncertain(err) || ctx.Err() != nil {
 				return result, errors.Join(ctx.Err(), err)
@@ -170,7 +172,7 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 			requestedStop = true
 			leftover(rest.What, rest.Cause)
 		default:
-			result.Notes = append(result.Notes, fmt.Sprintf("container stop: %v", err))
+			result.Notes = append(result.Notes, fmt.Sprintf("container stop: %v", plainStopError(err)))
 		}
 	}
 	if target.Native && target.Present {
@@ -186,6 +188,7 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 	if err != nil {
 		return result, fmt.Errorf("read the container of the box after the stop: %v", err)
 	}
+	final = afterUnfinishedStop(stopErr, target.ID, final)
 	result.Running = final.Present && final.Running
 	result.ContainerAbsent = target.Absent && final.Absent
 	result.EndingRun = stoppedRunEvidence(target, final, requestedStop)
@@ -302,4 +305,25 @@ func settleStartForResult(ctx context.Context, name string, startErr error, call
 		return fmt.Errorf("start failed: %s; box %s is still running%s", reason, name, lines)
 	}
 	return fmt.Errorf("start failed: %s%s", reason, joinStopLines(result.Leftovers))
+}
+
+// plainStopError is a stop's error for the person: a container that has not
+// ended is the whole story, without the layers that report a lost reply.
+func plainStopError(err error) error {
+	var unfinished *container.StopUnfinished
+	if errors.As(err, &unfinished) {
+		return unfinished
+	}
+	return err
+}
+
+// afterUnfinishedStop is the read after a stop. A container whose stop came
+// back unfinished runs, whatever the engine reports: its state can be empty, or
+// name a main process that is dead while another one cannot be ended.
+func afterUnfinishedStop(stopErr error, target string, after boxTarget) boxTarget {
+	var unfinished *container.StopUnfinished
+	if errors.As(stopErr, &unfinished) && after.ID == target {
+		after.Running = true
+	}
+	return after
 }

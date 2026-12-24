@@ -118,6 +118,7 @@ func stopTargetBeside(ctx context.Context, name string, steps besideSteps) error
 		}
 		return fmt.Errorf("read the box after the stop: %w", err)
 	}
+	final = afterUnfinishedStop(engineErr, target, final)
 	current, currentRunning := final.ID, final.Running
 	diagnostic := ""
 	if engineErr != nil {

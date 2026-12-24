@@ -74,6 +74,9 @@ one attempt: stop runs each cleanup step once and reports leftovers without
 failing; a start that submitted an engine start rolls a failure back with stop's
 steps. When another operation holds the space lock, `box stop` stops the exact
 container beside it without waiting and leaves cleanup to the next stop or start.
+A stop ends at most two minutes after its SIGKILL; a container that has not ended
+by then counts as running whatever the read shows, and a space stop names its box
+and still turns the VM off.
 Space stop, recreate, destroy and `export --stop` count a box as stopped when
 its only failure is a busy namespace unmount after its verified stop. The
 unmount attempt stays recorded for recovery. [1](#source-1)

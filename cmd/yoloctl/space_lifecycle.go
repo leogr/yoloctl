@@ -156,7 +156,7 @@ func stopSpaceBoxes(ctx context.Context, space string, boxes []boxstate.Box, not
 				// A busy namespace unmount after a verified stop counts as
 				// stopped. The unmount attempt stays recorded for recovery.
 				if err := stopAgentboxRuntimePartsObserved(ctx, c, space, box.Name, w, running, false, box.Container == nil); err != nil && !isContainerGone(err) && !onlyStoppedRunMountBusy(err) {
-					errs[i] = fmt.Errorf("stop box %s: %w", box.Name, err)
+					errs[i] = fmt.Errorf("stop box %s: %w", box.Name, plainStopError(err))
 				}
 				saveLastReports(ctx, space, box, errs[i] == nil)
 				endStopStep(step, errs[i])

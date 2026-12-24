@@ -39,6 +39,16 @@ its engine labels, once by ID and reports the runtime-record checks or, on
 `unconfined_network`, the namespace retirement as a leftover; one after it is a
 leftover and stops nothing again. [3](#source-3) [5](#source-5) [12](#source-12)
 
+[FACT] Every engine stop, whichever command asks for it, waits at most two
+minutes beyond its grace of 30 seconds (none when forced), then fails with
+`StopUnfinished`: `the container has not ended two minutes after kill -9;
+stopping the space ends it`. `nerdctl stop` itself waits without a limit after
+its SIGKILL, and a process that waits in the kernel does not end by it. `box
+stop` then reports the box as still running, whatever the last read shows while
+the same container is there; restart, recreate and destroy
+fail there and start or remove nothing. A caller that leaves earlier keeps its
+own error. [25](#source-25)
+
 [FACT] The endpoint socket is removed by its own step after its own storage
 verification, and only when the directory, opened
 without following links, holds a socket, the exact container reads not running,
@@ -149,3 +159,4 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 
 23. <a id="source-23"></a> [Bound upgrade stop](../../cmd/yoloctl/space_upgrade_stop.go#L98-L299) — `runControllerUpgradeStop`, `boundUpgradeStop`. First-read binding and final observation (`cmd/yoloctl/box_stop_result.go:L115-L188`), verified on `5898f5a36` and accompanying changes.
 24. <a id="source-24"></a> [Roles after a stop](../../cmd/yoloctl/space_operation.go#L213-L250) — `release` in `registerSpaceOperations`; `warnChatRolesNotUpdated` and `unprovenIdentity` in chat_roles.go, `chatInventoryError` in controller_chat.go; `TestBoxStopSucceedsWithoutChatRoles` in box_stop_chat_roles_test.go.
+25. <a id="source-25"></a> [Engine stop](../../internal/container/stop_id.go#L10-L35) — `stopKillWait`, `StopUnfinished`, `stopEngine`, called by `StopContainerID` and `Stop` (container.go); `plainStopError`, `afterUnfinishedStop` in cmd/yoloctl/box_stop_result.go; stop_unfinished_test.go in both packages; nerdctl's wait: `Stop` in its pkg/containerutil/containerutil.go, the same in 2.4.2 and 2.4.5.

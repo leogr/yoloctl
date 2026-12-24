@@ -166,8 +166,9 @@ The boxes stop once the space is closed, also beside an admitted operation that
 goes on. After 90 seconds of draining the command asks the controller, in tries of
 up to 10 seconds until two minutes are over, and only its answer that it is in
 maintenance counts. Without that answer the VM goes off with a warning and no box
-stop. The box stop has no limit but the command's own deadline and Ctrl+C. The
-drain call stays open until the VM is off, so the space stays closed. The helper
+stop. The box stop as a whole has no limit but the command's own deadline and
+Ctrl+C; [each engine stop](box-stop-start.md) has one. A box that has not ended
+then is named, and the VM goes off all the same. The drain call stays open until the VM is off, so the space stays closed. The helper
 tries the native space guard once before the stops and, if it was busy, once after
 them to save the reports. The VM's graceful poweroff has two minutes of its own;
 failure uses a forced stop under the command's own deadline and Ctrl+C, without a

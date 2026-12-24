@@ -332,25 +332,25 @@ func (c *Client) Start(ctx context.Context, name string) error {
 	return nil
 }
 
-// stopGraceSeconds is how long `nerdctl stop` waits after SIGTERM
+// stopGrace is how long `nerdctl stop` waits after SIGTERM
 // before escalating to SIGKILL. nerdctl's default is 10s; openshell-
 // sandbox tears down its netns/veth/proxy state after its child exits,
 // and a SIGKILL mid-teardown orphans that state (see
 // internal/sandbox.ReapOrphanedNetns). The longer grace makes the
 // escalation rare; the reaper covers the cases it can't.
-const stopGraceSeconds = "30"
+const stopGrace = 30 * time.Second
 
 // Stop performs the runtime's bounded stop/escalation. Managed boxes first
 // signal their confined children through sandbox.Stop. ctr tasks kill --all
 // cannot do that: modern runc ignores --all for SIGTERM and signals only PID 1.
+// A container that has not ended two minutes after its SIGKILL is a
+// *StopUnfinished.
 func (c *Client) Stop(ctx context.Context, name string) error {
 	id, err := c.resolveStopContainerID(ctx, name)
 	if err != nil {
 		return err
 	}
-	markEngineStop(ctx)
-	recordStopped(ctx, id)
-	return c.nerdctlEcho(ctx, "stop", "--time", stopGraceSeconds, id)
+	return c.stopEngine(ctx, id, stopGrace)
 }
 
 // Image is a parsed `nerdctl images --format json` entry.
