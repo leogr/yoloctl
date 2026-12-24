@@ -157,6 +157,43 @@ func TestNativeRuntimeObservesRecordedRustHelper(t *testing.T) {
 	}
 }
 
+// A box made with OpenShell 0.1.10 outlives the update to a later version.
+// Attach, start and stop all begin with this observation, so an unreadable
+// manifest would leave the box without any of them. The manifests are real.
+func TestOpenShell0110BoxStaysUsableAndAsksForRecreate(t *testing.T) {
+	for _, family := range []string{"go", "rust"} {
+		t.Run(family, func(t *testing.T) {
+			manifest, err := os.ReadFile("../openshell/testdata/recorded-0.1.10-" + family + "-manifest.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			release, err := openshellrelease.LoadRecorded(manifest, nativeFixtureHash(manifest))
+			if err != nil {
+				t.Fatalf("0.1.10 box is unreadable: %v", err)
+			}
+			current, details, raw, _ := nativeRuntimeFixtureFor(t, release)
+			details.Status = "running"
+			running, err := validateOpenShellRuntime(current, "fixture", details, raw, manifest)
+			if err != nil || !running.Running || running.Release.HelperFamily() != family {
+				t.Fatalf("running 0.1.10 box: %v", err)
+			}
+			checkEarlierHelperDrift(t, running.Release)
+			if err := validateNativeStopObservation(running, running, details, false); err != nil {
+				t.Fatalf("0.1.10 box refused before its stop: %v", err)
+			}
+			details.Status, details.InactiveTaskFieldsObserved = "exited", true
+			details.Running, details.PID, details.StartedAt = false, 0, ""
+			stopped, err := validateOpenShellRuntime(current, "fixture", details, raw, manifest)
+			if err != nil || stopped.Running {
+				t.Fatalf("stopped 0.1.10 box: %v", err)
+			}
+			if err := validateNativeStopObservation(running, stopped, details, true); err != nil {
+				t.Fatalf("0.1.10 box refused after its stop: %v", err)
+			}
+		})
+	}
+}
+
 func TestNativeRuntimeMetadataUsesRealFileInfoAndRefusesLinksAndMode(t *testing.T) {
 	name := filepath.Join(t.TempDir(), "metadata.json")
 	if err := os.WriteFile(name, []byte("{}"), 0o600); err != nil {

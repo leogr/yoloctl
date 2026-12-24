@@ -121,8 +121,8 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 20. <a id="source-20"></a> [Extra mount regressions](../../internal/agentbox/policy_golden_test.go#L420) — `TestPolicyGrantsDeclaredExtraMounts`; golden `extra_mounts`.
 21. <a id="source-21"></a> [Static composition regressions](../../internal/agentbox/compose_surface_test.go#L1) — `TestComposeExplicitNetworkCapabilitiesMatchGoldens`, `TestComposeUnconfinedNetworkKeepsFilesystemPolicy`, `TestComposeExtraReadOnlyMountDesiredPolicy`; `ComposePolicy` and `compilePolicy` in compose.go L42-L300.
 22. <a id="source-22"></a> [Baseline filesystem](../../internal/agentbox/compose.go#L474) — `baselineFilesystem`; `TestCompose_VarTmpReadWrite` in compose_var_tmp_test.go; the goldens in testdata/policy_golden.
-23. <a id="source-23"></a> [Pinned OpenShell validator](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-policy-runtime-interface/src/l7/mod.rs#L380-L421) — `validate_host_wildcard`.
-24. <a id="source-24"></a> [Pinned OpenShell policy](../../third_party/openshell/sandbox-policy-0.1.10.rego#L107-L125) — `endpoint_allowed` uses dot-delimited matching.
+23. <a id="source-23"></a> [Pinned OpenShell validator](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-policy-runtime-interface/src/l7/mod.rs#L439-L480) — `validate_host_wildcard`.
+24. <a id="source-24"></a> [Pinned OpenShell policy](../../third_party/openshell/sandbox-policy-0.1.13.rego#L107-L125) — `endpoint_allowed` uses dot-delimited matching.
 25. <a id="source-25"></a> [Rust environment](rust.md) — `network.rust` grants and their limits.
 26. <a id="source-26"></a> [Tmpfs policy regressions](../../internal/agentbox/policy_golden_test.go#L420-L477) — covered, uncovered, both orders, sibling prefix and PATH refusal in `TestPolicyGrantsDeclaredExtraMounts`.
 27. <a id="source-27"></a> [Tmpfs argv](../../internal/container/container.go#L85-L93) — `tmpfsSpec`: `size`, `uid`, `gid`, `mode=0700`, `exec`, `nosuid`, `nodev`.

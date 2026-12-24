@@ -13,11 +13,11 @@ import (
 )
 
 const (
-	qualifiedVersion        = "0.1.10"
-	qualifiedUpstreamCommit = "152c59d3178039e3fbb4a5595f9fff7216a6be92"
-	qualifiedUpstreamTree   = "7b67b7ce2816789aff4d334e1c4a9a0d7a7c1c9a"
-	qualifiedPatch1Tree     = "46bcd43d1ee03890d995f6605b5986d07818730c"
-	qualifiedPatch1SHA256   = "3c5a5700f4ec525b53c7584d5c78d01df3196595707a614609cb3c69f4cee1fa"
+	qualifiedVersion        = "0.1.13"
+	qualifiedUpstreamCommit = "18fae6bd0f145b6dcff94069478f2f5163e4f3de"
+	qualifiedUpstreamTree   = "95dd0711a3eca9bd382dcaff623a978ba57632ca"
+	qualifiedPatch1Tree     = "60bc353d99efd807f3a51eabf9f8f403ca97830b"
+	qualifiedPatch1SHA256   = "04a67bd98ff78f6a2945a7c40e5505757cfe81e0f6f7308987f2a8d6d1c998d2"
 	// Optional third patch restoring the workload calls v0.0.72 allowed, and
 	// optional fourth restoring process-group signals.
 	qualifiedPatch3Name    = "v0072-syscall-parity.patch"
@@ -146,7 +146,7 @@ var currentRelease = sourceRelease{
 		"unmediated-network.patch", "workspace-read-only.patch",
 		qualifiedPatch3Name, qualifiedPatch4Name, qualifiedPatch5Name,
 		qualifiedPatch6Name, qualifiedPatch7Name, qualifiedPatch8Name,
-		readinessSSHLogsPatch, missingSignalLogsPatch,
+		readinessSSHLogsPatch,
 	},
 	bootstrapSchema: BootstrapSchema, protocolFixtureVersion: protocolFixtureVersion,
 }
@@ -167,6 +167,18 @@ var recordedReleases = []sourceRelease{{
 		qualifiedPatch9Name,
 	},
 	bootstrapSchema: 2, protocolFixtureVersion: "workspace-read-only-v1",
+}, {
+	// OpenShell 0.1.10 (upstream 152c59d3): v0.5.0 and later builds recorded
+	// eight to ten patches. Upstream's #6276, part of v0.1.13, replaces patch 10.
+	version: "0.1.10", upstreamCommit: "152c59d3178039e3fbb4a5595f9fff7216a6be92", upstreamTree: "7b67b7ce2816789aff4d334e1c4a9a0d7a7c1c9a",
+	patch1Tree: "46bcd43d1ee03890d995f6605b5986d07818730c", patch1SHA256: "3c5a5700f4ec525b53c7584d5c78d01df3196595707a614609cb3c69f4cee1fa",
+	patchNames: []string{
+		"unmediated-network.patch", "workspace-read-only.patch",
+		qualifiedPatch3Name, qualifiedPatch4Name, qualifiedPatch5Name,
+		qualifiedPatch6Name, qualifiedPatch7Name, qualifiedPatch8Name,
+		readinessSSHLogsPatch, missingSignalLogsPatch,
+	},
+	bootstrapSchema: 2, protocolFixtureVersion: "workspace-read-only-v2",
 }}
 
 func (r sourceRelease) matches(p ReleasePins) bool {

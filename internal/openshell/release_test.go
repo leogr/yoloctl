@@ -320,12 +320,10 @@ func TestQualifiedPatchStackAcceptsOptionalSeventhAndEighthPatches(t *testing.T)
 		missingSignalLogsPatch, sha256Hex([]byte("signal-log-fixture")), nine.ForkTree, strings.Repeat("a", 40),
 	})
 	ten.ForkTree = ten.Patches[9].Tree
-	if !qualifiedPatchStack(ten) {
-		t.Fatal("signal log patch refused")
-	}
-	ten.Patches[8].Name, ten.Patches[9].Name = ten.Patches[9].Name, ten.Patches[8].Name
+	// Upstream's #6276 replaces the signal log patch in v0.1.13: refused for new
+	// boxes; existing 0.1.10 boxes keep it under their recorded source.
 	if qualifiedPatchStack(ten) {
-		t.Fatal("reordered log patches accepted")
+		t.Fatal("0.1.10's tenth patch accepted for the current source")
 	}
 }
 
@@ -646,5 +644,30 @@ func TestSelectedRustHelperSourceAndFamily(t *testing.T) {
 	}
 	if _, err := LoadSelectedRelease(graw, sha256Hex(graw), "rust", func() (RustHelperInputs, error) { return compiled, nil }); err == nil {
 		t.Fatal("Go manifest accepted for Rust")
+	}
+}
+
+// Boxes made by v0.5.0 and later recorded OpenShell 0.1.10. These are real
+// ten-patch manifests of a `make build` before v0.1.13. They stay
+// readable for existing boxes and are refused for new ones.
+func TestRecordedOpenShell0110ManifestsStayReadableForExistingBoxes(t *testing.T) {
+	for _, family := range []string{"go", "rust"} {
+		t.Run(family, func(t *testing.T) {
+			raw, err := os.ReadFile("testdata/recorded-0.1.10-" + family + "-manifest.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := LoadRecordedRelease(raw, sha256Hex(raw), nil)
+			if err != nil {
+				t.Fatalf("0.1.10 manifest refused for an existing box: %v", err)
+			}
+			if r.HelperFamily() != family || r.pins.Version != "0.1.10" || len(r.pins.Patches) != 10 {
+				t.Fatalf("unexpected recorded fixture %s/%s/%d", r.HelperFamily(), r.pins.Version, len(r.pins.Patches))
+			}
+			inputs := func() (RustHelperInputs, error) { return RustHelperInputs{}, nil }
+			if _, err := LoadSelectedRelease(raw, sha256Hex(raw), family, inputs); err == nil || !strings.Contains(err.Error(), "unqualified OpenShell source") {
+				t.Fatalf("0.1.10 manifest for a new box: %v", err)
+			}
+		})
 	}
 }

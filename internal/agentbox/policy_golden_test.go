@@ -313,7 +313,7 @@ func TestComposeGitHubActionsStorage(t *testing.T) {
 // TestLintHostPattern freezes the network-host rule the composer enforces, so a
 // bad capability fails at compose time with a clear error instead of crashing
 // the live sandbox at startup (the SSH socket never opens). It mirrors
-// the first-label forms in OpenShell v0.1.10 validate_host_wildcard
+// the first-label forms in OpenShell v0.1.13 validate_host_wildcard
 // (crates/openshell-policy-runtime-interface/src/l7/mod.rs): literal hosts and
 // per-domain wildcards are accepted; match-all, wildcard-outside-first-label,
 // recursive-`**`-not-the-whole-first-label, and TLD/single-label wildcards are

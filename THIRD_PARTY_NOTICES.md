@@ -18,14 +18,14 @@ The root MIT license does not replace those terms.
 | UTF-8 decoder | Terminal core's pinned source input | MIT | Copyright 2008–2009 Bjoern Hoehrmann | [Upstream decoder](https://bjoern.hoehrmann.de/utf-8/decoder/dfa/) | [Original notice](internal/terminal/wasm/LICENSE_Bjoern_Hoehrmann) |
 | AIRC | `v0.4.0-rc.2` pre-release archives (source `af49a9587eaef682df893c23c2bcd1a9e8500d3c`) | MIT; dependencies retain their terms | Copyright 2026 Leonardo Grasso | [Pinned manifest](internal/aircrelease/manifest.json), [source license](https://github.com/leogr/airc/blob/af49a9587eaef682df893c23c2bcd1a9e8500d3c/LICENSE) | [Preserved AIRC LICENSE](LICENSES/AIRC-MIT.txt); Rust inventory below |
 | OpenShell runtime (legacy) | `v0.0.72`; no longer provisioned by new VM images after the 0.1.6 upgrade, present only in VM images built before it | Apache-2.0. Dependencies retain their terms | Upstream copyright holders; see upstream source and retained headers | [Pinned VM inputs](assets/vm/firecracker/pins.json), [upstream](https://github.com/NVIDIA/OpenShell/tree/v0.0.72) | [Preserved upstream LICENSE](LICENSES/OpenShell-v0.0.72-LICENSE.txt), [Apache text](LICENSES/Apache-2.0.txt) |
-| OpenShell runtime | `v0.1.10` from upstream commit `152c59d3178039e3fbb4a5595f9fff7216a6be92` plus eight yoloctl patches (final source tree `9e310ff9a8f58c80409f2d9b2802e9fc6781130b`), embedded for Linux amd64 and arm64. Existing boxes retain their recorded runtime until recreated. | Apache-2.0. Dependencies retain their terms | Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. See upstream headers for other holders | [Pinned source and patch trees](third_party/openshell/pins.json), [upstream source](https://github.com/ai-openshell/openshell/tree/152c59d3178039e3fbb4a5595f9fff7216a6be92) | [Preserved upstream LICENSE](LICENSES/OpenShell-v0.1.10-LICENSE.txt), [Apache text](LICENSES/Apache-2.0.txt) |
+| OpenShell runtime | `v0.1.13` from upstream commit `18fae6bd0f145b6dcff94069478f2f5163e4f3de` plus nine yoloctl patches (final source tree `187c25fcebda8648d64e49cd2c97352264f1c5e6`), embedded for Linux amd64 and arm64. Existing boxes retain their recorded runtime until recreated. | Apache-2.0. Dependencies retain their terms | Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. See upstream headers for other holders | [Pinned source and patch trees](third_party/openshell/pins.json), [upstream source](https://github.com/ai-openshell/openshell/tree/18fae6bd0f145b6dcff94069478f2f5163e4f3de) | [Preserved upstream LICENSE](LICENSES/OpenShell-v0.1.13-LICENSE.txt), [Apache text](LICENSES/Apache-2.0.txt) |
 | Mermaid renderer | Embedded WASM built from `mermaid-text` 0.58.0 | MIT and component-specific terms | Copyright 2026 leboiko and the holders named in the retained texts | [Pinned renderer and inputs](third_party/mermaid-text/pins.json) | [Renderer LICENSE](third_party/mermaid-text/LICENSE), [dependency manifest](third_party/mermaid-text/licenses/manifest.json), [Rust library notice](third_party/mermaid-text/licenses/rust-1.95.0/COPYRIGHT-library.html) |
 | Mermaid graphics | Embedded WASI built from `mermaid-rs-renderer` 0.3.1 and `resvg` 0.51.0 with embedded Noto Sans Regular | MIT, Apache-2.0 and component-specific terms. Noto Sans is SIL OFL 1.1 | Upstream holders named in the retained dependency texts and font license | [Cargo.lock](third_party/mermaid-graphics/Cargo.lock), [artifact manifest](internal/mermaid/wasm/graphics-manifest.json) | [Dependency manifest](third_party/mermaid-graphics/licenses/manifest.json), [font license](third_party/mermaid-graphics/fonts/OFL.txt) |
 | Falco extraction plugin | Embedded Linux amd64 and arm64 plugin with Falco C ABI headers from libs 0.26.1 and static C++ runtime | MIT for yoloctl code, Apache-2.0 for the Falco headers, and runtime-specific terms | Copyright and attribution in the retained notices | [Plugin source and provenance](third_party/audit-plugin/README.md) | [Embedded plugin notices](internal/auditplugin/embedded/NOTICES.txt) |
 | NVIDIA sandbox policy | Imported policy with local changes | Apache-2.0 | Copyright 2025–2026 NVIDIA CORPORATION & AFFILIATES | [Policy and original header](assets/sandbox/sandbox-policy.rego#L1-L2) | Original header remains in the file; [Apache text](LICENSES/Apache-2.0.txt) |
 | Linux VM kernel | `7.3.6` recorded build | GPL-2.0-only | Linux kernel contributors; individual source notices apply | [Exact source/configuration inputs](assets/vm/firecracker/kernel.json) | [Kernel license](assets/vm/firecracker/kernel.LICENSE), [corresponding-source requirements](assets/vm/firecracker/README.md) |
 | Go dependencies | All 116 modules in the recorded `go.mod`, including two local replacements | Per-file/module terms, including MIT, BSD and Apache | Verbatim copyright statements and full texts in the inventory/bundle | [go.mod](go.mod), exact source URLs in [inventory](LICENSES/INVENTORY.json) | [Complete retained license/NOTICE texts](LICENSES/THIRD_PARTY_LICENSES.txt) |
-| Rust dependencies | 993 distinct registry package versions across the pinned AIRC and selected OpenShell lockfiles, plus 3 packages from the pinned OpenShell Cedar fork | Upstream Cargo license expressions, including compound terms | Verbatim copyright statements and full texts in the inventory/bundle | Exact crate URLs, checksums and Git revision in [inventory](LICENSES/INVENTORY.json) | [Complete retained license/NOTICE texts](LICENSES/THIRD_PARTY_LICENSES.txt) |
+| Rust dependencies | 961 distinct registry package versions across the pinned AIRC and selected OpenShell lockfiles, plus 3 packages from the pinned OpenShell Cedar fork | Upstream Cargo license expressions, including compound terms | Verbatim copyright statements and full texts in the inventory/bundle | Exact crate URLs, checksums and Git revision in [inventory](LICENSES/INVENTORY.json) | [Complete retained license/NOTICE texts](LICENSES/THIRD_PARTY_LICENSES.txt) |
 
 Existing vendor licenses, component notices and NVIDIA headers are retained
 unchanged. The Apache-2.0 text previously at the repository root is preserved
@@ -36,17 +36,17 @@ at [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt) for Apache components.
 [LICENSES/INVENTORY.json](LICENSES/INVENTORY.json) records each module/package's
 name, exact version, source URL or local replacement, license evidence,
 copyright statements and applicable separately named NOTICE files. The
-companion [text bundle](LICENSES/THIRD_PARTY_LICENSES.txt) preserves all 1,777
+companion [text bundle](LICENSES/THIRD_PARTY_LICENSES.txt) preserves all 1,732
 supplied license/NOTICE files byte-for-byte. Identical text is stored once:
 each original file has its own SHA-256, byte offset and length in the index,
-covering 576 distinct payloads. All complete upstream texts remain authoritative;
+covering 556 distinct payloads. All complete upstream texts remain authoritative;
 classification summaries and extracted copyright lines do not replace them.
 
 The source inventory includes optional, test and platform-only packages.
-The OpenShell lockfile is the stamped build input for the selected v0.1.10
+The OpenShell lockfile is the stamped build input for the selected v0.1.13
 runtime after applying yoloctl's pinned patches. The AIRC lockfile remains
 at its pinned v0.4.0-rc.2 revision. This list does not assert which packages
-enter a particular binary. For 64 registry crates the reviewed archive
+enter a particular binary. For 61 registry crates the reviewed archive
 provided a license declaration without a separately named license/NOTICE
 text. The index marks those entries so any applicable texts and
 attributions can be resolved for a distribution that includes them.

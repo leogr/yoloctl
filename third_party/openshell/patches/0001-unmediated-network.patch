@@ -29,10 +29,10 @@ Signed-off-by: Leonardo Grasso <me@leonardograsso.com>
  6 files changed, 170 insertions(+), 36 deletions(-)
 
 diff --git a/crates/openshell-sandbox/src/boundary_server.rs b/crates/openshell-sandbox/src/boundary_server.rs
-index 038708c6549aa508093c55330c687e74a2e08962..0b3c70b702a026bae177476bd9b15032bbfbb2d6 100644
+index 8dc2899bfbba7df61c1d1e84e76ff3f27d5d44ed..a3d144faeea4dc25059e3c08bb1e7fd38062e5af 100644
 --- a/crates/openshell-sandbox/src/boundary_server.rs
 +++ b/crates/openshell-sandbox/src/boundary_server.rs
-@@ -245,6 +245,7 @@ mod linux {
+@@ -298,6 +298,7 @@ mod linux {
      pub fn run_boundary(
          config_path: &Path,
          qualification: crate::RuntimeQualification,
@@ -40,7 +40,7 @@ index 038708c6549aa508093c55330c687e74a2e08962..0b3c70b702a026bae177476bd9b15032
      ) -> Result<(), String> {
          install_boundary_signal_handlers()?;
          make_boundary_nondumpable()?;
-@@ -275,7 +276,14 @@ mod linux {
+@@ -328,7 +329,14 @@ mod linux {
          }
          crate::managed_children::start_orphan_reaper()
              .map_err(|error| format!("start sandbox orphan reaper: {error}"))?;
@@ -56,7 +56,7 @@ index 038708c6549aa508093c55330c687e74a2e08962..0b3c70b702a026bae177476bd9b15032
              .map_err(|error| format!("start sandbox workload launcher: {error}"))?;
          let protected_control_port = match &config.listener {
              BoundaryListenerConfig::TlsTcp { address, .. } => Some(address.port()),
-@@ -10953,14 +10961,16 @@ mod linux {
+@@ -11299,14 +11307,16 @@ mod linux {
  pub fn run_boundary(
      config_path: &Path,
      qualification: crate::RuntimeQualification,
@@ -75,10 +75,10 @@ index 038708c6549aa508093c55330c687e74a2e08962..0b3c70b702a026bae177476bd9b15032
      Err("boundary mode is supported only on Linux".to_string())
  }
 diff --git a/crates/openshell-sandbox/src/lib.rs b/crates/openshell-sandbox/src/lib.rs
-index 3c280cc977d5d54e6eac6b03de5fb0349b693a71..1b80b67d73ac3ce71a815c0367888ea9671e2aac 100644
+index e5fc7b4414081ea91c7ac0bfdd40f4df41bb2c17..624e5a0a279459cde961a3dc216c0cc8fad72225 100644
 --- a/crates/openshell-sandbox/src/lib.rs
 +++ b/crates/openshell-sandbox/src/lib.rs
-@@ -80,7 +80,22 @@ pub fn run(
+@@ -82,7 +82,22 @@ pub fn run(
      config_path: &std::path::Path,
      qualification: RuntimeQualification,
  ) -> miette::Result<()> {
@@ -103,10 +103,10 @@ index 3c280cc977d5d54e6eac6b03de5fb0349b693a71..1b80b67d73ac3ce71a815c0367888ea9
  }
  
 diff --git a/crates/openshell-sandbox/src/linux/process_signal.rs b/crates/openshell-sandbox/src/linux/process_signal.rs
-index c77a79758422a5e36875f3449dd43910dd9b8672..22fedb249178f1ab3c8a7fcaf5d0f235f3966c02 100644
+index 35ce57ded60cda0c41017de6f28a88c7f925b084..cd07829df9b14b08063a82684a6d823236598d5d 100644
 --- a/crates/openshell-sandbox/src/linux/process_signal.rs
 +++ b/crates/openshell-sandbox/src/linux/process_signal.rs
-@@ -294,7 +294,8 @@ mod tests {
+@@ -300,7 +300,8 @@ mod tests {
      fn filtered_worker_cannot_signal_the_sandbox_through_a_tid() {
          let (sender, receiver) = std::sync::mpsc::sync_channel(1);
          let worker = std::thread::spawn(move || {
@@ -273,7 +273,7 @@ index b45dbccd93472f0dab622af1e42049157f97ac77..4aea80201bed43533c34ba427f9db76b
      const REJECTED_INSTALL_PROBE_CHILD: &str = "OPENSHELL_REJECTED_INSTALL_PROBE_CHILD";
  
 diff --git a/crates/openshell-sandbox/src/linux/workload_launcher.rs b/crates/openshell-sandbox/src/linux/workload_launcher.rs
-index 51b3af629e9f85e6915591be2400991a2b6c8dee..e17550d9770986efd990275df42e8d5c3bdb08c9 100644
+index 26431a2a81aac04961b2671e6ab37e492dcc1252..637f318a9aace128cf9c21ddaf69bfd1383d2039 100644
 --- a/crates/openshell-sandbox/src/linux/workload_launcher.rs
 +++ b/crates/openshell-sandbox/src/linux/workload_launcher.rs
 @@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
@@ -285,7 +285,7 @@ index 51b3af629e9f85e6915591be2400991a2b6c8dee..e17550d9770986efd990275df42e8d5c
  
  type LaunchJob = Box<dyn FnOnce() + Send + 'static>;
  
-@@ -68,6 +68,12 @@ impl WorkloadLauncher {
+@@ -72,6 +72,12 @@ impl WorkloadLauncher {
  /// Start the only workload launcher and return its listener to an unfiltered
  /// sandbox thread.
  pub fn start() -> io::Result<(WorkloadLauncher, NotificationListener)> {
@@ -298,7 +298,7 @@ index 51b3af629e9f85e6915591be2400991a2b6c8dee..e17550d9770986efd990275df42e8d5c
      let (jobs_tx, jobs_rx) = mpsc::sync_channel::<LaunchJob>(64);
      let (ready_tx, ready_rx) = mpsc::sync_channel(1);
      let alive = Arc::new(AtomicBool::new(true));
-@@ -75,7 +81,7 @@ pub fn start() -> io::Result<(WorkloadLauncher, NotificationListener)> {
+@@ -79,7 +85,7 @@ pub fn start() -> io::Result<(WorkloadLauncher, NotificationListener)> {
      thread::Builder::new()
          .name("openshell-workload-launcher".to_string())
          .spawn(move || {
@@ -308,10 +308,10 @@ index 51b3af629e9f85e6915591be2400991a2b6c8dee..e17550d9770986efd990275df42e8d5c
                      if ready_tx.send(Ok(listener)).is_err() {
                          thread_alive.store(false, Ordering::Release);
 diff --git a/crates/openshell-sandbox/src/main.rs b/crates/openshell-sandbox/src/main.rs
-index 8978659ba796c0e31ca8ee69376a07f329330b57..ac044c9035b74e53423bff299d797ed9fa0297a4 100644
+index d6a610a0a2b5d93e544dddb3d9996ce90685cb32..9c0391062889404ef87758f751ad14a1a8acd352 100644
 --- a/crates/openshell-sandbox/src/main.rs
 +++ b/crates/openshell-sandbox/src/main.rs
-@@ -62,8 +62,17 @@ struct BoundaryArgs {
+@@ -63,8 +63,17 @@ struct BoundaryArgs {
      /// Log level (trace, debug, info, warn, error).
      #[arg(long, default_value = "warn", env = openshell_core::sandbox_env::LOG_LEVEL)]
      log_level: String,
@@ -329,7 +329,7 @@ index 8978659ba796c0e31ca8ee69376a07f329330b57..ac044c9035b74e53423bff299d797ed9
  /// Run the active Phase 0 probe inside the exact workload runtime profile.
  #[cfg(target_os = "linux")]
  #[allow(unsafe_code)]
-@@ -1438,14 +1447,16 @@ fn launch_capability_probe(_args: &[String]) -> Result<()> {
+@@ -1439,14 +1448,16 @@ fn launch_capability_probe(_args: &[String]) -> Result<()> {
  fn launch_capability_free(args: &[String]) -> Result<()> {
      use miette::{Context as _, IntoDiagnostic as _};
  
@@ -348,7 +348,7 @@ index 8978659ba796c0e31ca8ee69376a07f329330b57..ac044c9035b74e53423bff299d797ed9
          ));
      }
      let uid = uid.parse::<u32>().into_diagnostic().wrap_err("parse UID")?;
-@@ -1472,7 +1483,7 @@ fn launch_capability_free(args: &[String]) -> Result<()> {
+@@ -1473,7 +1484,7 @@ fn launch_capability_free(args: &[String]) -> Result<()> {
      enter_capability_free_identity(uid, gid)?;
      let log_level = std::env::var(openshell_core::sandbox_env::LOG_LEVEL)
          .unwrap_or_else(|_| "warn".to_string());
@@ -357,7 +357,7 @@ index 8978659ba796c0e31ca8ee69376a07f329330b57..ac044c9035b74e53423bff299d797ed9
  }
  
  #[cfg(not(target_os = "linux"))]
-@@ -1791,7 +1802,7 @@ fn seed_kubernetes_workspace() -> Result<()> {
+@@ -1908,7 +1919,7 @@ fn seed_private_kubernetes_workspace() -> Result<()> {
  }
  
  #[cfg(target_os = "linux")]
@@ -366,7 +366,7 @@ index 8978659ba796c0e31ca8ee69376a07f329330b57..ac044c9035b74e53423bff299d797ed9
      let console_filter =
          EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(log_level));
      let _ = tracing_subscriber::registry()
-@@ -1804,11 +1815,11 @@ fn run_boundary(bootstrap: &Path, log_level: &str) -> Result<()> {
+@@ -1921,11 +1932,11 @@ fn run_boundary(bootstrap: &Path, log_level: &str) -> Result<()> {
          )
          .try_init();
      let (qualification, _) = qualify_runtime()?;
@@ -380,7 +380,7 @@ index 8978659ba796c0e31ca8ee69376a07f329330b57..ac044c9035b74e53423bff299d797ed9
      Err(miette::miette!("openshell-sandbox requires Linux"))
  }
  
-@@ -1853,7 +1864,7 @@ fn main() -> Result<()> {
+@@ -1978,7 +1989,7 @@ fn main() -> Result<()> {
      }
  
      let args = BoundaryArgs::parse();
@@ -389,7 +389,7 @@ index 8978659ba796c0e31ca8ee69376a07f329330b57..ac044c9035b74e53423bff299d797ed9
  }
  
  #[cfg(all(test, target_os = "linux"))]
-@@ -1933,6 +1944,21 @@ mod tests {
+@@ -2058,6 +2069,21 @@ mod tests {
          );
      }
  
@@ -411,3 +411,6 @@ index 8978659ba796c0e31ca8ee69376a07f329330b57..ac044c9035b74e53423bff299d797ed9
      #[test]
      fn kubernetes_bootstrap_stages_private_memory_bundle() {
          if nix::unistd::geteuid().is_root() || nix::unistd::getegid().as_raw() == 0 {
+-- 
+2.43.0
+

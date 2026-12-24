@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "0.1.10",
+  "version": "0.1.13",
   "rust": "1.95.0",
   "targets": {
     "amd64": "x86_64-unknown-linux-musl",
@@ -8,100 +8,95 @@
   },
   "upstream": {
     "repository": "https://github.com/ai-openshell/openshell",
-    "commit": "152c59d3178039e3fbb4a5595f9fff7216a6be92",
-    "tree": "7b67b7ce2816789aff4d334e1c4a9a0d7a7c1c9a"
+    "commit": "18fae6bd0f145b6dcff94069478f2f5163e4f3de",
+    "tree": "95dd0711a3eca9bd382dcaff623a978ba57632ca"
   },
   "patches": [
     {
       "file": "patches/0001-unmediated-network.patch",
-      "sha256": "3c5a5700f4ec525b53c7584d5c78d01df3196595707a614609cb3c69f4cee1fa",
-      "result_tree": "46bcd43d1ee03890d995f6605b5986d07818730c"
+      "sha256": "04a67bd98ff78f6a2945a7c40e5505757cfe81e0f6f7308987f2a8d6d1c998d2",
+      "result_tree": "60bc353d99efd807f3a51eabf9f8f403ca97830b"
     },
     {
       "file": "patches/0002-workspace-read-only.patch",
-      "sha256": "9a8986ba09f0b5d7cd9e977c26ab72d90e2e85bcca2560d99bdf5398c2802858",
-      "result_tree": "c19e801818b6008b3c09d7483c006a24d3c0596e"
+      "sha256": "70fc7dd9835bb8a4160e2b89099a3b429c023c285c188918dd12ab3492b6b7af",
+      "result_tree": "45fe4db1b7ea9a4ff5d2f499dc7c89d2ac485dec"
     },
     {
       "file": "patches/0003-v0072-syscall-parity.patch",
-      "sha256": "de218914df2907d35e3c14e8d4ecdda5f89d05a51e39719c8522eb29d9720ba8",
-      "result_tree": "67e5d7ac93ddc007d7ee93299588f5b7df01ccb2"
+      "sha256": "4f39939d6bd2c4d4e64b2a2550332a5fe81aec9efe837696a6e99672f82c3745",
+      "result_tree": "5ae2584c111cc388e40f69b0953caaebd1e74e1b"
     },
     {
       "file": "patches/0004-v0072-process-group-signals.patch",
-      "sha256": "545a760926dd20dd5f4baad88d5ca314945a659a515c6fdaa20ebfd4c488eb2c",
-      "result_tree": "2197b7c19ebe1c1c6bc729923e37ed9cd84487a8"
+      "sha256": "17cac857aa663ea44623925a9bb01bc299a4bf1611a9be7769c6ad13b3db286c",
+      "result_tree": "77375cbdae7227130cb58fe93a745cbe2416d8f2"
     },
     {
       "file": "patches/0005-main-raw-input.patch",
       "sha256": "aeedf24cea76630576efb3ab0c62c52f28576b525111ac2a10fa455f50d19f25",
-      "result_tree": "7ab989adef035a42973b462db64ff1e80a98ec1b"
+      "result_tree": "81a2e34db62e3f6cb9b17c26ad9cc54a440c4a4f"
     },
     {
       "file": "patches/0006-main-attachments-ended.patch",
-      "sha256": "6adbb543bda10baf5d617162a03a67b9046e087511c8028ac19df274cb4b1934",
-      "result_tree": "634a81ea91bd4922a022e5f9d43f2d389da11fc5"
+      "sha256": "2fcd0d59bf4ef4d8716bf9286dac3ae1980560054559a6af970d3025cb6ce949",
+      "result_tree": "973d9654ef5ff9ad2ec80a9b6eed848e100bac5a"
     },
     {
       "file": "patches/0007-main-output-backpressure.patch",
-      "sha256": "b4e584e06f4090c825435759d4fce8953b6aaee86c4505a678a8057612bc2655",
-      "result_tree": "de9db6c42e9c532f9c9af3662d82719cccf40368"
+      "sha256": "6ef611b3c37a2390f94dc52ef3464f9797fd22af0a8858c30bb994631d22718e",
+      "result_tree": "842f307fd43ce721a27ed0051d73c20c92195686"
     },
     {
       "file": "patches/0008-cargo-ca-bundle.patch",
       "sha256": "cd012810762ba98a21316195dea9820a7be410b13d075609eaeb94dd0d390035",
-      "result_tree": "9e310ff9a8f58c80409f2d9b2802e9fc6781130b"
+      "result_tree": "e8e3c6517ed84c76ec10bd4562224f75c33afb19"
     },
     {
       "file": "patches/0009-readiness-ssh-logs.patch",
-      "sha256": "a28c6ae328c724f4a7ac7c171f0c2a6cf71e3c8660fabc64394f49d87c5ff193",
-      "result_tree": "85413fb7321f27b61bd249d8c70c0f0533652e34"
-    },
-    {
-      "file": "patches/0010-missing-signal-target-logs.patch",
-      "sha256": "59a9602380c735521ac2552d18e48a56bc2062a78c3da71d83e09e37f6435708",
-      "result_tree": "9f7fdd3b972332a2c14756fbff8c37a7861a747b"
+      "sha256": "7159fb4a42dcd87b64b90fa3dd5fd41c4af34964e4409a6ec590513d56de21b6",
+      "result_tree": "187c25fcebda8648d64e49cd2c97352264f1c5e6"
     }
   ],
-  "source_dir": "openshell-0.1.10-patched",
+  "source_dir": "openshell-0.1.13-patched",
   "stamp": {
     "from": "version = \"0.0.0\"\n",
-    "to": "version = \"0.1.10\"\n",
+    "to": "version = \"0.1.13\"\n",
     "before": {
-      "Cargo.toml": "701422c21089889b2f5208d128b5103911c382bfeb2962fc1fe50c8496386a04",
-      "Cargo.lock": "d08ab857d6921297926174b037e2e6972cca3bf9d94276b6afdb8bbc3ae76107"
+      "Cargo.toml": "ee994fe9bb73e6a205f0db7e59d532852a2cc298cfbe20d8a086569557b1c537",
+      "Cargo.lock": "a35fda9fe419a4554db74cf12b0c8bb4011f79cf6a87e53671633046517d37f9"
     },
     "after": {
-      "Cargo.toml": "2717cba1a0c35e1605bcac82148e27aaead643b0e1aafb30163156eb10aee9b4",
-      "Cargo.lock": "3417f2d6850f2bb86ea28ad21d254e19a83e40d3f167da2f6686207ebb72a6b7"
+      "Cargo.toml": "24da669f49f7a2ef482d00cb5a82b7df6915e8135c8d6c175b4138c80487f2c6",
+      "Cargo.lock": "3d62393bf483bcd3b3ff7bd0ff2c2de5cff965aa301a49fb9db6415ea2ce0ea6"
     }
   },
-  "source_date_epoch": 1795482975,
+  "source_date_epoch": 1797311668,
   "rego": {
     "path": "crates/openshell-supervisor-network/data/sandbox-policy.rego",
-    "file": "sandbox-policy-0.1.10.rego",
-    "sha256": "210891ac81ee20e66e02f8149c760349cf4042ff3ac6713d3456b3223b2ee481"
+    "file": "sandbox-policy-0.1.13.rego",
+    "sha256": "5b56c2c5108e6bf7d96f9e91ef2973a17e35c440643f074946e560647d4124ef"
   },
-  "outputs_note": "Reviewed release hashes (manual 2026-11 release lanes); the local build records whether it equals them and does not require it.",
+  "outputs_note": "Hashes of two builds on different arm64 Linux machines with zig 0.15.2 and cargo-zigbuild 0.23.4; the local build records whether it equals them and does not require it.",
   "outputs": {
     "amd64": {
       "openshell-sandbox": {
-        "binary_sha256": "bb0a051ca52ed3267c91d7a1f382a8d99f3635a02d108466653e0a5d2415b62d",
-        "archive_sha256": "d0ff317d0d1368cbd6bbd381fa99d270e529c5748dc60613cbcfbd46a79d5b90"
+        "binary_sha256": "e719e5c436b7ce5b7652df0419e6e9321f49c70056feb55cfad843b634bee82f",
+        "archive_sha256": "fd2775b4e6423c78af659fb13b99a6734fe6b6e5602f15d4c51ec4b5f017317d"
       },
       "openshell-supervisor": {
-        "binary_sha256": "78c19ba9395005fd3c255a933102d0bc5786e8a981486c9dbbef041e6f04319b",
-        "archive_sha256": "51477e7b392a94c37cb8d178995e2ab176c291fecef9b18c2ec2ed516a91f558"
+        "binary_sha256": "410c4fa4c28bd581c2da61a4e043916471431a0fd9e4a17de447ce04a51925e7",
+        "archive_sha256": "f00fc2c4e12a2acd2d2c7e1299bf7cff60aed51e71149636d635a14d96401338"
       }
     },
     "arm64": {
       "openshell-sandbox": {
-        "binary_sha256": "3613fe7791ebf5f8953055332ee32d2a28a2c3cf9ce42a4d29d80f59e8e3a4b8",
-        "archive_sha256": "cda6f1fd6a15bb15d6d7c0c15cd6682ebac7905bb60c312a13b4f2e0075f6a44"
+        "binary_sha256": "8383b06aad25a8a443a8973599f8c7bf0e87c9b8f76f4b95d0c4e042a9f6becd",
+        "archive_sha256": "f02fcf9adabe97abb95868d620978a9ea52c687934969a58faa8af5739e1c537"
       },
       "openshell-supervisor": {
-        "binary_sha256": "ac15543da392bab1ec31d1379b17c0be43eac4b6f52ec2414d8d6b1c0933b862",
-        "archive_sha256": "50432a5475a33dd9eabb2f73efadb1c0192c5eddf10362b405811d910fffa366"
+        "binary_sha256": "d3b50aaf9ca2ec89674c6f2150b23d5e2d25006b3d8bcb58ed764ceb959862f9",
+        "archive_sha256": "f7bd94ceca8f6b316b57377385ed08f586024109db6e44d9e53225d29aa15d06"
       }
     }
   }

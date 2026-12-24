@@ -411,7 +411,7 @@ func lintPathOverlap(readWrite []string) error {
 // lintHostPattern rejects a network endpoint host that openshell-sandbox's L7
 // policy validator would reject — which makes the sandbox fail to start (the
 // SSH socket never opens) instead of producing a clear error. It mirrors
-// upstream validate_host_wildcard (OpenShell v0.1.10,
+// upstream validate_host_wildcard (OpenShell v0.1.13,
 // crates/openshell-policy-runtime-interface/src/l7/mod.rs) byte-for-byte: a literal
 // host is always fine; a wildcard host must be a per-domain pattern
 // (`*.example.com` / `**.example.com`) — never match-all (`*`, `**`), never a

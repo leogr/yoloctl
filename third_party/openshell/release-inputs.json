@@ -9,30 +9,30 @@
     "amd64": "sol2-build/AMD64-VERIFIED-r1.json",
     "arm64": "devops-arm64-cross-r1/VERIFIED.json"
   },
-  "rego": "third_party/openshell/sandbox-policy-0.1.10.rego",
+  "rego": "third_party/openshell/sandbox-policy-0.1.13.rego",
   "platforms": {
     "amd64": {
       "boundary": {
         "archive": "openshell-sandbox-amd64.tar.gz",
-        "archive_sha256": "d0ff317d0d1368cbd6bbd381fa99d270e529c5748dc60613cbcfbd46a79d5b90",
-        "binary_sha256": "bb0a051ca52ed3267c91d7a1f382a8d99f3635a02d108466653e0a5d2415b62d"
+        "archive_sha256": "9541dd4d999a1c4b3ff8652552040c86a241702f9b78cae38a274c2e8086f72a",
+        "binary_sha256": "a03b17bf9f965023a7c10106db28e696bee19aa702f77cf3ba59bc4905ca4386"
       },
       "supervisor": {
         "archive": "openshell-supervisor-amd64.tar.gz",
-        "archive_sha256": "51477e7b392a94c37cb8d178995e2ab176c291fecef9b18c2ec2ed516a91f558",
-        "binary_sha256": "78c19ba9395005fd3c255a933102d0bc5786e8a981486c9dbbef041e6f04319b"
+        "archive_sha256": "8d44a92c2119f197f3d7924de4b38df09e24ea7db8211a70f17194699f754adf",
+        "binary_sha256": "49d32902000076010c523ba22174094a0b80e19f3b620f9b00679d1d2f307497"
       }
     },
     "arm64": {
       "boundary": {
         "archive": "openshell-sandbox-arm64.tar.gz",
-        "archive_sha256": "cda6f1fd6a15bb15d6d7c0c15cd6682ebac7905bb60c312a13b4f2e0075f6a44",
-        "binary_sha256": "3613fe7791ebf5f8953055332ee32d2a28a2c3cf9ce42a4d29d80f59e8e3a4b8"
+        "archive_sha256": "95f6e26ad1798d0dc9a5571aa407ffd1bea1765ed4b7d9ab939d6acbcfd5e1f2",
+        "binary_sha256": "2b910bbcad1fbd9657d326ab3deec1b54c9e8f3933a40a38342cbd763f128c29"
       },
       "supervisor": {
         "archive": "openshell-supervisor-arm64.tar.gz",
-        "archive_sha256": "50432a5475a33dd9eabb2f73efadb1c0192c5eddf10362b405811d910fffa366",
-        "binary_sha256": "ac15543da392bab1ec31d1379b17c0be43eac4b6f52ec2414d8d6b1c0933b862"
+        "archive_sha256": "df057dd57acf56958036fef234e01a73a08b93c8ca076aeb374cd8596a87662a",
+        "binary_sha256": "96b042d4e12f9ddb139200eec9622cbd8d15a8e0a89f895a7312a41656d8fe66"
       }
     }
   }

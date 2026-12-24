@@ -43,7 +43,7 @@ separate applicable capabilities. [8](#source-8) [9](#source-9)
 
 [FACT] npm reuses DNS answers for five minutes, longer than the sandbox's
 policy DNS mappings. Later downloads of one install therefore connect to
-expired synthetic addresses. OpenShell v0.1.10 (upstream #5650) refreshes
+expired synthetic addresses. OpenShell refreshes since v0.1.10 (upstream #5650)
 an expired policy-backed mapping on connect. [12](#source-12)
 
 [FACT] `make smoke-npm` creates an isolated generic-shell box and exercises

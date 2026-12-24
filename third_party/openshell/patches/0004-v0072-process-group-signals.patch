@@ -56,10 +56,10 @@ index b0d8976944dd0fc5a32e296265113d1c60769cd6..40e89af1d707b833026d6721aff57635
              let restored =
                  unsafe { libc::syscall(libc::SYS_ioprio_set, IOPRIO_WHO_PROCESS, 0, ioprio) };
 diff --git a/crates/openshell-sandbox/src/linux/process_signal.rs b/crates/openshell-sandbox/src/linux/process_signal.rs
-index 22fedb249178f1ab3c8a7fcaf5d0f235f3966c02..b464ed3b175519792d51bb715ec112f32c33dd12 100644
+index cd07829df9b14b08063a82684a6d823236598d5d..b9d79c43f1a0d2a298a212aedace921d4f44110d 100644
 --- a/crates/openshell-sandbox/src/linux/process_signal.rs
 +++ b/crates/openshell-sandbox/src/linux/process_signal.rs
-@@ -45,6 +45,22 @@ pub fn mediate_process_signal(
+@@ -46,6 +46,22 @@ pub fn mediate_process_signal(
      listener.validate_id(notification.id)?;
      let target = scalar_int(notification.args[0]);
      let signal = scalar_int(notification.args[1]);
@@ -79,11 +79,11 @@ index 22fedb249178f1ab3c8a7fcaf5d0f235f3966c02..b464ed3b175519792d51bb715ec112f3
 +            workload_frozen,
 +        );
 +    }
-     if target <= 0 || !(0..=64).contains(&signal) {
-         return Err(io::Error::from_raw_os_error(if target <= 0 {
-             libc::EPERM
+     if target <= 0 {
+         return Err(ProcessMediationError::Denied);
+     }
 @@ -110,6 +126,53 @@ pub fn mediate_process_signal(
-     listener.respond_value(notification.id, 0)
+     Ok(listener.respond_value(notification.id, 0)?)
  }
  
 +/// yoloctl: deliver a process-group `kill` (PID zero means the caller's own
@@ -99,44 +99,44 @@ index 22fedb249178f1ab3c8a7fcaf5d0f235f3966c02..b464ed3b175519792d51bb715ec112f3
 +    signal: i32,
 +    sandbox_tgid: u32,
 +    workload_frozen: &AtomicBool,
-+) -> io::Result<()> {
++) -> Result<(), ProcessMediationError> {
 +    let group = if target == 0 {
 +        let tid = i32::try_from(notification.tid)
-+            .map_err(|_| io::Error::from_raw_os_error(libc::ESRCH))?;
++            .map_err(|_| ProcessMediationError::errno(libc::ESRCH))?;
 +        // SAFETY: getpgid takes a scalar PID and has no side effects.
 +        let caller_group = unsafe { libc::getpgid(tid) };
 +        if caller_group < 0 {
-+            return Err(io::Error::last_os_error());
++            return Err(io::Error::last_os_error().into());
 +        }
 +        caller_group
 +    } else {
 +        target
 +            .checked_neg()
-+            .ok_or_else(|| io::Error::from_raw_os_error(libc::EINVAL))?
++            .ok_or_else(|| ProcessMediationError::errno(libc::EINVAL))?
 +    };
 +    let sandbox =
-+        i32::try_from(sandbox_tgid).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
++        i32::try_from(sandbox_tgid).map_err(|_| ProcessMediationError::errno(libc::EINVAL))?;
 +    // SAFETY: getpgid takes a scalar PID and has no side effects.
 +    let sandbox_group = unsafe { libc::getpgid(sandbox) };
 +    if sandbox_group < 0 {
-+        return Err(io::Error::last_os_error());
++        return Err(io::Error::last_os_error().into());
 +    }
 +    if group <= 1 || group == sandbox_group || group == sandbox {
-+        return Err(io::Error::from_raw_os_error(libc::EPERM));
++        return Err(ProcessMediationError::Denied);
 +    }
 +    refuse_resume_while_frozen(signal, workload_frozen)?;
 +    listener.validate_id(notification.id)?;
 +    // SAFETY: scalar arguments; the target is a validated process group.
 +    if unsafe { libc::kill(-group, signal) } < 0 {
-+        return Err(io::Error::last_os_error());
++        return Err(io::Error::last_os_error().into());
 +    }
-+    listener.respond_value(notification.id, 0)
++    Ok(listener.respond_value(notification.id, 0)?)
 +}
 +
  /// Continue a thread-directed signal (`tkill`, `tgkill`,
  /// `rt_tgsigqueueinfo`) aimed at an untrusted workload thread.
  ///
-@@ -1056,4 +1119,86 @@ mod tests {
+@@ -1062,4 +1125,86 @@ mod tests {
          assert_eq!(scalar_int(u64::MAX), -1);
          assert_eq!(scalar_int(1 << 32 | 0x7b), 123);
      }

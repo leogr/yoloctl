@@ -39,7 +39,7 @@ verifier and is omitted when using those pins. The containerd and BuildKit
 configurations name no registry CA. Go's root loader uses the first readable
 system bundle and also scans `/etc/ssl/certs`, skipping links within that
 directory. New VM images carry no OpenShell archive (since Firecracker
-recipe version 4); the native OpenShell v0.1.10 runtime is embedded in yoloctl instead of
+recipe version 4); the native OpenShell v0.1.13 runtime is embedded in yoloctl instead of
 fetched, and only two historical v0.0.72 binary hashes remain in a read-only
 compatibility guard. These tests use no
 live registry.
@@ -100,5 +100,5 @@ boxes change only through an explicit rebuild/recreate.
 28. <a id="source-28"></a> [AIRC installer](../../internal/features/airc.go#L141-L191) — selected manifest and verified archive.
 29. <a id="source-29"></a> [Composed identity](../../internal/agentboximage/composed.go#L48-L86) — feature Dockerfile hashing and create/recreate selection.
 30. <a id="source-30"></a> [OpenShell CA environment patch](../../third_party/openshell/patches/0008-cargo-ca-bundle.patch#L5-L50) — `CARGO_HTTP_CAINFO` in `TLS_ENVIRONMENT_VARIABLES` and `tls_env_vars`, and the child environment regression.
-31. <a id="source-31"></a> [OpenShell process environment](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/process.rs#L289-L334) — `compose_canonical_process_environment`: `tls_env_vars_for_mode` at L320 (override or fill-missing).
-32. <a id="source-32"></a> [OpenShell boundary exec](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/boundary_exec.rs#L181-L185) — `tls_env_vars` applied to exec commands.
+31. <a id="source-31"></a> [OpenShell process environment](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/process.rs#L289-L334) — `compose_canonical_process_environment`: `tls_env_vars_for_mode` at L320 (override or fill-missing).
+32. <a id="source-32"></a> [OpenShell boundary exec](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/boundary_exec.rs#L193-L197) — `tls_env_vars` applied to exec commands.

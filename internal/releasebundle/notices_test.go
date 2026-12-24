@@ -49,7 +49,7 @@ func TestBuildNoticesUsesPreservedTexts(t *testing.T) {
 		return body[:len(original)]
 	}
 	for _, name := range []string{
-		"LICENSES/OpenShell-v0.1.10-LICENSE.txt",
+		"LICENSES/OpenShell-v0.1.13-LICENSE.txt",
 		"LICENSES/openshell-runtime/UPSTREAM-NOTICES.txt",
 		"LICENSES/openshell-runtime/zig-0.15.2-musl-COPYRIGHT",
 		"internal/auditplugin/embedded/NOTICES.txt",

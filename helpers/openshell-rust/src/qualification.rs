@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const ARCHES: [&str; 2] = ["amd64", "arm64"];
-const PATCHES: [&str; 10] = [
+const PATCHES: [&str; 9] = [
     "unmediated-network.patch",
     "workspace-read-only.patch",
     "v0072-syscall-parity.patch",
@@ -23,7 +23,6 @@ const PATCHES: [&str; 10] = [
     "main-output-backpressure.patch",
     "cargo-ca-bundle.patch",
     "readiness-ssh-logs.patch",
-    "missing-signal-target-logs.patch",
 ];
 
 #[derive(Serialize, Deserialize)]
@@ -112,9 +111,9 @@ impl Pins {
         {
             return Err("unqualified OpenShell release subject".into());
         }
-        if self.version != "0.1.10"
-            || self.upstream_commit != "152c59d3178039e3fbb4a5595f9fff7216a6be92"
-            || self.upstream_tree != "7b67b7ce2816789aff4d334e1c4a9a0d7a7c1c9a"
+        if self.version != "0.1.13"
+            || self.upstream_commit != "18fae6bd0f145b6dcff94069478f2f5163e4f3de"
+            || self.upstream_tree != "95dd0711a3eca9bd382dcaff623a978ba57632ca"
             || self.bootstrap_schema != 2
             || self.protocol_fixture_version != "workspace-read-only-v2"
             || !lower_hex(&self.protocol_fixture_sha256, 32)
@@ -126,8 +125,8 @@ impl Pins {
         }
         if !(2..=PATCHES.len()).contains(&self.patches.len())
             || self.patches[0].sha256
-                != "3c5a5700f4ec525b53c7584d5c78d01df3196595707a614609cb3c69f4cee1fa"
-            || self.patches[0].tree != "46bcd43d1ee03890d995f6605b5986d07818730c"
+                != "04a67bd98ff78f6a2945a7c40e5505757cfe81e0f6f7308987f2a8d6d1c998d2"
+            || self.patches[0].tree != "60bc353d99efd807f3a51eabf9f8f403ca97830b"
         {
             return Err("unsupported OpenShell patch series".into());
         }

@@ -1,12 +1,12 @@
 # OpenShell image and environment compatibility
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; v0.1.10 runtime and recorded releases at `f357061bf0f425f6d0a007d6fb31f575f038c827` and accompanying changes, upstream v0.1.10 `152c59d3178039e3fbb4a5595f9fff7216a6be92` plus `third_party/openshell/patches/`; runtime selection `1d265df` and accompanying changes; mediated signal delivery at `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; its measurement and `signalOnce` at `658ead276` and accompanying changes; main-output backpressure at `fa7a6fe46880fd7232f8ed7eda0e81ccc934d389` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; v0.1.13 runtime and recorded releases at `1f96bab0` and accompanying changes, upstream v0.1.13 `18fae6bd0f145b6dcff94069478f2f5163e4f3de` plus `third_party/openshell/patches/`; runtime selection `1d265df` and accompanying changes; mediated signal delivery at `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; its measurement and `signalOnce` at `658ead276` and accompanying changes; main-output backpressure at `fa7a6fe46880fd7232f8ed7eda0e81ccc934d389` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes.
 
 Signal logging verified at `dd108cb9` and accompanying changes. The packaged
 Firecracker comparison used `3016d4e9` and candidate tree `179bfd13`. Helper build inputs verified at `98fd14d8` and accompanying changes. Rust child handoff verified at `b52ff712` with accompanying changes; its Linux gate verified at `d44613d04d1f39ae90bdb26406ff45897d4d4562` and accompanying changes. Patch-stack rule and its tests verified at `eaa1b7954f0d7c2132909f3ca4f1cb38b1c179ff` and accompanying changes.
 
-[FACT] A native space selects the embedded OpenShell v0.1.10 runtime
-(`github.com/ai-openshell/openshell`, with ten yoloctl patches) for every new
+[FACT] A native space selects the embedded OpenShell v0.1.13 runtime
+(`github.com/ai-openshell/openshell`, with nine yoloctl patches) for every new
 ordinary (non-privileged) box and for an explicit `box recreate` of such a box; `restart` keeps a native box's runtime and
 refuses a pre-native one. The
 ordinary creation path validates an operator grant and, when enabled, creates
@@ -30,13 +30,16 @@ chat-server declarations exclude the selector. The reserved server therefore use
 accompanying changes. [40](#source-40) [41](#source-41) [42](#source-42)
 
 [FACT] A box keeps the runtime it recorded until it is recreated. New creates
-and helper installs accept only the current v0.1.10 source; reads of an
+and helper installs accept only the current v0.1.13 source; reads of an
 existing box (runtime inspection, `space upgrade`'s helper check, historical
-origins) also accept the recorded OpenShell 0.1.6 source under its own rules:
-two to nine patches (v0.1.0–v0.3.0 recorded four, v0.4.x nine), bootstrap
-schema 2 and protocol fixture `workspace-read-only-v1`. Such a box is stopped,
-started and restarted with its own helper, runtime and rules file, and
-`space upgrade` offers its recreate. [37](#source-37)
+origins) also accept the recorded sources, whichever helper the box uses, each
+under its own rules. OpenShell 0.1.6 has two to nine patches (v0.1.0–v0.3.0
+recorded four, v0.4.x nine) and protocol fixture `workspace-read-only-v1`.
+OpenShell 0.1.10 has up to ten patches and fixture `workspace-read-only-v2`.
+Both use bootstrap schema 2. Such a box is stopped,
+started and restarted with its own helper, runtime and rules file.
+`space upgrade` offers its recreate and, when that is declined or unanswered,
+stops the running box at its end; `box start` starts it again. [37](#source-37)
 
 [FACT] Existing old-runtime containers are never started or restarted again:
 recreation is their only route to a new run, with no automatic conversion and
@@ -122,7 +125,7 @@ still require helper bytes matching this binary's sources. Independent helper/PI
 authorization remains. Image metadata alone grants no activation authority.
 [2](#source-2) [3](#source-3) [8](#source-8) [9](#source-9)
 
-[FACT] OpenShell's child hardening filter (0.1.6 and v0.1.10) denies workload calls that
+[FACT] OpenShell's child hardening filter (0.1.6 to v0.1.13) denies workload calls that
 v0.0.72 allowed, so GNU make (posix_spawn with `POSIX_SPAWN_RESETIDS`), `nice`,
 `ionice` and `killpg` failed with EPERM in every box. yoloctl patch 3
 (`0003-v0072-syscall-parity.patch`) restores them as in v0.0.72: `capset`,
@@ -225,25 +228,20 @@ single `kill` reached a Go or Python child twice (occasionally three times) in
 about 1% of trials, and `sigtimedwait` reported every copy with the broker
 (`openshell-sandbox`) as `si_pid`; a thread-directed `tgkill` to the child's
 main thread arrived once in 8,000 trials (measured on 0.1.6; the cross-process
-path is unchanged in v0.1.10). `commandSignalContext` sends no
+path is unchanged in v0.1.13). `commandSignalContext` sends no
 signal itself, and no yoloctl patch changes the listener flags or adds repeat
 detection: the limit is documented, not fixed. The signal regressions send
 their one test signal with `signalOnce` (`tgkill` on Linux). [28](#source-28) [29](#source-29) [30](#source-30) [31](#source-31)
 [32](#source-32) [33](#source-33)
 
-[FACT] Patch 10 attempts one reply with the original errno for a
-`kill` target's confirmed `ESRCH`. A completed reply is logged at
-debug. A failed reply and errors from caller identity or other
-operations retain a warning. [39](#source-39)
+[FACT] Upstream #6276, part of v0.1.13, replaces the former patch 10. The
+broker answers a refused signal or scheduling call first and then reports
+it. `ESRCH`, `EINVAL`, `EFAULT` and a kernel `EPERM` are debug events. A
+refusal by the broker itself is a warning and a process event that names the
+call, the caller and the target. Other errors stay warnings. 0.1.10 boxes
+keep patch 10 until recreated. [39](#source-39)
 
-[FACT] In that comparison, a missing individual and empty group both kept
-`ESRCH` while their ordinary warnings went from one to zero per case. A
-refusal kept `EPERM` and its warning. On both legs the shutdown caller
-returned success and the child observed SIGTERM and exited zero. Repeat
-deliveries were unknown. The lost-reply path was exercised with a recording
-callback. [39](#source-39)
-
-[FACT] OpenShell (0.1.6 and v0.1.10) removes secret-provided `HTTP_PROXY`, `HTTPS_PROXY`,
+[FACT] OpenShell (0.1.6 to v0.1.13) removes secret-provided `HTTP_PROXY`, `HTTPS_PROXY`,
 `ALL_PROXY` and `NO_PROXY` settings, including their lowercase forms, from the
 private workload environment even in unconfined boxes. Custom-profile secret
 injection does not preserve these variables. An application relying on them
@@ -310,16 +308,16 @@ operator-box case was not rerun separately. [26](#source-26)
 7. <a id="source-7"></a> [internal/agentbox/openshell_image_test.go](../../internal/agentbox/openshell_image_test.go#L1-L227) — real prepared-digest input, refusal, transaction ordering and retained strict evidence regressions.
 8. <a id="source-8"></a> [internal/agentbox/openshell_container_plan_linux.go](../../internal/agentbox/openshell_container_plan_linux.go#L143-L207) — post-create identity refusal and launch/bind warning (plain create errors: `openshell_create_transaction.go`).
 9. <a id="source-9"></a> [internal/openshell/activation_peer_linux.go](../../internal/openshell/activation_peer_linux.go#L60-L151) — independent actual-process authorization.
-10. <a id="source-10"></a> [Upstream process.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/process.rs#L133-L175) — proxy environment names and removal.
-11. <a id="source-11"></a> [Upstream delegated.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/delegated.rs#L74-L75) — private delegated environment filtering.
-12. <a id="source-12"></a> [Upstream boundary_exec.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/boundary_exec.rs#L176-L206) — private environment, proxy removal and explicit exec settings.
-13. <a id="source-13"></a> [Upstream process.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/process.rs#L289-L334) — canonical process environment followed by proxy removal (`compose_canonical_process_environment`).
+10. <a id="source-10"></a> [Upstream process.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/process.rs#L133-L175) — proxy environment names and removal.
+11. <a id="source-11"></a> [Upstream delegated.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/delegated.rs#L75-L76) — private delegated environment filtering.
+12. <a id="source-12"></a> [Upstream boundary_exec.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/boundary_exec.rs#L188-L218) — private environment, proxy removal and explicit exec settings.
+13. <a id="source-13"></a> [Upstream process.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/process.rs#L289-L334) — canonical process environment followed by proxy removal (`compose_canonical_process_environment`).
 14. <a id="source-14"></a> [nerdctl 2.4.5 dockercompat.Config](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/inspecttypes/dockercompat/dockercompat.go#L209-L229) — image configuration and omitted empty entrypoint field.
 15. <a id="source-15"></a> [cmd/yoloctl/controller_images.go](../../cmd/yoloctl/controller_images.go#L315-L345) — `imageWarmState.consume` returns the retained OCI target digest.
 16. <a id="source-16"></a> [nerdctl 2.4.5 ImageFromNative](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/inspecttypes/dockercompat/dockercompat.go#L717-L760) — target aliases, distinct platform configuration ID and bound image configuration.
 17. <a id="source-17"></a> [cmd/yoloctl/openshell_default.go](../../cmd/yoloctl/openshell_default.go#L14-L50) — `defaultCreationContext`, `qualifyDefaultNativeCreation`, `checkDefaultNativeCreation` (native space, not privileged; the operator grant is validated, no longer refused).
 18. <a id="source-18"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L469-L490) — `LiveApplier.Recreate` ends in `Create`, which takes the native selection when bound; `Restart` is native-only.
-19. <a id="source-19"></a> [cmd/yoloctl/version.go](../../cmd/yoloctl/version.go#L1) — reports the runtime version, v0.1.10 (`assets/embed.go` `SandboxVersion`).
+19. <a id="source-19"></a> [cmd/yoloctl/version.go](../../cmd/yoloctl/version.go#L1) — reports the runtime version, v0.1.13 (`assets/embed.go` `SandboxVersion`).
 20. <a id="source-20"></a> [internal/agentbox/openshell_legacy.go](../../internal/agentbox/openshell_legacy.go#L1) — `LegacyRuntimeError`, `LegacyRuntime`, `withoutLegacyOpenShellBinds` (privileged bind trimming).
 21. <a id="source-21"></a> [internal/agentbox/openshell_policy_read.go](../../internal/agentbox/openshell_policy_read.go#L26) — `LiveInspector.ReadRuntimePolicy`, the native qualification and policy digest in `buildInspectRuntime` in cmd/yoloctl/agentbox_inspect.go; `TestRuntimePolicyViewNeverHashesLegacyMirrorForNativeFailure`.
 22. <a id="source-22"></a> [internal/controller](../../internal/controller/server.go#L1) — `ServeNativeOperator`, `CloseNativeOperators` in `operator_native_serve.go`, `retireOperatorListener` in `operator_retire.go`; `operator.ProvisionNative` in internal/operator/native_publisher_linux.go; warning-only operator cleanup steps in internal/agentbox/openshell_remove_linux.go.
@@ -328,18 +326,18 @@ operator-box case was not rerun separately. [26](#source-26)
 25. <a id="source-25"></a> [Helper cache key](../../scripts/openshell-embed-key.py#L16-L45) — `closure_files` and `helper_hash` supply the helper portion of the Makefile’s `native-embed` rule.
 26. <a id="source-26"></a> [internal/agentbox/openshell_withdraw.go](../../internal/agentbox/openshell_withdraw.go#L1) — `WithdrawNativeForwards` lost-reply rule, leftover warning, `vmservice.Collect`; `port.UnforwardAgentbox` in internal/port/port.go.
 27. <a id="source-27"></a> [third_party/openshell/patches/0003-v0072-syscall-parity.patch](../../third_party/openshell/patches/0003-v0072-syscall-parity.patch#L1) — restored calls (header) against upstream `crates/openshell-sandbox/src/linux/child_seccomp.rs` `prepare` and v0.0.72 `crates/openshell-supervisor-process/src/sandbox/linux/seccomp.rs`; `ReleaseSourcePins.patchStack` in `internal/openshell/release.go`.
-28. <a id="source-28"></a> [Upstream seccomp_notify.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/linux/seccomp_notify.rs#L186-L192) — `NotificationListener`: installed without `WAIT_KILLABLE_RECV`, interrupted syscalls restart; `install_workload_listener` notified syscalls L357-L384; `install_notification_filter` flags `NEW_LISTENER` only, L665-L692; `build_filter` notifies `tgkill`/`rt_tgsigqueueinfo` only for `SIGCONT`, L694-L775.
-29. <a id="source-29"></a> [Upstream process_signal.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/linux/process_signal.rs#L39-L111) — `mediate_process_signal`: `validate_id`, own-group `respond_continue` (#5212), otherwise `pidfd_send_signal`, then `respond_value`; `mediate_thread_signal` L123-L154 ends in `respond_continue`; the group path `mediate_group_signal` (`kill(-group)`, then `respond_value`) is added by `third_party/openshell/patches/0004-v0072-process-group-signals.patch`.
-30. <a id="source-30"></a> [Upstream child_seccomp.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/linux/child_seccomp.rs#L186-L237) — `pidfd_send_signal` denied to the workload, `pidfd_open` answered with `ENOSYS`.
+28. <a id="source-28"></a> [Upstream seccomp_notify.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/linux/seccomp_notify.rs#L186-L192) — `NotificationListener`: installed without `WAIT_KILLABLE_RECV`, interrupted syscalls restart; `install_workload_listener` notified syscalls L357-L384; `install_notification_filter` flags `NEW_LISTENER` only, L665-L692; `build_filter` notifies `tgkill`/`rt_tgsigqueueinfo` only for `SIGCONT`, L694-L775.
+29. <a id="source-29"></a> [Upstream process_signal.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/linux/process_signal.rs#L40-L111) — `mediate_process_signal`: `validate_id`, own-group `respond_continue` (#5212), otherwise `pidfd_send_signal`, then `respond_value`; `mediate_thread_signal` L123-L154 ends in `respond_continue`; the group path `mediate_group_signal` (`kill(-group)`, then `respond_value`) is added by `third_party/openshell/patches/0004-v0072-process-group-signals.patch`.
+30. <a id="source-30"></a> [Upstream child_seccomp.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/linux/child_seccomp.rs#L186-L237) — `pidfd_send_signal` denied to the workload, `pidfd_open` answered with `ENOSYS`.
 31. <a id="source-31"></a> [Go 1.27.3 os/exec_unix.go](https://github.com/golang/go/blob/go1.27.3/src/os/exec_unix.go#L77-L91) — `(*Process).signal`: pidfd when `checkPidfd` passes (`os/pidfd_linux.go` L154-L197), otherwise `kill`; `runtime/os_linux.go` L480 sets `SA_RESTART` on every handler.
 32. <a id="source-32"></a> [Linux v6.12 seccomp_filter.rst](https://github.com/torvalds/linux/blob/v6.12/Documentation/userspace-api/seccomp_filter.rst#L276-L282) — `SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV` semantics.
 33. <a id="source-33"></a> [cmd/yoloctl/signals.go](../../cmd/yoloctl/signals.go#L17-L50) — `commandSignalContext`: first signal forwarded, a second cancels; `signalOnce` in `signal_once_linux_test.go` (`tgkill`), used by `attach_signal_test.go`, `signals_test.go` and `signals_tui_test.go`.
 34. <a id="source-34"></a> [Patch 5](../../third_party/openshell/patches/0005-main-raw-input.patch#L1-L480) — `filter_main_detach_sequence` bypass, `main_raw_input`, `refuse_raw_main` and its five tests; `internal/openshell/release.go` `qualifiedPatch5Name`, `ReleaseSourcePins.patchStack`; release_test.go `TestQualifiedPatchStackAcceptsOptionalFifthPatch`.
 35. <a id="source-35"></a> [Patch 6](../../third_party/openshell/patches/0006-main-attachments-ended.patch#L1-L303) — `drain_then_mark_attachments_ended`, `persist_main_attachments_ended` and four tests in `openshell-supervisor/src/lib.rs`; ssh.rs `main_delivery_completes_*` pin the connection-end semantics; `internal/openshell/release.go` `qualifiedPatch6Name`; release_test.go `TestQualifiedPatchStackAcceptsOptionalSixthPatch`.
 36. <a id="source-36"></a> [Patch 7](../../third_party/openshell/patches/0007-main-output-backpressure.patch#L1) — `MainTailCapture`, `observe_main_exit`, owned boundary `output_reaper`, `finish_remote_with_timeout`, `publish_main`, `publish_paced`, `acquire_input_for_output`, finite capture/cursor-idle/SSH skip-status controls; `internal/openshell/release.go` `qualifiedPatch7Name`, `ReleaseSourcePins.patchStack`; release_test.go `TestQualifiedPatchStackAcceptsOptionalSeventhAndEighthPatches`.
-37. <a id="source-37"></a> [internal/openshell/release.go](../../internal/openshell/release.go#L1) — `currentRelease`, `recordedReleases` (0.1.6), `LoadRecordedRelease`; callers `validateOpenShellRuntime` (internal/agentbox/openshell_native_linux.go) and `validateNativeHistoricalManifest`; `TestRecordedOpenShell016ManifestsStayReadableForExistingBoxes`.
-38. <a id="source-38"></a> [Upstream process_sched.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/linux/process_sched.rs#L1) — `mediate_process_sched` and `MEDIATED_PROCESS_SCHED_SYSCALLS`; patch 3 adds the sandbox-group rule and `named_target_is_allowed_unless_it_is_the_sandbox`.
-39. <a id="source-39"></a> [Signal logging patch](../../third_party/openshell/patches/0010-missing-signal-target-logs.patch#L5-L480) — target status, pidfd and process group results mark proven `kill` failures; `finish_notification_error` sends the original errno and keeps failed replies visible.
+37. <a id="source-37"></a> [internal/openshell/release.go](../../internal/openshell/release.go#L1) — `currentRelease`, `recordedReleases` (0.1.6, 0.1.10), `existingBoxReleases`, `LoadRecordedRelease`; callers `validateOpenShellRuntime` (internal/agentbox/openshell_native_linux.go) and `validateNativeHistoricalManifest`; `TestRecordedOpenShell016ManifestsStayReadableForExistingBoxes`.
+38. <a id="source-38"></a> [Upstream process_sched.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/linux/process_sched.rs#L1) — `mediate_process_sched` and `MEDIATED_PROCESS_SCHED_SYSCALLS`; patch 3 adds the sandbox-group rule and `named_target_is_allowed_unless_it_is_the_sandbox`.
+39. <a id="source-39"></a> [Upstream process_mediation_error.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-sandbox/src/linux/process_mediation_error.rs#L14-L111) — `ProcessMediationError`, `report_mediation_error`, `emit_denial`; `answer_process_call` in `network_broker.rs` replies before it reports.
 40. <a id="source-40"></a> [Declaration](../../internal/agentbox/agentbox.go#L308-L350) — `HelperFamily`, `DeclaredHelperFamily`; `registerAgentboxCreateFlags` in cmd/yoloctl/agentbox.go, `applyTemplateSettings` in box_template.go, `copyOptionsFromSource` in agentbox_copy.go, `applySetOptions` in agentbox_reconcile.go and `ValidateChatServer` in internal/agentbox/chat.go.
 41. <a id="source-41"></a> [Managed allocation](../../cmd/yoloctl/managed_applier.go#L47-L274) — `Create`, `Recreate`; `qualifyDefaultNativeCreation` in openshell_default.go and `ForNativeCreation` in internal/agentbox/openshell_creation.go bind the selected release. `validateOpenShellRuntime` in internal/agentbox/openshell_native_linux.go reads the recorded one.
 42. <a id="source-42"></a> [Reconcile preparation](../../cmd/yoloctl/openshell_default.go#L65-L82) — `prepareReconcileRuntime` and `ReconcileWithPreflight` in internal/agentbox/reconcile.go. `TestReconcileUsesDeclaredHelperOnlyForAllocation` covers the inspected strategies.

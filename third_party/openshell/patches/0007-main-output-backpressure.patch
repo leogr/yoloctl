@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index f76c9c406f7927a725f1b7f7f948ad94f98fd206..0b496b4bde7ac271d66db6e8a2d4a18380993eeb 100644
+index ffe1108f071e8d98e3559fcd99a55111f26e231a..ac9ec0253636d51a931fb85e35749f790302dd32 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -5934,6 +5934,7 @@ dependencies = [
+@@ -5578,6 +5578,7 @@ dependencies = [
   "openshell-isolation-interface",
   "openshell-ocsf",
   "openshell-ocsf-validate",
@@ -25,7 +25,7 @@ index e814bd9c1263c97d648bf78a83491cbc6968dcdf..5783180a1c6e142d50e4281b62311f39
  use std::fmt;
  use std::net::{IpAddr, SocketAddr};
 diff --git a/crates/openshell-sandbox/Cargo.toml b/crates/openshell-sandbox/Cargo.toml
-index 0ccc79af88719f4d3911e21ae8e77159869f56f6..07d7dfeb68cb0eecce084d67f5e523d9eb4d88fb 100644
+index be0792b78cd011aab87c2e030154dfb0f75b1dde..ba63bcee0cfedbfa1c9b114ebd700ef50e8e1fb7 100644
 --- a/crates/openshell-sandbox/Cargo.toml
 +++ b/crates/openshell-sandbox/Cargo.toml
 @@ -78,6 +78,7 @@ socket2 = { workspace = true, features = ["all"] }
@@ -37,10 +37,10 @@ index 0ccc79af88719f4d3911e21ae8e77159869f56f6..07d7dfeb68cb0eecce084d67f5e523d9
  openshell-ocsf = { path = "../openshell-ocsf", features = ["test-support"] }
  rcgen = { workspace = true }
 diff --git a/crates/openshell-sandbox/src/boundary_server.rs b/crates/openshell-sandbox/src/boundary_server.rs
-index b1304cd9dc19aca377552a6bcb53bd495d17283e..7d23877ecd496c67b9ef5f58f61e2fa3564e08e6 100644
+index 71a7a060ec0b607037692fe60a99908bc8764e95..801f6be3a356342b68b63bb5c2805e68b1ae42ed 100644
 --- a/crates/openshell-sandbox/src/boundary_server.rs
 +++ b/crates/openshell-sandbox/src/boundary_server.rs
-@@ -3387,11 +3387,17 @@ mod linux {
+@@ -3480,11 +3480,17 @@ mod linux {
                  let _ = process.boundary_runtime.begin_termination();
              }
              if Self::wait_for_process_tree_exit(process, ENFORCEMENT_LOSS_TERMINATION_GRACE).await {
@@ -58,7 +58,7 @@ index b1304cd9dc19aca377552a6bcb53bd495d17283e..7d23877ecd496c67b9ef5f58f61e2fa3
                  Ok(())
              } else {
                  Err("owned workload processes remain after forced termination".to_string())
-@@ -3419,8 +3425,11 @@ mod linux {
+@@ -3512,8 +3518,11 @@ mod linux {
                  }
              };
              if let Some(process) = process {
@@ -70,7 +70,7 @@ index b1304cd9dc19aca377552a6bcb53bd495d17283e..7d23877ecd496c67b9ef5f58f61e2fa3
          }
  
          fn dispatch(&self, envelope: RequestEnvelope) -> Response {
-@@ -4396,6 +4405,7 @@ mod linux {
+@@ -4504,6 +4513,7 @@ mod linux {
          boundary_runtime: Arc<BoundaryRuntimeState>,
          provider_credentials: ProviderCredentialState,
          provider_environment_generation: Mutex<u64>,
@@ -78,7 +78,7 @@ index b1304cd9dc19aca377552a6bcb53bd495d17283e..7d23877ecd496c67b9ef5f58f61e2fa3
      }
  
      struct ManagedProcessLaunch {
-@@ -4495,15 +4505,22 @@ mod linux {
+@@ -4603,15 +4613,22 @@ mod linux {
              let main_session = spawned.main_session();
              let exit = Arc::new((Mutex::new(None), Condvar::new()));
              let reaper_exit = exit.clone();
@@ -108,7 +108,7 @@ index b1304cd9dc19aca377552a6bcb53bd495d17283e..7d23877ecd496c67b9ef5f58f61e2fa3
              });
              Ok(Self {
                  process_id,
-@@ -4516,9 +4533,19 @@ mod linux {
+@@ -4624,9 +4641,19 @@ mod linux {
                  boundary_runtime,
                  provider_credentials,
                  provider_environment_generation: Mutex::new(0),
@@ -128,7 +128,7 @@ index b1304cd9dc19aca377552a6bcb53bd495d17283e..7d23877ecd496c67b9ef5f58f61e2fa3
          fn process_id(&self) -> String {
              self.process_id.clone()
          }
-@@ -4574,6 +4601,7 @@ mod linux {
+@@ -4682,6 +4709,7 @@ mod linux {
  
      impl Drop for ManagedProcess {
          fn drop(&mut self) {
@@ -137,13 +137,13 @@ index b1304cd9dc19aca377552a6bcb53bd495d17283e..7d23877ecd496c67b9ef5f58f61e2fa3
          }
      }
 diff --git a/crates/openshell-sandbox/src/delegated.rs b/crates/openshell-sandbox/src/delegated.rs
-index 69974b983fbd4b7861bfec870cbfaaa629ce683e..813f8fc276a687472a89b6a103f3019e09ae80bc 100644
+index c98d44aa5dfda10234ae260bbb731a100cbaedc2..1e4cd464c6ea40b2c94995acd35b4ba51474da1e 100644
 --- a/crates/openshell-sandbox/src/delegated.rs
 +++ b/crates/openshell-sandbox/src/delegated.rs
-@@ -218,10 +218,18 @@ impl SpawnedAgent {
-         };
-         self.boundary_runtime
-             .unregister_process_group(self.handle.pid(), &self.terminal);
+@@ -231,10 +231,18 @@ impl SpawnedAgent {
+                 ExitStatusWire::Signaled,
+             ));
+         }
 -        let _ = self.main_session.finish(status.code(), false).await;
 -        self.main_session.mark_terminal_reported();
 +        // The process wait must not depend on tail delivery: the supervisor
@@ -1136,13 +1136,13 @@ index 3ec74ba5c78776ebaf4a597730c54e6dfc9c7408..d31ae8135fb5a23462f979a0d9d47b58
 +    }
  }
 diff --git a/crates/openshell-supervisor-process/Cargo.toml b/crates/openshell-supervisor-process/Cargo.toml
-index 5e6af570f98d5cfac7e3c46733ff388fb943c1b7..c07a59fdba03cff1cdf3b47fdeb9e81cbd2e7ec9 100644
+index 8b1bcfd558f56b21d0f1706cff16a9d604eda58a..560b90651d1aee8452a12426daef7f96a89d0591 100644
 --- a/crates/openshell-supervisor-process/Cargo.toml
 +++ b/crates/openshell-supervisor-process/Cargo.toml
-@@ -38,6 +38,7 @@ libc = "0.2"
- rustix = { workspace = true, features = ["termios"] }
+@@ -40,6 +40,7 @@ rustix = { workspace = true, features = ["termios"] }
  
  [dev-dependencies]
+ metrics-exporter-prometheus = { workspace = true }
 +openshell-sandbox = { path = "../openshell-sandbox" }
  openshell-sandbox-backend = { path = "../openshell-sandbox-backend", features = ["test-support"] }
  
@@ -2188,10 +2188,10 @@ index b4d8cc2f60d53f3d8b158b4e32ca3887e14342ab..b69607d8f4646cab1b5fa03e21005448
      async fn main_attachment_accepts_declared_session_after_process_exit() {
          let main_session = MainSession::inert();
 diff --git a/crates/openshell-supervisor/src/lib.rs b/crates/openshell-supervisor/src/lib.rs
-index f4833d24083166d34e6f057dd198b7603144f3d5..477687bb135d4e1910a3e62f605cfe2ed90a8027 100644
+index 255194522ae06f77391e8e363aa2066f7f7d4a4a..be3d12b72482c27ae413aa73a087a3c9fab06b8a 100644
 --- a/crates/openshell-supervisor/src/lib.rs
 +++ b/crates/openshell-supervisor/src/lib.rs
-@@ -1910,12 +1910,22 @@ pub async fn run_sandbox_instance(
+@@ -1938,12 +1938,22 @@ pub async fn run_sandbox_instance(
          if !retain_access {
              instance_readiness.release();
          }
@@ -2219,7 +2219,7 @@ index f4833d24083166d34e6f057dd198b7603144f3d5..477687bb135d4e1910a3e62f605cfe2e
          let flush_timeout = shutdown_deadline.map_or(otlp_relay::FLUSH_TIMEOUT, |deadline| {
              deadline
                  .saturating_duration_since(tokio::time::Instant::now())
-@@ -1932,10 +1942,7 @@ pub async fn run_sandbox_instance(
+@@ -1960,10 +1970,7 @@ pub async fn run_sandbox_instance(
          } else if let Some(relay) = otlp_relay.take() {
              relay.shutdown(flush_timeout).await;
          }

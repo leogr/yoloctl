@@ -1,6 +1,6 @@
-OpenShell v0.1.10 runtime notices
+OpenShell v0.1.13 runtime notices
 
-The root OpenShell licence is in LICENSES/OpenShell-v0.1.10-LICENSE.txt.
+The root OpenShell licence is in LICENSES/OpenShell-v0.1.13-LICENSE.txt.
 The following attribution is on the pinned NVIDIA sandbox policy and
 the policy adapted by yoloctl.
 

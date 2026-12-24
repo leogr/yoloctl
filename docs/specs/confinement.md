@@ -6,12 +6,12 @@ inner policy. Package maintenance deliberately uses that path. Agent execution
 and long-lived auxiliary workloads must preserve the sandbox boundary.
 [1](#source-1) [18](#source-18)
 
-[FACT] The native OpenShell integration (v0.1.10; existing boxes keep their
+[FACT] The native OpenShell integration (v0.1.13; existing boxes keep their
 recorded runtime until recreated) refuses final images with
 an inherited `ENTRYPOINT`; rebuild the base without it or move setup into a
 feature/`RUN` step. It also removes private secret-provided proxy environment
 settings, even for unconfined boxes. These accepted limits are documented
-together; new ordinary boxes in a native space select v0.1.10, and the legacy
+together; new ordinary boxes in a native space select v0.1.13, and the legacy
 0.0.72 pins, Rego embed and `/opt/openshell` provisioning are retired.
 [14](#source-14)
 
@@ -129,7 +129,7 @@ downloads. [1](#source-1) [17](#source-17)
 
 [FACT] Granted host names resolve in a box to synthetic addresses whose
 mappings expire after at most 30 seconds. OpenShell's DNS mapping refresh
-in v0.1.10 (upstream #5650) lets a later connect refresh an expired
+since v0.1.10 (upstream #5650) lets a later connect refresh an expired
 policy-backed mapping. This serves clients that cache DNS, including
 npm. `box logs` names the reason for a `NET:OPEN DENIED` event.
 [19](#source-19)

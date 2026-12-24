@@ -13,11 +13,11 @@ import (
 )
 
 const (
-	qualifiedVersion        = "0.1.10"
-	qualifiedUpstreamCommit = "152c59d3178039e3fbb4a5595f9fff7216a6be92"
-	qualifiedUpstreamTree   = "7b67b7ce2816789aff4d334e1c4a9a0d7a7c1c9a"
-	qualifiedPatch1Tree     = "46bcd43d1ee03890d995f6605b5986d07818730c"
-	qualifiedPatch1SHA256   = "3c5a5700f4ec525b53c7584d5c78d01df3196595707a614609cb3c69f4cee1fa"
+	qualifiedVersion        = "0.1.13"
+	qualifiedUpstreamCommit = "18fae6bd0f145b6dcff94069478f2f5163e4f3de"
+	qualifiedUpstreamTree   = "95dd0711a3eca9bd382dcaff623a978ba57632ca"
+	qualifiedPatch1Tree     = "60bc353d99efd807f3a51eabf9f8f403ca97830b"
+	qualifiedPatch1SHA256   = "04a67bd98ff78f6a2945a7c40e5505757cfe81e0f6f7308987f2a8d6d1c998d2"
 	// Optional third patch restoring the workload calls v0.0.72 allowed, and
 	// optional fourth restoring process-group signals.
 	qualifiedPatch3Name    = "v0072-syscall-parity.patch"
@@ -134,7 +134,7 @@ func LoadQualifiedRelease(raw []byte, reviewedSHA256 string) (QualifiedRelease, 
 }
 
 // LoadRecordedRelease resolves the family from an existing box's hash-bound
-// manifest. Historical Go releases retain their own source rules. Reading a
+// manifest. Earlier releases retain their own source rules. Reading a
 // recorded manifest needs no current selection or compiled Rust inputs. The
 // inspector supplies rustSource for later drift checks. The origin reader
 // uses only the recorded pins.
@@ -147,13 +147,13 @@ func LoadRecordedRelease(raw []byte, reviewedSHA256 string, rustSource func() (R
 		return QualifiedRelease{}, err
 	}
 	if family == "go" {
-		document, err := decodeExactManifest[HelperPins](raw, append([]sourceRelease{currentRelease}, recordedReleases...))
+		document, err := decodeExactManifest[HelperPins](raw, existingBoxReleases())
 		if err != nil {
 			return QualifiedRelease{}, err
 		}
 		return goRelease(raw, reviewedSHA256, document), nil
 	}
-	return readRustRelease(raw, reviewedSHA256, rustSource)
+	return readRustRelease(raw, reviewedSHA256, existingBoxReleases(), rustSource)
 }
 
 func goRelease(raw []byte, reviewedSHA256 string, document releaseDocument) QualifiedRelease {
@@ -161,8 +161,8 @@ func goRelease(raw []byte, reviewedSHA256 string, document releaseDocument) Qual
 		manifestSHA256: reviewedSHA256, manifest: bytes.Clone(raw)}
 }
 
-func readRustRelease(raw []byte, reviewedSHA256 string, current func() (RustHelperInputs, error)) (QualifiedRelease, error) {
-	document, err := decodeExactManifest[RustHelperPins](raw, []sourceRelease{currentRelease})
+func readRustRelease(raw []byte, reviewedSHA256 string, sources []sourceRelease, current func() (RustHelperInputs, error)) (QualifiedRelease, error) {
+	document, err := decodeExactManifest[RustHelperPins](raw, sources)
 	if err != nil {
 		return QualifiedRelease{}, err
 	}
@@ -184,7 +184,7 @@ func LoadSelectedRelease(raw []byte, reviewedSHA256, family string, rustSource f
 		}
 		return goRelease(raw, reviewedSHA256, document), nil
 	case "rust":
-		release, err := readRustRelease(raw, reviewedSHA256, rustSource)
+		release, err := readRustRelease(raw, reviewedSHA256, []sourceRelease{currentRelease}, rustSource)
 		if err != nil {
 			return QualifiedRelease{}, err
 		}
@@ -294,7 +294,7 @@ var currentRelease = sourceRelease{
 		"unmediated-network.patch", "workspace-read-only.patch",
 		qualifiedPatch3Name, qualifiedPatch4Name, qualifiedPatch5Name,
 		qualifiedPatch6Name, qualifiedPatch7Name, qualifiedPatch8Name,
-		readinessSSHLogsPatch, missingSignalLogsPatch,
+		readinessSSHLogsPatch,
 	},
 	bootstrapSchema: BootstrapSchema, protocolFixtureVersion: protocolFixtureVersion,
 }
@@ -315,7 +315,25 @@ var recordedReleases = []sourceRelease{{
 		qualifiedPatch9Name,
 	},
 	bootstrapSchema: 2, protocolFixtureVersion: "workspace-read-only-v1",
+}, {
+	// OpenShell 0.1.10 (upstream 152c59d3): v0.5.0 and later builds recorded
+	// eight to ten patches. Upstream's #6276, part of v0.1.13, replaces patch 10.
+	version: "0.1.10", upstreamCommit: "152c59d3178039e3fbb4a5595f9fff7216a6be92", upstreamTree: "7b67b7ce2816789aff4d334e1c4a9a0d7a7c1c9a",
+	patch1Tree: "46bcd43d1ee03890d995f6605b5986d07818730c", patch1SHA256: "3c5a5700f4ec525b53c7584d5c78d01df3196595707a614609cb3c69f4cee1fa",
+	patchNames: []string{
+		"unmediated-network.patch", "workspace-read-only.patch",
+		qualifiedPatch3Name, qualifiedPatch4Name, qualifiedPatch5Name,
+		qualifiedPatch6Name, qualifiedPatch7Name, qualifiedPatch8Name,
+		readinessSSHLogsPatch, missingSignalLogsPatch,
+	},
+	bootstrapSchema: 2, protocolFixtureVersion: "workspace-read-only-v2",
 }}
+
+// existingBoxReleases are the sources a box made by this or an earlier build
+// may have recorded, whichever helper it uses.
+func existingBoxReleases() []sourceRelease {
+	return append([]sourceRelease{currentRelease}, recordedReleases...)
+}
 
 func (p ReleaseSourcePins) matches(r sourceRelease) bool {
 	return p.Version == r.version && p.UpstreamCommit == r.upstreamCommit && p.UpstreamTree == r.upstreamTree &&

@@ -53,7 +53,7 @@ recipe are separate release materials.
 	}
 	for _, name := range []string{
 		"LICENSES/Apache-2.0.txt",
-		"LICENSES/OpenShell-v0.1.10-LICENSE.txt",
+		"LICENSES/OpenShell-v0.1.13-LICENSE.txt",
 		"LICENSES/AIRC-MIT.txt",
 		"internal/auditplugin/embedded/NOTICES.txt",
 		"third_party/mermaid-text/LICENSE",

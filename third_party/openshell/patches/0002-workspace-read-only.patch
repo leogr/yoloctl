@@ -65,10 +65,10 @@ index 446f6cc244e2fc0118105d210086807d3e76d521..d8027663a4b9af849b2ecd0e0473d3ef
 +    }
 +}
 diff --git a/crates/openshell-sandbox-backend/src/boundary_protocol.rs b/crates/openshell-sandbox-backend/src/boundary_protocol.rs
-index 17aa9f9a1e765ebe2bb4d80b356d65474c91b883..5e3ed1fa55b1f1111d1f0c5c68d06d0d33db41ce 100644
+index f39d27fb0d757ddd7a371704e99228109ca1434a..6a43eb57f8616cacf5181f1a6b82237236443158 100644
 --- a/crates/openshell-sandbox-backend/src/boundary_protocol.rs
 +++ b/crates/openshell-sandbox-backend/src/boundary_protocol.rs
-@@ -1263,6 +1263,8 @@ pub struct AgentSpecWire {
+@@ -1302,6 +1302,8 @@ pub struct AgentSpecWire {
      pub program: String,
      pub args: Vec<String>,
      pub workdir: Option<String>,
@@ -77,7 +77,7 @@ index 17aa9f9a1e765ebe2bb4d80b356d65474c91b883..5e3ed1fa55b1f1111d1f0c5c68d06d0d
      pub timeout_secs: u64,
      pub interactive: bool,
      /// Omitted while false so the request digest of a sandbox without a
-@@ -1277,6 +1279,7 @@ impl From<AgentSpec> for AgentSpecWire {
+@@ -1316,6 +1318,7 @@ impl From<AgentSpec> for AgentSpecWire {
              program: spec.program,
              args: spec.args,
              workdir: spec.workdir,
@@ -85,7 +85,7 @@ index 17aa9f9a1e765ebe2bb4d80b356d65474c91b883..5e3ed1fa55b1f1111d1f0c5c68d06d0d
              timeout_secs: spec.timeout_secs,
              interactive: spec.interactive,
              otlp_relay_active: spec.otlp_relay_active,
-@@ -1708,6 +1711,7 @@ mod tests {
+@@ -1747,6 +1750,7 @@ mod tests {
              timeout_secs: 0,
              interactive: false,
              otlp_relay_active: false,
@@ -93,7 +93,7 @@ index 17aa9f9a1e765ebe2bb4d80b356d65474c91b883..5e3ed1fa55b1f1111d1f0c5c68d06d0d
          };
          let encoded = serde_json::to_value(&spec).unwrap();
          assert!(
-@@ -1736,6 +1740,7 @@ mod tests {
+@@ -1775,6 +1779,7 @@ mod tests {
                      program: "/bin/true".to_string(),
                      args: Vec::new(),
                      workdir: Some("/sandbox".to_string()),
@@ -101,7 +101,7 @@ index 17aa9f9a1e765ebe2bb4d80b356d65474c91b883..5e3ed1fa55b1f1111d1f0c5c68d06d0d
                      timeout_secs: 5,
                      interactive: false,
                      otlp_relay_active: false,
-@@ -1894,6 +1899,7 @@ mod tests {
+@@ -1933,6 +1938,7 @@ mod tests {
                  program: "/bin/true".to_string(),
                  args: Vec::new(),
                  workdir: None,
@@ -110,7 +110,7 @@ index 17aa9f9a1e765ebe2bb4d80b356d65474c91b883..5e3ed1fa55b1f1111d1f0c5c68d06d0d
                  interactive: false,
                  otlp_relay_active: false,
 diff --git a/crates/openshell-sandbox-backend/src/protobuf.rs b/crates/openshell-sandbox-backend/src/protobuf.rs
-index aeaae1e530a2d3d5016d23f1126d46ad575aff84..b6ba7dcd8eceb3b1eb2b20ffe792c2075a57163b 100644
+index 2331896a33fbdd8d3636fcde9a1cc1e9d7890115..275ee205773af9ab379c4cc6f6f7d2df89baf8b0 100644
 --- a/crates/openshell-sandbox-backend/src/protobuf.rs
 +++ b/crates/openshell-sandbox-backend/src/protobuf.rs
 @@ -163,6 +163,7 @@ impl WireMessage for w::AgentSpecWire {
@@ -129,7 +129,7 @@ index aeaae1e530a2d3d5016d23f1126d46ad575aff84..b6ba7dcd8eceb3b1eb2b20ffe792c207
              timeout_secs: u64::try_from(timeout.seconds).map_err(invalid)?,
              interactive: v.interactive,
              otlp_relay_active: v.otlp_relay_active,
-@@ -842,6 +844,82 @@ where
+@@ -893,6 +895,82 @@ where
  mod tests {
      use super::*;
  
@@ -212,7 +212,7 @@ index aeaae1e530a2d3d5016d23f1126d46ad575aff84..b6ba7dcd8eceb3b1eb2b20ffe792c207
      #[test]
      fn request_validation_rejects_missing_context_and_unknown_signal() {
          let id = uuid::Uuid::new_v4().to_string();
-@@ -957,6 +1035,7 @@ mod tests {
+@@ -1008,6 +1086,7 @@ mod tests {
              timeout_secs: 0,
              interactive: false,
              otlp_relay_active: false,
@@ -221,10 +221,10 @@ index aeaae1e530a2d3d5016d23f1126d46ad575aff84..b6ba7dcd8eceb3b1eb2b20ffe792c207
          let inactive = spec.to_proto().unwrap();
          assert_eq!(w::AgentSpecWire::from_proto(inactive).unwrap(), spec);
 diff --git a/crates/openshell-sandbox-backend/src/runtime.rs b/crates/openshell-sandbox-backend/src/runtime.rs
-index 578460504ffdae3542c54799d86bc9367434bfe1..858875dbffd1398634226b3907f53f9bcff2a7c8 100644
+index f7a26002978d4337b435e1f21133769643cbb721..3d51c0914fbed0e06327fd95f53f7c25d6c20559 100644
 --- a/crates/openshell-sandbox-backend/src/runtime.rs
 +++ b/crates/openshell-sandbox-backend/src/runtime.rs
-@@ -4755,6 +4755,7 @@ mod tests {
+@@ -4863,6 +4863,7 @@ mod tests {
                  program: "/bin/true".to_string(),
                  args: Vec::new(),
                  workdir: Some("/sandbox".to_string()),
@@ -253,10 +253,10 @@ index 1f2bce20338e18713cababc62cb62cc16b74b3f9..6cc48388335b678d168d2206869ea5e1
  workload endpoint. A successful connection or `listen` releases that reference;
  the kernel then tracks the lifetime through workload-owned descriptors. Native
 diff --git a/crates/openshell-sandbox/src/boundary_server.rs b/crates/openshell-sandbox/src/boundary_server.rs
-index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd495d17283e 100644
+index a3d144faeea4dc25059e3c08bb1e7fd38062e5af..71a7a060ec0b607037692fe60a99908bc8764e95 100644
 --- a/crates/openshell-sandbox/src/boundary_server.rs
 +++ b/crates/openshell-sandbox/src/boundary_server.rs
-@@ -4408,6 +4408,10 @@ mod linux {
+@@ -4516,6 +4516,10 @@ mod linux {
      }
  
      fn resolve_agent_spec(mut spec: AgentSpecWire) -> Result<AgentSpecWire, String> {
@@ -267,7 +267,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
          if !spec.program.is_empty() {
              return Ok(spec);
          }
-@@ -4425,6 +4429,26 @@ mod linux {
+@@ -4533,6 +4537,26 @@ mod linux {
          Ok(spec)
      }
  
@@ -294,7 +294,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
      impl ManagedProcess {
          fn spawn(
              runtime: &tokio::runtime::Handle,
-@@ -4453,6 +4477,7 @@ mod linux {
+@@ -4561,6 +4585,7 @@ mod linux {
                      &spec.program,
                      &spec.args,
                      spec.workdir.as_deref(),
@@ -302,7 +302,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                      spec.timeout_secs,
                      spec.interactive,
                      &policy,
-@@ -5511,6 +5536,7 @@ mod linux {
+@@ -5627,6 +5652,7 @@ mod linux {
                  program: String::new(),
                  args: Vec::new(),
                  workdir: Some("/sandbox".to_string()),
@@ -310,7 +310,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                  timeout_secs: 0,
                  interactive: true,
                  otlp_relay_active: false,
-@@ -6444,6 +6470,7 @@ mod linux {
+@@ -6588,6 +6614,7 @@ mod linux {
                                  timeout_secs: 0,
                                  interactive: false,
                                  otlp_relay_active: false,
@@ -318,7 +318,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                              },
                              ca_cert: None,
                              ca_bundle: None,
-@@ -8360,6 +8387,7 @@ mod linux {
+@@ -8672,6 +8699,7 @@ mod linux {
                  program: "/bin/sleep".to_string(),
                  args: vec!["30".to_string()],
                  workdir: None,
@@ -326,7 +326,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                  timeout_secs: 60,
                  interactive: false,
                  otlp_relay_active: false,
-@@ -8802,6 +8830,7 @@ mod linux {
+@@ -9114,6 +9142,7 @@ mod linux {
                      program: "/bin/sleep".to_string(),
                      args: vec!["60".to_string()],
                      workdir: None,
@@ -334,7 +334,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                      timeout_secs: 120,
                      interactive: false,
                      otlp_relay_active: false,
-@@ -9289,6 +9318,7 @@ mod linux {
+@@ -9608,6 +9637,7 @@ mod linux {
                      program: "/bin/sleep".to_string(),
                      args: vec!["60".to_string()],
                      workdir: None,
@@ -342,7 +342,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                      timeout_secs: 120,
                      interactive: false,
                      otlp_relay_active: false,
-@@ -9894,6 +9924,7 @@ mod linux {
+@@ -10240,6 +10270,7 @@ mod linux {
                      timeout_secs: 120,
                      interactive: false,
                      otlp_relay_active: false,
@@ -350,7 +350,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                  },
                  None,
                  None,
-@@ -10060,6 +10091,7 @@ mod linux {
+@@ -10406,6 +10437,7 @@ mod linux {
                      timeout_secs: 120,
                      interactive: false,
                      otlp_relay_active: false,
@@ -358,7 +358,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                  },
                  None,
                  None,
-@@ -10221,6 +10253,7 @@ mod linux {
+@@ -10567,6 +10599,7 @@ mod linux {
                          program: "/bin/sleep".to_string(),
                          args: vec!["60".to_string()],
                          workdir: None,
@@ -366,7 +366,7 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                          timeout_secs: 120,
                          interactive: false,
                          otlp_relay_active: false,
-@@ -10358,6 +10391,7 @@ mod linux {
+@@ -10704,6 +10737,7 @@ mod linux {
                  program: "/bin/true".to_string(),
                  args: Vec::new(),
                  workdir: None,
@@ -375,10 +375,10 @@ index 0b3c70b702a026bae177476bd9b15032bbfbb2d6..b1304cd9dc19aca377552a6bcb53bd49
                  interactive: false,
                  otlp_relay_active: false,
 diff --git a/crates/openshell-sandbox/src/delegated.rs b/crates/openshell-sandbox/src/delegated.rs
-index 7b3ec12b16fff7a3f8388536a7bc0e9bb2881a13..69974b983fbd4b7861bfec870cbfaaa629ce683e 100644
+index 1899e2870b935edd1e2eef14d3ef779616c681f0..c98d44aa5dfda10234ae260bbb731a100cbaedc2 100644
 --- a/crates/openshell-sandbox/src/delegated.rs
 +++ b/crates/openshell-sandbox/src/delegated.rs
-@@ -33,6 +33,7 @@ pub async fn spawn_workload(
+@@ -34,6 +34,7 @@ pub async fn spawn_workload(
      program: &str,
      args: &[String],
      workdir: Option<&str>,
@@ -386,7 +386,7 @@ index 7b3ec12b16fff7a3f8388536a7bc0e9bb2881a13..69974b983fbd4b7861bfec870cbfaaa6
      timeout_secs: u64,
      interactive: bool,
      policy: &SandboxPolicy,
-@@ -43,6 +44,8 @@ pub async fn spawn_workload(
+@@ -44,6 +45,8 @@ pub async fn spawn_workload(
      boundary_runtime: Option<Arc<crate::boundary_io::BoundaryRuntimeState>>,
      otlp_relay_active: bool,
  ) -> Result<SpawnedAgent> {
@@ -395,7 +395,7 @@ index 7b3ec12b16fff7a3f8388536a7bc0e9bb2881a13..69974b983fbd4b7861bfec870cbfaaa6
      // Driver-selected workspaces are the sandbox identity's home. This keeps
      // canonical and later exec processes consistent for image WorkingDir and
      // the managed /sandbox fallback without consulting privileged account
-@@ -51,11 +54,13 @@ pub async fn spawn_workload(
+@@ -52,11 +55,13 @@ pub async fn spawn_workload(
  
      #[cfg(target_os = "linux")]
      if let Some(workspace_root) = workspace.root()
@@ -414,10 +414,10 @@ index 7b3ec12b16fff7a3f8388536a7bc0e9bb2881a13..69974b983fbd4b7861bfec870cbfaaa6
      }
  
 diff --git a/crates/openshell-sandbox/src/process.rs b/crates/openshell-sandbox/src/process.rs
-index 4967d20086562e86334d39f31de9c53dc6f6a9e7..943f4ab498bd0a41454dd860e0ef734bdaa2a5c5 100644
+index 13f1dfa9d95e9e9eabbdec1edb8c8d2bf467ff21..a6a669a3bc25157ff80d2ec50d76f34113ceb3cc 100644
 --- a/crates/openshell-sandbox/src/process.rs
 +++ b/crates/openshell-sandbox/src/process.rs
-@@ -931,9 +931,25 @@ impl Drop for ProcessHandle {
+@@ -954,9 +954,25 @@ impl Drop for ProcessHandle {
  
  #[cfg(target_os = "linux")]
  pub fn validate_oci_workspace_as_effective_identity(root: &Path) -> Result<()> {
@@ -444,7 +444,7 @@ index 4967d20086562e86334d39f31de9c53dc6f6a9e7..943f4ab498bd0a41454dd860e0ef734b
      let open_flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
      let mut current_path = PathBuf::from("/");
      let mut current_fd = rustix::fs::open("/", open_flags, Mode::empty()).into_diagnostic()?;
-@@ -1003,8 +1019,8 @@ pub fn validate_oci_workspace_as_effective_identity(root: &Path) -> Result<()> {
+@@ -1026,8 +1042,8 @@ pub fn validate_oci_workspace_as_effective_identity(root: &Path) -> Result<()> {
                      current_path.display()
                  )
              })?;
@@ -455,7 +455,7 @@ index 4967d20086562e86334d39f31de9c53dc6f6a9e7..943f4ab498bd0a41454dd860e0ef734b
          }
          current_fd = next_fd;
      }
-@@ -1062,14 +1078,14 @@ fn validate_effective_workspace_write(fd: &impl std::os::fd::AsFd, path: &Path)
+@@ -1085,14 +1101,14 @@ fn validate_effective_workspace_write(fd: &impl std::os::fd::AsFd, path: &Path)
  }
  
  #[cfg(target_os = "linux")]
@@ -472,7 +472,7 @@ index 4967d20086562e86334d39f31de9c53dc6f6a9e7..943f4ab498bd0a41454dd860e0ef734b
      {
          return Err(miette::miette!(
              "workspace path '{}' must be a normalized absolute non-fallback path",
-@@ -1163,6 +1179,125 @@ mod tests {
+@@ -1186,6 +1202,125 @@ mod tests {
      use std::os::unix::fs::PermissionsExt;
      use std::process::Stdio as StdStdio;
  
@@ -599,7 +599,7 @@ index 4967d20086562e86334d39f31de9c53dc6f6a9e7..943f4ab498bd0a41454dd860e0ef734b
      fn policy_with_process(process: ProcessPolicy) -> SandboxPolicy {
          SandboxPolicy {
 diff --git a/crates/openshell-supervisor/README.md b/crates/openshell-supervisor/README.md
-index bddab556c7cb1bb453159c680ec9ce6e65fead4b..ca0b881cd464b812f89ccd2530a4a5a5bcaa578a 100644
+index 3b1af85a1cd73394faed5ea14d8ac3ccab2f14b8..3f99ef8620c20c76271ec0b222787b49f7ce57a1 100644
 --- a/crates/openshell-supervisor/README.md
 +++ b/crates/openshell-supervisor/README.md
 @@ -24,6 +24,16 @@ a proxy hook to the isolation interface or the shared Sandbox Protocol descripto
@@ -732,7 +732,7 @@ index 0f5b2ec5e235d7509714358d7732c19dfb584b6c..38723f3b920b1f7d3e89de22bca3c1f4
              interactive: false,
              await_main_process_attachment: false,
 diff --git a/crates/openshell-supervisor/src/legacy_startup_regression_tests.rs b/crates/openshell-supervisor/src/legacy_startup_regression_tests.rs
-index b3c56facda506c875141a6aa7319d2061711bd2f..ac5e9457a682012f409ebd75397b6ba4bbfce35e 100644
+index d059b4a7f56608a57834b8ba9f6987bd93d0370b..230585988777cc6c6dac1191761a3a402004d728 100644
 --- a/crates/openshell-supervisor/src/legacy_startup_regression_tests.rs
 +++ b/crates/openshell-supervisor/src/legacy_startup_regression_tests.rs
 @@ -288,6 +288,7 @@ async fn config_push_regression_legacy_gateway_never_observes_ready_before_workl
@@ -744,10 +744,10 @@ index b3c56facda506c875141a6aa7319d2061711bd2f..ac5e9457a682012f409ebd75397b6ba4
          interactive: false,
          await_main_process_attachment: false,
 diff --git a/crates/openshell-supervisor/src/lib.rs b/crates/openshell-supervisor/src/lib.rs
-index 3ec403511319412922f4cfa8dc4763f37a62aac3..4bb0970536c49eed7b9ef2e817b893465e6fad3f 100644
+index 4c601e16293bbbb5f1016bf9bb02af9c5ecd26a8..835857c641a2a2b4df45a5189ff4651c6c011273 100644
 --- a/crates/openshell-supervisor/src/lib.rs
 +++ b/crates/openshell-supervisor/src/lib.rs
-@@ -924,6 +924,8 @@ pub struct SandboxInstanceConfig {
+@@ -930,6 +930,8 @@ pub struct SandboxInstanceConfig {
      pub app_router: Option<app_listener::Router>,
      pub command: Vec<String>,
      pub workdir: Option<String>,
@@ -756,7 +756,7 @@ index 3ec403511319412922f4cfa8dc4763f37a62aac3..4bb0970536c49eed7b9ef2e817b89346
      pub timeout_secs: u64,
      pub interactive: bool,
      pub await_main_process_attachment: bool,
-@@ -1109,6 +1111,7 @@ pub async fn run_sandbox_instance(
+@@ -1115,6 +1117,7 @@ pub async fn run_sandbox_instance(
          app_router,
          command,
          workdir,
@@ -764,7 +764,7 @@ index 3ec403511319412922f4cfa8dc4763f37a62aac3..4bb0970536c49eed7b9ef2e817b89346
          timeout_secs,
          interactive,
          await_main_process_attachment,
-@@ -1139,6 +1142,11 @@ pub async fn run_sandbox_instance(
+@@ -1145,6 +1148,11 @@ pub async fn run_sandbox_instance(
          otlp_agent_endpoint,
          otlp_agent_protocol,
      } = config;
@@ -774,9 +774,9 @@ index 3ec403511319412922f4cfa8dc4763f37a62aac3..4bb0970536c49eed7b9ef2e817b89346
 +    )
 +    .map_err(|error| miette::miette!(error))?;
      // The owner binds the event context and log sink to the instance's
-     // threads; the instance itself uses the rest.
+     // threads.
      let SandboxInstanceBindings {
-@@ -1387,6 +1395,7 @@ pub async fn run_sandbox_instance(
+@@ -1404,6 +1412,7 @@ pub async fn run_sandbox_instance(
                  program,
                  args,
                  workdir: workspace,
@@ -784,7 +784,7 @@ index 3ec403511319412922f4cfa8dc4763f37a62aac3..4bb0970536c49eed7b9ef2e817b89346
                  timeout_secs,
                  interactive,
                  otlp_relay_active: otlp_relay.is_some(),
-@@ -4830,6 +4839,7 @@ mod tests {
+@@ -4909,6 +4918,7 @@ mod tests {
              app_router: None,
              command: vec!["true".to_string()],
              workdir: None,
@@ -793,10 +793,10 @@ index 3ec403511319412922f4cfa8dc4763f37a62aac3..4bb0970536c49eed7b9ef2e817b89346
              interactive: false,
              await_main_process_attachment: false,
 diff --git a/crates/openshell-supervisor/src/main.rs b/crates/openshell-supervisor/src/main.rs
-index b455799f1e70e58f0ac000518f94ad9b9a35c2c5..c044e0f252c41894194b887523eb53f37c3bd508 100644
+index 2ac9fbbc49e14cc9339c6b1b4a9adc4dfb930f2e..8feaf27964afc2555283e1abf1415aa00bdb9233 100644
 --- a/crates/openshell-supervisor/src/main.rs
 +++ b/crates/openshell-supervisor/src/main.rs
-@@ -152,6 +152,11 @@ struct Args {
+@@ -177,6 +177,11 @@ struct Args {
      #[arg(long, short)]
      workdir: Option<String>,
  
@@ -808,7 +808,7 @@ index b455799f1e70e58f0ac000518f94ad9b9a35c2c5..c044e0f252c41894194b887523eb53f3
      #[arg(long, short, default_value = "0")]
      timeout: u64,
  
-@@ -425,7 +430,21 @@ fn auth_bundle(args: &Args) -> Result<SupervisorAuthBundle> {
+@@ -518,7 +523,21 @@ fn auth_bundle(args: &Args) -> Result<SupervisorAuthBundle> {
      Ok(bundle)
  }
  
@@ -827,10 +827,10 @@ index b455799f1e70e58f0ac000518f94ad9b9a35c2c5..c044e0f252c41894194b887523eb53f3
 +
  fn validate_role_arguments(args: &Args) -> Result<()> {
 +    validate_workspace_read_only_arguments(args)?;
-     match args.role {
-         SupervisorRole::IsolationBackend => {
-             if args.backend_descriptor_file.is_none() {
-@@ -469,6 +488,7 @@ fn validate_role_arguments(args: &Args) -> Result<()> {
+     if args.warm_prepared_file.is_some()
+         && (args.mode != SupervisorMode::Dedicated || args.role != SupervisorRole::IsolationBackend)
+     {
+@@ -569,6 +588,7 @@ fn validate_role_arguments(args: &Args) -> Result<()> {
              }
              if !args.command.is_empty()
                  || args.workdir.is_some()
@@ -838,15 +838,15 @@ index b455799f1e70e58f0ac000518f94ad9b9a35c2c5..c044e0f252c41894194b887523eb53f3
                  || args.interactive
                  || args.timeout != 0
              {
-@@ -527,6 +547,7 @@ fn main() -> Result<()> {
+@@ -627,6 +647,7 @@ fn main() -> Result<()> {
      );
  
-     let args = Args::parse();
+     let mut args = Args::parse();
 +    validate_workspace_read_only_arguments(&args)?;
      if args.mode == SupervisorMode::Shared {
-         return shared::run(args);
-     }
-@@ -704,6 +725,7 @@ fn main() -> Result<()> {
+         if args.warm_prepared_file.is_some() {
+             return Err(miette::miette!(
+@@ -870,6 +891,7 @@ fn main() -> Result<()> {
                          .map(openshell_supervisor::app_listener::HostHandle::router),
                      command,
                      workdir,
@@ -854,7 +854,7 @@ index b455799f1e70e58f0ac000518f94ad9b9a35c2c5..c044e0f252c41894194b887523eb53f3
                      timeout_secs: args.timeout,
                      interactive,
                      await_main_process_attachment,
-@@ -982,6 +1004,60 @@ mod tests {
+@@ -1154,6 +1176,60 @@ mod tests {
          }
      }
  
@@ -916,11 +916,11 @@ index b455799f1e70e58f0ac000518f94ad9b9a35c2c5..c044e0f252c41894194b887523eb53f3
      #[test]
      fn parent_liveness_stdin_child() {
 diff --git a/crates/openshell-supervisor/src/shared_host.rs b/crates/openshell-supervisor/src/shared_host.rs
-index c001d9d147de05c501c2ef9126360b116fc72e04..1415311d5c954111a9113813052bd1c64a9074f0 100644
+index 1d33153d64aa45a9e760ad484eb67dc46d89e3f2..4f8c306e62fd8aebee0fddb06469aa22ee3324e6 100644
 --- a/crates/openshell-supervisor/src/shared_host.rs
 +++ b/crates/openshell-supervisor/src/shared_host.rs
-@@ -804,6 +804,7 @@ impl SharedHost {
-                 .map(crate::app_listener::HostHandle::leased_router),
+@@ -1008,6 +1008,7 @@ impl SharedHost {
+                 .map(crate::app_listener::HostHandle::router),
              command: main_process.command,
              workdir: registration.workdir,
 +            workspace_read_only: false,
@@ -928,10 +928,10 @@ index c001d9d147de05c501c2ef9126360b116fc72e04..1415311d5c954111a9113813052bd1c6
              interactive: main_process.tty,
              await_main_process_attachment: main_process.await_main_process_attachment,
 diff --git a/proto/sandbox_protocol.proto b/proto/sandbox_protocol.proto
-index 953885867e777f4539bec1942bfabe188996f6e0..32c36ce82e14002b77e494366cb20e1719080f24 100644
+index 2e66118d5b1ed7300becfdc221f445de2a7921cf..7d62df8787fb9c83de38ff37a699025049df2f46 100644
 --- a/proto/sandbox_protocol.proto
 +++ b/proto/sandbox_protocol.proto
-@@ -275,6 +275,11 @@ message AgentSpec {
+@@ -308,6 +308,11 @@ message AgentSpec {
    // point workload SDKs at the relay by default. False keeps the workload
    // environment unchanged.
    bool otlp_relay_active = 6;

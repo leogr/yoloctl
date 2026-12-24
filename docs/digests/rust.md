@@ -71,7 +71,7 @@ is covered by them; the smoke guide holds the manual recipe.
 7. <a id="source-7"></a> [Capability](../../internal/capabilities/capabilities.go#L331-L354) — `network.rust`.
 8. <a id="source-8"></a> [Policy golden](../../internal/agentbox/testdata/policy_golden/rust.yaml#L31) — rendered `rust-crates` and `rustup`.
 9. <a id="source-9"></a> [Egress tests](../../internal/agentbox/rust_egress_test.go#L25) — composition, glob scope and decisions.
-10. <a id="source-10"></a> [Pinned binary attribution](../../third_party/openshell/sandbox-policy-0.1.10.rego#L144-L172) — exact, ancestor and one-segment glob matching.
+10. <a id="source-10"></a> [Pinned binary attribution](../../third_party/openshell/sandbox-policy-0.1.13.rego#L144-L172) — exact, ancestor and one-segment glob matching.
 11. <a id="source-11"></a> [OCI alias check](../../internal/ocifeature/runtime_env.go#L318-L344) — `networkToolPrefixes`; regression `TestAliasGuardPrefixesKeepTheirImageIdentity`.
 12. <a id="source-12"></a> [rustup fallback settings](https://rust-lang.github.io/rustup/configuration.html) — Unix `/etc/rustup/settings.toml` `default_toolchain`.
 13. <a id="source-13"></a> [Rust cache test](../../internal/boxcache/directories_test.go#L99) — `TestRustCacheDirectoriesRetainToolchainsUntilClear`.

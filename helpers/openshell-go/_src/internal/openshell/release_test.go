@@ -315,12 +315,10 @@ func TestQualifiedPatchStackAcceptsOptionalSeventhAndEighthPatches(t *testing.T)
 		missingSignalLogsPatch, sha256Hex([]byte("signal-log-fixture")), nine.ForkTree, strings.Repeat("a", 40),
 	})
 	ten.ForkTree = ten.Patches[9].Tree
-	if !qualifiedPatchStack(ten) {
-		t.Fatal("signal log patch refused")
-	}
-	ten.Patches[8].Name, ten.Patches[9].Name = ten.Patches[9].Name, ten.Patches[8].Name
+	// Upstream's #6276 replaces the signal log patch in v0.1.13: refused for new
+	// boxes; existing 0.1.10 boxes keep it under their recorded source.
 	if qualifiedPatchStack(ten) {
-		t.Fatal("reordered log patches accepted")
+		t.Fatal("0.1.10's tenth patch accepted for the current source")
 	}
 }
 
@@ -443,5 +441,29 @@ func TestRecordedOpenShell016ManifestsStayReadableForExistingBoxes(t *testing.T)
 	}
 	if _, err := LoadQualifiedRelease(four, sha256Hex(four)); err == nil {
 		t.Fatal("four-patch 0.1.6 manifest accepted for a new box")
+	}
+}
+
+// Boxes made by v0.5.0 and later recorded OpenShell 0.1.10. These are real
+// ten-patch manifests of a `make build` before v0.1.13. They stay
+// readable for existing boxes and are refused for new ones.
+func TestRecordedOpenShell0110ManifestsStayReadableForExistingBoxes(t *testing.T) {
+	for _, family := range []string{"go"} {
+		t.Run(family, func(t *testing.T) {
+			raw, err := os.ReadFile("testdata/recorded-0.1.10-" + family + "-manifest.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := LoadRecordedRelease(raw, sha256Hex(raw))
+			if err != nil {
+				t.Fatalf("0.1.10 manifest refused for an existing box: %v", err)
+			}
+			if r.document.Pins.Version != "0.1.10" || len(r.document.Pins.Patches) != 10 {
+				t.Fatalf("unexpected recorded fixture %s/%d", r.document.Pins.Version, len(r.document.Pins.Patches))
+			}
+			if _, err := LoadQualifiedRelease(raw, sha256Hex(raw)); err == nil {
+				t.Fatal("0.1.10 manifest accepted for a new box")
+			}
+		})
 	}
 }
