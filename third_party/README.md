@@ -1,7 +1,7 @@
 # Pinned host renderer
 
 `ultraviolet/` contains the production Go sources, module files and license from
-[Ultraviolet 878653296cfd](https://github.com/charmbracelet/ultraviolet/tree/878653296cfd),
+[Ultraviolet 4a8c41abade1](https://github.com/charmbracelet/ultraviolet/tree/4a8c41abade1),
 with only [ultraviolet.patch](ultraviolet.patch) applied. The module version and
 checksum are pinned by [vendor-ultraviolet.py](../scripts/vendor-ultraviolet.py).
 The root [go.mod](../go.mod) uses this copy for both yoloctl and Bubble Tea.
@@ -47,6 +47,9 @@ SOS share the same guard.
 The writer repaints dirty rows with width-sensitive graphemes. It can
 restore columns at the end of cleared padding that can absorb the possible
 extra advance. The existing lower-right grapheme write remains available.
+Upstream skips a dirty row that matches the model; the patch keeps that to rows
+whose width is certain. With autowrap on, a cluster the terminal measures wider
+can run into the next row, so the patch writes that row again whatever it holds.
 [styled_grapheme_test.go](../internal/chatui/styled_grapheme_test.go) checks the
 output in the pinned Ghostty grid in both negotiated width modes.
 

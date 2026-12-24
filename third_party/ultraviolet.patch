@@ -1,6 +1,6 @@
 --- a/buffer.go
 +++ b/buffer.go
-@@ -133,11 +133,19 @@
+@@ -164,11 +164,19 @@
  // styles.
  func (l Line) Render() string {
  	var buf strings.Builder
@@ -22,7 +22,7 @@
  	var pen Style
  	var link Link
  	var pending bytes.Buffer
-@@ -185,6 +193,9 @@
+@@ -216,6 +224,9 @@
  		}
  
  		_, _ = buf.WriteString(c.String())
@@ -32,7 +32,7 @@
  	}
  
  	if pending.Len() > 0 {
-@@ -232,7 +243,7 @@
+@@ -263,7 +274,7 @@
  func (ls Lines) Render() string {
  	var buf strings.Builder
  	for i, l := range ls {
@@ -68,7 +68,7 @@
  }
  
  // NewLink creates a new hyperlink with the given URL and parameters.
-@@ -420,9 +424,28 @@
+@@ -420,11 +424,30 @@
  	if c == nil || o == nil {
  		return false
  	}
@@ -82,8 +82,8 @@
  	cr, cg, cb, ca := c.RGBA()
  	or, og, ob, oa := o.RGBA()
  	return cr == or && cg == og && cb == ob && ca == oa
-+}
-+
+ }
+ 
 +// Basic and indexed SGR spellings of the same palette entry are equivalent.
 +func paletteIndex(c color.Color) (uint8, bool) {
 +	switch c := c.(type) {
@@ -94,9 +94,11 @@
 +	default:
 +		return 0, false
 +	}
- }
- 
++}
++
  // IsZero returns true if the style is empty.
+ func (s *Style) IsZero() bool {
+ 	return *s == Style{}
 --- a/decoder.go
 +++ b/decoder.go
 @@ -8,6 +8,7 @@
@@ -132,7 +134,7 @@
  	case 'm' | '>'<<parser.PrefixShift:
  		// XTerm modifyOtherKeys
  		mok, _, ok := pa.Param(0, 0)
-@@ -1388,6 +1390,7 @@
+@@ -1392,6 +1394,7 @@
  // See https://sw.kovidgoyal.net/kitty/keyboard-protocol/
  func parseKittyKeyboard(params ansi.Params) (Event Event) {
  	var isRelease bool
@@ -140,7 +142,7 @@
  	var key Key
  
  	// The index of parameters separated by semicolons ';'. Sub parameters are
-@@ -1402,7 +1405,13 @@
+@@ -1406,7 +1409,13 @@
  			case 0:
  				var foundKey bool
  				code := p.Param(1) // CSI u has a default value of 1
@@ -154,19 +156,19 @@
  				if !foundKey {
  					r := rune(code)
  					if !utf8.ValidRune(r) {
-@@ -1469,6 +1478,11 @@
- 			paramIdx++
- 			sudIdx = 0
+@@ -1475,6 +1484,11 @@
  		}
-+	}
-+
+ 	}
+ 
 +	if textOnly && len(key.Text) == 0 {
 +		key.Code = KeySpace
 +		key.Mod |= ModCtrl
- 	}
- 
++	}
++
  	keyMod := key.Mod
-@@ -1586,17 +1600,40 @@
+ 
+ 	// Remove these lock modifiers from now on since they don't affect the text.
+@@ -1590,17 +1604,40 @@
  //	M is for button press, m is for button release
  //
  // https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates
@@ -178,9 +180,6 @@
 -	y, _, ok := params.Param(2, 1)
 -	if !ok {
 -		y = 1
--	}
--	release := cmd.Final() == 'm'
--	b, _, _ := params.Param(0, 0)
 +func parseSGRMouseSequence(seq []byte, start int) (int, Event) {
 +	for i := start; i < len(seq); i++ {
 +		c := seq[i]
@@ -209,7 +208,9 @@
 +			values[j] = int(v)
 +		}
 +		return i + 1, sgrMouseEvent(values[0], values[1], values[2], c == 'm')
-+	}
+ 	}
+-	release := cmd.Final() == 'm'
+-	b, _, _ := params.Param(0, 0)
 +	// The real input scanner waits for the remainder of an unknown event.
 +	return len(seq), UnknownEvent(seq)
 +}
@@ -268,7 +269,7 @@
 +}
 --- a/styled.go
 +++ b/styled.go
-@@ -42,7 +42,12 @@
+@@ -44,7 +44,12 @@
  
  // Lines returns the styled string decomposed into a slice of [Line]s.
  func (s *StyledString) Lines(m ansi.Method) []Line {
@@ -282,7 +283,7 @@
  }
  
  // Draw renders the styled string to the given buffer at the
-@@ -58,7 +63,7 @@
+@@ -60,7 +65,7 @@
  	// We need to normalize newlines "\n" to "\r\n" to emulate a raw terminal
  	// output.
  	str = strings.ReplaceAll(str, "\r\n", "\n")
@@ -291,7 +292,7 @@
  }
  
  // Height returns the number of lines in the styled string. This is the number
-@@ -150,7 +155,7 @@
+@@ -152,7 +157,7 @@
  	m WidthMethod,
  	x, y int,
  	bounds Rectangle, str T,
@@ -300,7 +301,7 @@
  ) (lines []Line) {
  	p := ansi.GetParser()
  	defer ansi.PutParser(p)
-@@ -194,6 +199,12 @@
+@@ -196,6 +201,12 @@
  		// and capping the width here would fall through to the escape sequence
  		// branch and drop the cluster from the screen.
  		case width > 0:
@@ -333,27 +334,27 @@
  			if _, ok := event.(PasteEndEvent); !ok {
 --- a/terminal_renderer.go
 +++ b/terminal_renderer.go
-@@ -6,6 +6,7 @@
- 	"hash/maphash"
+@@ -7,6 +7,7 @@
  	"io"
+ 	"math"
  	"strings"
 +	"unicode"
  	"unicode/utf8"
  
  	"github.com/charmbracelet/colorprofile"
-@@ -107,6 +108,11 @@
- // Contains returns whether the terminal flags contains the given flags.
- func (v tFlag) Contains(c tFlag) bool {
+@@ -110,6 +111,11 @@
  	return v&c == c
-+}
-+
+ }
+ 
 +type widthMarkEntry struct {
 +	scalar    rune
 +	sensitive bool
- }
- 
++}
++
  // TerminalRenderer is a terminal screen render and lazy writer that buffers
-@@ -146,11 +152,12 @@
+ // the output until it is flushed. It handles rendering a screen from a
+ // [Buffer] to the terminal with the minimal necessary escape sequences to
+@@ -147,12 +153,14 @@
  	caps             capabilities // terminal control sequence capabilities
  	atPhantom        bool         // whether the cursor is out of bounds and at a phantom cell
  	noWrapLine       bool         // whether autowrap is off for the line currently being repainted
@@ -361,17 +362,20 @@
 -	termW, termH     int          // the size [TerminalRenderer.Resize] was last told
 -	termResized      bool         // whether the terminal changed size since the last render
 -	damaged          []bool       // rows this render disturbed itself, see [TerminalRenderer.damage]
+-	painted          [][]span     // the cells of each row this render changed, see [TerminalRenderer.Painted]
 -	logger           Logger       // The logger used for debugging.
 +	widthMarks       [128]widthMarkEntry
-+	driftRows        []bool // rows holding a cell the terminal may measure differently
-+	termW, termH     int    // the size [TerminalRenderer.Resize] was last told
-+	termResized      bool   // whether the terminal changed size since the last render
-+	damaged          []bool // rows this render disturbed itself, see [TerminalRenderer.damage]
-+	logger           Logger // The logger used for debugging.
++	driftRows        []bool   // rows holding a cell the terminal may measure differently
++	termW, termH     int      // the size [TerminalRenderer.Resize] was last told
++	termResized      bool     // whether the terminal changed size since the last render
++	damaged          []bool   // rows this render disturbed itself, see [TerminalRenderer.damage]
++	overrun          int      // the row below one of uncertain width, 0 for none
++	painted          [][]span // the cells of each row this render changed, see [TerminalRenderer.Painted]
++	logger           Logger   // The logger used for debugging.
  
  	// profile is the color profile to use when downsampling colors. This is
  	// used to determine the appropriate color the terminal can display.
-@@ -832,52 +839,101 @@
+@@ -893,33 +901,78 @@
  	return len(ansi.EraseLineRight)
  }
  
@@ -396,34 +400,26 @@
  		}
 -		if c.Width > 1 {
 -			return true
--		}
++		if !drift {
++			drift = c.Width > 1 || s.method != ansi.GraphemeWidth && s.method.StringWidth(text) != ansi.StringWidth(text)
+ 		}
 -		// One printable ASCII byte is one column under every width model, so
 -		// it can never be a cell the models disagree about. Worth saying out
 -		// loud because working the width out means segmenting the content,
 -		// and this runs for every cell of every line the renderer diffs.
 -		if len(c.Content) == 1 && c.Content[0] >= 0x20 && c.Content[0] < 0x7f {
 -			continue
--		}
--		if m.StringWidth(c.Content) != ansi.StringWidth(c.Content) {
--			return true
--		}
--	}
--	return false
--}
--
--// paintLine brings row y of the screen in line with newbuf. A drift-prone row,
--// or any row when force is set, is repainted; every other row is diffed.
-+		if !drift {
-+			drift = c.Width > 1 || s.method != ansi.GraphemeWidth && s.method.StringWidth(text) != ansi.StringWidth(text)
-+		}
 +		if !uncertain {
 +			r, size := utf8.DecodeRuneInString(text)
 +			uncertain = size < len(text) || s.widthSensitiveMark(r)
-+		}
+ 		}
+-		if m.StringWidth(c.Content) != ansi.StringWidth(c.Content) {
+-			return true
 +		if drift && uncertain {
 +			break
-+		}
-+	}
+ 		}
+ 	}
+-	return false
 +	return
 +}
 +
@@ -476,8 +472,15 @@
 +		}
 +	}
 +	return max(0, columns-c.Width), true
-+}
-+
+ }
+ 
+ // lineUnchanged reports whether two lines hold the same cells.
+@@ -935,30 +988,41 @@
+ 	return true
+ }
+ 
+-// paintLine brings row y of the screen in line with newbuf. A drift-prone row,
+-// or any row when force is set, is repainted; every other row is diffed.
 +// paintLine brings row y of the screen in line with newbuf. A risky row is
 +// repainted without diffing its cells. Only the existing mismatch path
 +// suppresses wrap.
@@ -488,7 +491,18 @@
 +	newDrift, newUncertain := s.lineWidthRisk(newbuf.Line(y))
 +	drift := oldDrift || newDrift
 +	repaint := drift || oldUncertain || newUncertain
++	force = force || y > 0 && s.overrun == y
 +	s.markDrift(y, newbuf.Height(), repaint)
+ 	// A drift-prone row is repainted rather than diffed, but one that matches
+ 	// the model and that this render did not disturb (see
+ 	// [TerminalRenderer.damage]) is already on screen as is. Without this,
+-	// every touched row holding a wide cell is rewritten on every frame.
+-	if drift && !force && (y >= len(s.damaged) || !s.damaged[y]) && lineUnchanged(s.curbuf.Line(y), newbuf.Line(y)) {
++	// every touched row holding a wide cell is rewritten on every frame. An
++	// uncertain row is, since its first repaint may have misplaced a mark.
++	if repaint && !newUncertain && !force && (y >= len(s.damaged) || !s.damaged[y]) && lineUnchanged(s.curbuf.Line(y), newbuf.Line(y)) {
+ 		return
+ 	}
  	switch {
  	case drift && !s.flags.Contains(tGraphemeWidth):
 -		// Clip a cluster the terminal measures wider than the model instead of
@@ -508,10 +522,15 @@
 -		s.repaintLine(newbuf, y)
 +	case repaint || force:
 +		s.repaintLine(newbuf, y, newUncertain)
++		if newUncertain {
++			// Autowrap is on: a cluster the terminal measures wider than the
++			// model may have run into the next row, so that one is written too.
++			s.overrun = y + 1
++		}
  	default:
  		s.transformLine(newbuf, y)
  	}
-@@ -885,13 +941,13 @@
+@@ -966,13 +1030,13 @@
  
  // repaintLine erases row y from column 0 and writes newbuf's cells, so the
  // result does not depend on what the model believes is on screen.
@@ -526,9 +545,9 @@
 +	blank := *s.clearBlank()
 +	s.updatePen(&blank)
  	_, _ = s.buf.WriteString(ansi.EraseLineRight)
+ 	s.paint(s.cur.Y, 0, math.MaxInt)
  	s.cur.X = 0
- 
-@@ -913,12 +969,16 @@
+@@ -995,12 +1059,16 @@
  	// measured.
  	last := -1
  	for x := 0; x < clipped; x++ {
@@ -548,12 +567,10 @@
  	}
  
  	// Adopt the new line as the model of what is on screen. The clipped tail
-@@ -931,6 +991,85 @@
- 			oldLine[x] = Cell{}
- 		}
+@@ -1015,6 +1083,85 @@
  	}
-+}
-+
+ }
+ 
 +// clearedSpace matches a disposable blank left by the row erase. Pen color
 +// is immaterial on a space without decoration, but the background must match.
 +func clearedSpace(cell, blank *Cell) bool {
@@ -631,6 +648,25 @@
 +			return !unicode.Is(unicode.Mn, r) || !unicode.Is(unicode.Diacritic, r)
 +		}) < 0 &&
 +		ansi.WcWidth.StringWidth(cell.Content) == cell.Width && ansi.StringWidth(cell.Content) == cell.Width
- }
- 
++}
++
  // markDrift records whether a row holds a cell the terminal may measure
+ // differently than the model, so a later width change knows which rows to
+ // repaint. Recorded here rather than rescanned later, because the diff already
+@@ -1594,6 +1741,7 @@
+ 	curHeight := s.curbuf.Height()
+ 
+ 	s.beginDamage(newHeight)
++	s.overrun = 0
+ 
+ 	size := s.reconcileSize(newbuf)
+ 
+@@ -1660,7 +1808,7 @@
+ 		nonEmpty = s.clearBottom(newbuf, nonEmpty)
+ 		for i = 0; i < nonEmpty; i++ {
+ 			// A repaintAll row has to be put back whatever the model says.
+-			if size.repaintAll || s.damaged[i] || (newbuf.Touched[i] != nil &&
++			if size.repaintAll || s.damaged[i] || s.overrun == i && i > 0 || (newbuf.Touched[i] != nil &&
+ 				(newbuf.Touched[i].FirstCell != -1 || newbuf.Touched[i].LastCell != -1)) {
+ 				s.paintLine(newbuf, i, size.repaintAll)
+ 				changedLines++

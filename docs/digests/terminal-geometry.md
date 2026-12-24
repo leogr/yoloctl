@@ -83,7 +83,7 @@ behavior or current macOS support. [2](#source-2) [7](#source-7) [10](#source-10
 14. <a id="source-14"></a> [geometry_test.go](../../internal/terminal/geometry_test.go#L9) — native query/snapshot contracts.
 15. <a id="source-15"></a> [pty.go](../../internal/tui/term/pty.go#L127) — bounded kernel pixels.
 16. <a id="source-16"></a> [geometry_test.go](../../internal/tui/term/geometry_test.go#L36) — actual local PTY dimensions.
-17. <a id="source-17"></a> [ultraviolet.patch](../../third_party/ultraviolet.patch#L35) — signed decoder.
+17. <a id="source-17"></a> [ultraviolet.patch](../../third_party/ultraviolet.patch#L116) — signed decoder.
 18. <a id="source-18"></a> [host_mouse_decoder_test.go](../../internal/tui/host_mouse_decoder_test.go#L17) — signed/fragmented host input.
 19. <a id="source-19"></a> [native.patch](../../internal/terminal/wasm/native.patch#L5-L24) — native report admission option.
 20. <a id="source-20"></a> [session.go](../../internal/tui/term/session.go#L568) — `ResizeGeometry` after the child's exit; `TestResizeWhileTheSessionCompletesIsLocal` in geometry_test.go.

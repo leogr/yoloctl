@@ -68,7 +68,7 @@
     },
     {
       "module": "github.com/charmbracelet/ultraviolet",
-      "version": "v0.0.0-20261001125412-878653296cfd",
+      "version": "v0.0.0-20261216112014-4a8c41abade1",
       "source": "third_party/ultraviolet",
       "source_spdx": [],
       "files": [
@@ -88,7 +88,7 @@
     },
     {
       "module": "github.com/charmbracelet/x/ansi",
-      "version": "v0.11.8",
+      "version": "v0.11.9",
       "files": [
         {
           "path": "LICENSE",
@@ -102,8 +102,8 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/github.com/charmbracelet/x/ansi/@v/v0.11.8.zip",
-      "archive_sha256": "ac0870e7be61cbffe23d06404c77cfd43e11e162e1c79a4bf3bfaf57036d7407",
+      "source": "https://proxy.golang.org/github.com/charmbracelet/x/ansi/@v/v0.11.9.zip",
+      "archive_sha256": "9815535699efc21636755cc84dbc92250182246e876e4ea83e87464d871cbf82",
       "source_spdx": [],
       "notice_files": []
     },

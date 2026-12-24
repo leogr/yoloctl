@@ -300,3 +300,69 @@ func BenchmarkGraphemeFrame(b *testing.B) {
 		})
 	}
 }
+
+// A cluster the terminal measures wider than the model pushes its row past the
+// right edge into the next one, which has to be written again whatever it holds,
+// also when it did not change.
+func TestRowBelowAnOverrunIsRestored(t *testing.T) {
+	const width, overrun = 8, "abcdefgनि"
+	for _, below := range []string{"世界", "hello", "नमस्ते", ""} {
+		for _, first := range []string{"hello", overrun} {
+			t.Run(first+" above "+below, func(t *testing.T) {
+				vt, err := terminal.New(3, width, 0, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = vt.Close() })
+				writeGraphemeGrid(t, vt, []byte(ansi.SetMode(ansi.ModeUnicodeCore)))
+				var out bytes.Buffer
+				r := graphemeTestRenderer(&out, ansi.GraphemeWidth, colorprofile.Ascii)
+				r.Erase()
+				screen := uv.NewScreenBuffer(width, 3)
+				screen.Method = ansi.GraphemeWidth
+				for _, above := range []string{first, overrun, overrun, "hallo"} {
+					screen.Clear()
+					uv.NewStyledString(above+"\n"+below).Draw(screen, screen.Bounds())
+					paintGraphemeGrid(t, r, &out, vt, screen.RenderBuffer)
+					lines, err := vt.Lines(false, true, 0, 3)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if strings.TrimRight(lines[1], " ") != below || strings.TrimRight(lines[2], " ") != "" {
+						t.Fatalf("below %q the terminal shows %q, want %q", above, lines[1:], below)
+					}
+				}
+			})
+		}
+	}
+}
+
+// A row that replaces wide cells is first painted with autowrap off, where the
+// terminal can drop an accent at the right edge. The next frame puts it right,
+// so the writer must not skip such a row although it matches the model.
+func TestDroppedAccentIsRestoredByTheNextFrame(t *testing.T) {
+	const width, accented = 10, "hello    e\u0301"
+	vt, err := terminal.New(2, width, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = vt.Close() })
+	writeGraphemeGrid(t, vt, []byte(ansi.ResetMode(ansi.ModeUnicodeCore)))
+	var out bytes.Buffer
+	r := graphemeTestRenderer(&out, ansi.WcWidth, colorprofile.Ascii)
+	r.Erase()
+	screen := uv.NewScreenBuffer(width, 2)
+	screen.Method = ansi.WcWidth
+	for _, text := range []string{"世界", accented, accented} {
+		screen.Clear()
+		uv.NewStyledString(text).Draw(screen, screen.Bounds())
+		paintGraphemeGrid(t, r, &out, vt, screen.RenderBuffer)
+	}
+	lines, err := vt.Lines(false, true, 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines[0] != accented {
+		t.Fatalf("the terminal shows %q, want %q", lines[0], accented)
+	}
+}

@@ -10,9 +10,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 DEST = ROOT / "third_party/ultraviolet"
-VERSION = "v0.0.0-20261001125412-878653296cfd"
+VERSION = "v0.0.0-20261216112014-4a8c41abade1"
 MODULE = "github.com/charmbracelet/ultraviolet"
-SUM = "h1:W0HOPGkwRaAmV20plE/f+Rk6Xn+IdR8G0qHsGXcOnF8="
+SUM = "h1:Z9ApCiNzFXqSzJWAdwXOrss2LNM00b6X+I7yx+7QAdk="
 
 
 def files(root):

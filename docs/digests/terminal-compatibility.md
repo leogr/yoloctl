@@ -84,7 +84,7 @@ exit. Its guest audit is not a graphical-terminal oracle. [10](#source-10)
 2. <a id="source-2"></a> [fidelity_test.go](../../internal/tui/term/fidelity_test.go#L47-L128) — `TestTerminalFidelity`, independent expectations and chunk schedules.
 3. <a id="source-3"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L19-L152) — raw peer, input harness, literal wire and palette cases.
 4. <a id="source-4"></a> [Kitty text events](https://sw.kovidgoyal.net/kitty/keyboard-protocol/#text-as-code-points) — text-only key 0 and associated codepoints; accessed 2026-10-06.
-5. <a id="source-5"></a> [decoder.go](../../third_party/ultraviolet/decoder.go#L1391-L1490) — `parseKittyKeyboard`, text-only and control-key distinction.
+5. <a id="source-5"></a> [decoder.go](../../third_party/ultraviolet/decoder.go#L1395-L1543) — `parseKittyKeyboard`, text-only and control-key distinction.
 6. <a id="source-6"></a> [terminal_keys.go](../../internal/tui/terminal_keys.go#L47-L260) — `sendKey`, `childKey`, `kittyKey`.
 7. <a id="source-7"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L154-L174) — `TestHostCompatibilityFocusOwnership`.
 8. <a id="source-8"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L179-L252) — `TestHostCompatibilityUnicodeCellsAndCursor`.
@@ -95,7 +95,7 @@ exit. Its guest audit is not a graphical-terminal oracle. [10](#source-10)
 13. <a id="source-13"></a> [passthrough_test.go](../../internal/terminal/passthrough_test.go#L50-L71) — `TestPassthroughPreservesOrdinaryDisplayAndInputModes`, a stream ending in `CSI ! p` passes unchanged.
 14. <a id="source-14"></a> [Pane composition](../../internal/tui/panes/compose.go#L61) — `ComposeWithFollowRows` and `renderRow`.
 15. <a id="source-15"></a> [Host View](../../internal/tui/tui.go#L2118) — split and undivided display copies.
-16. <a id="source-16"></a> [Display decoder](../../third_party/ultraviolet/styled.go#L48) — `DisplayLines` and `printString`; `spliceRow` in internal/tui/pane_menu.go retains surviving cells.
-17. <a id="source-17"></a> [Fallback writer](../../third_party/ultraviolet/terminal_renderer.go#L1006) — `repaintUncertainCells`.
+16. <a id="source-16"></a> [Display decoder](../../third_party/ultraviolet/styled.go#L51) — `DisplayLines` and `printString`; `spliceRow` in internal/tui/pane_menu.go retains surviving cells.
+17. <a id="source-17"></a> [Fallback writer](../../third_party/ultraviolet/terminal_renderer.go#L1096) — `repaintUncertainCells`.
 18. <a id="source-18"></a> [Follow host fixtures](../../internal/tui/follow_vs16_test.go#L111) — physical columns, hit coordinates, popup and writer guards.
 19. <a id="source-19"></a> [Core fixture](../../internal/tui/term/testdata/fidelity.json#L518) — `vs16-emoji-before-divider`.

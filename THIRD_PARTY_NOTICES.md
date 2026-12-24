@@ -9,7 +9,7 @@ The root MIT license does not replace those terms.
 
 | Component | Version/source input | License | Copyright/attribution | Source | License and NOTICE text |
 |---|---|---|---|---|---|
-| Ultraviolet renderer | `878653296cfd` plus local patches | MIT | Copyright 2025 Charmbracelet, Inc | [Pinned source and patches](third_party/README.md#pinned-host-renderer) | [Original LICENSE](third_party/ultraviolet/LICENSE) |
+| Ultraviolet renderer | `4a8c41abade1` plus local patches | MIT | Copyright 2025 Charmbracelet, Inc | [Pinned source and patches](third_party/README.md#pinned-host-renderer) | [Original LICENSE](third_party/ultraviolet/LICENSE) |
 | sftp/v2 | `v2.0.0-alpha2` plus local patch | BSD-2-Clause | Copyright 2013 Dave Cheney | [Local source and provenance](third_party/README.md#pinned-sftp-server) | [Original LICENSE](third_party/sftp-v2/LICENSE) |
 | Ghostty terminal core | `vt-1.0.2 (573c4a21e02311ae87844af26b6a7a179f82858e)` | MIT | Copyright 2024 Mitchell Hashimoto and Ghostty contributors | [Artifact/source manifest](internal/terminal/wasm/manifest.json) | [Ghostty LICENSE](internal/terminal/wasm/LICENSE-ghostty) |
 | Zig code used by the terminal core | `0.17.1` build input | MIT | Copyright Zig contributors | [Manifest](internal/terminal/wasm/manifest.json) | [Zig LICENSE](internal/terminal/wasm/LICENSE-zig) |
