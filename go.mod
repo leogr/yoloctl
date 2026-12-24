@@ -16,7 +16,7 @@ require (
 	github.com/clipperhouse/displaywidth v0.11.0
 	github.com/containerd/containerd/v2 v2.2.10
 	github.com/containerd/errdefs v1.0.0
-	github.com/containerd/platforms v1.0.0-rc.4
+	github.com/containerd/platforms v1.0.0-rc.5
 	github.com/containers/gvisor-tap-vsock v0.8.9
 	github.com/creack/pty v1.1.24
 	github.com/diskfs/go-diskfs v1.9.4

@@ -179,7 +179,7 @@
     },
     {
       "module": "github.com/containerd/platforms",
-      "version": "v1.0.0-rc.4",
+      "version": "v1.0.0-rc.5",
       "files": [
         {
           "path": "LICENSE",
@@ -191,8 +191,8 @@
           "copyright_statements": []
         }
       ],
-      "source": "https://proxy.golang.org/github.com/containerd/platforms/@v/v1.0.0-rc.4.zip",
-      "archive_sha256": "ca98ec9fae23a02c54653aff728e7ccec440d1866eb9bcb1d47c0e553b26d24d",
+      "source": "https://proxy.golang.org/github.com/containerd/platforms/@v/v1.0.0-rc.5.zip",
+      "archive_sha256": "94a3ea9af1dc123c10a494884987e33cfac04b8ebc09d057a2aa90fc95654977",
       "source_spdx": [],
       "notice_files": []
     },
