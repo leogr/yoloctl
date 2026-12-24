@@ -445,7 +445,7 @@
     },
     {
       "module": "github.com/mdlayher/vsock",
-      "version": "v1.2.1",
+      "version": "v1.4.0",
       "files": [
         {
           "path": "LICENSE.md",
@@ -459,8 +459,8 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/github.com/mdlayher/vsock/@v/v1.2.1.zip",
-      "archive_sha256": "cd25f9f33aa4fb945502351caeeed6994e1f34824cc826ca2daa1b21c45bc0d1",
+      "source": "https://proxy.golang.org/github.com/mdlayher/vsock/@v/v1.4.0.zip",
+      "archive_sha256": "2c89d044052e63b6ace069117ee884f2a6523cc3321d3a7f8144e2d3df0b28b7",
       "source_spdx": [],
       "notice_files": []
     },
@@ -1799,7 +1799,7 @@
     },
     {
       "module": "github.com/mdlayher/socket",
-      "version": "v0.5.1",
+      "version": "v0.8.0",
       "files": [
         {
           "path": "LICENSE.md",
@@ -1813,8 +1813,8 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/github.com/mdlayher/socket/@v/v0.5.1.zip",
-      "archive_sha256": "f0f07bdd9811f8571c7864cf5e0f06d85cfb3edbb254d6094a31e7f1d427e2a2",
+      "source": "https://proxy.golang.org/github.com/mdlayher/socket/@v/v0.8.0.zip",
+      "archive_sha256": "6e13014a2a6704f8b216b55071ce565415b90d44234b4b2c63be3ed057242efb",
       "source_spdx": [],
       "notice_files": []
     },

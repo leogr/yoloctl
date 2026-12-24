@@ -36,10 +36,10 @@ at [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt) for Apache components.
 [LICENSES/INVENTORY.json](LICENSES/INVENTORY.json) records each module/package's
 name, exact version, source URL or local replacement, license evidence,
 copyright statements and applicable separately named NOTICE files. The
-companion [text bundle](LICENSES/THIRD_PARTY_LICENSES.txt) preserves all 1,783
+companion [text bundle](LICENSES/THIRD_PARTY_LICENSES.txt) preserves all 1,784
 supplied license/NOTICE files byte-for-byte. Identical text is stored once:
 each original file has its own SHA-256, byte offset and length in the index,
-covering 581 distinct payloads. All complete upstream texts remain authoritative;
+covering 582 distinct payloads. All complete upstream texts remain authoritative;
 classification summaries and extracted copyright lines do not replace them.
 
 The source inventory includes optional, test and platform-only packages.
