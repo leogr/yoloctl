@@ -353,7 +353,7 @@ func editThroughController(cmd *cobra.Command, target controllerTarget, method s
 	if err != nil {
 		if method == "box.edit" {
 			if info, statErr := os.Lstat(path); statErr == nil && info.Mode().IsRegular() {
-				if left, readErr := os.ReadFile(path); readErr != nil || !bytes.Equal(left, doc.Data) {
+				if left, readErr := safepath.ReadFile(filepath.Dir(path), filepath.Base(path), controller.MaxDocument); readErr != nil || !bytes.Equal(left, doc.Data) {
 					retain = true
 					return fmt.Errorf("edits kept at %s: %w", path, err)
 				}
