@@ -692,7 +692,7 @@
     },
     {
       "module": "github.com/spf13/pflag",
-      "version": "v1.0.10",
+      "version": "v1.1.0",
       "files": [
         {
           "path": "LICENSE",
@@ -707,8 +707,8 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/github.com/spf13/pflag/@v/v1.0.10.zip",
-      "archive_sha256": "a246b8c9d3daa87d6c634cdfee1bdf7fa53d5817eeef4fa0c6da43edd12de4ca",
+      "source": "https://proxy.golang.org/github.com/spf13/pflag/@v/v1.1.0.zip",
+      "archive_sha256": "041f4b3813dc90681ef0d976b607a6f40a360acdd00e5dfe4111fd85f82bae46",
       "source_spdx": [],
       "notice_files": []
     },

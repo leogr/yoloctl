@@ -33,7 +33,7 @@ require (
 	github.com/pkg/sftp v1.13.13
 	github.com/pkg/sftp/v2 v2.0.0-alpha2
 	github.com/spf13/cobra v1.10.2
-	github.com/spf13/pflag v1.0.10
+	github.com/spf13/pflag v1.1.0
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/tonistiigi/fsutil v0.0.0-20261209151937-4358837182c7
 	github.com/yuin/goldmark/v2 v2.2.0
