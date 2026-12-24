@@ -26,7 +26,7 @@ func TestPortForwardRefusesAnotherRun(t *testing.T) {
 		dir := t.TempDir()
 		t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 		t.Setenv("PORT_RUN_LOG", filepath.Join(dir, "log"))
-		script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$PORT_RUN_LOG\"\ncase \"$*\" in\n *'sudo nerdctl inspect coder') printf '%s\\n' '[{\"Name\":\"coder\",\"Config\":{\"Labels\":{}}," + now + "}]' ;;\n *) exit 97 ;;\nesac\n"
+		script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$PORT_RUN_LOG\"\ncase \"$*\" in\n *'sudo nerdctl inspect --type container coder') printf '%s\\n' '[{\"Name\":\"coder\",\"Config\":{\"Labels\":{}}," + now + "}]' ;;\n *) exit 97 ;;\nesac\n"
 		if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(script), 0o700); err != nil {
 			t.Fatal(err)
 		}

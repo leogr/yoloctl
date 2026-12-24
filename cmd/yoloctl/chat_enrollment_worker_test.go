@@ -103,7 +103,7 @@ func newEnrolledBoxFixture(t *testing.T, agent, account string) enrolledBoxFixtu
 	t.Setenv("YOLOCTL_CONNECT_TEST_INSPECTION", inspection)
 	t.Setenv("YOLOCTL_CONNECT_TEST_UNEXPECTED", unexpected)
 	spy := `#!/bin/sh
-if [ "$#" = 2 ] && [ "$1" = inspect ]; then exec /bin/cat "$YOLOCTL_CONNECT_TEST_INSPECTION"; fi
+if [ "$1 $2 $3" = "inspect --type container" ]; then exec /bin/cat "$YOLOCTL_CONNECT_TEST_INSPECTION"; fi
 printf '%s\n' "$*" >> "$YOLOCTL_CONNECT_TEST_UNEXPECTED"
 exit 91
 `

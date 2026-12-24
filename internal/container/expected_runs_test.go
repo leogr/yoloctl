@@ -66,8 +66,8 @@ func expectedRunEngine(t *testing.T) (*Client, func(string, string), string) {
 	script := `#!/bin/sh
 printf '%s\n' "$*" >> "$EXPECTED_RUN_DIR/log"
 case "$*" in
- *"sudo nerdctl inspect coder") cat "$EXPECTED_RUN_DIR/by-name" ;;
- *"sudo nerdctl inspect ` + runT + `") cat "$EXPECTED_RUN_DIR/by-id" ;;
+ *"sudo nerdctl inspect --type container coder") cat "$EXPECTED_RUN_DIR/by-name" ;;
+ *"sudo nerdctl inspect --type container ` + runT + `") cat "$EXPECTED_RUN_DIR/by-id" ;;
  *"sudo nerdctl start ` + runT + `") exit 0 ;;
  *"sudo nerdctl stop --time 30 ` + runT + `") exit 0 ;;
  *) exit 97 ;;

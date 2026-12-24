@@ -809,7 +809,7 @@ type DetailMount struct {
 func (c *Client) ContainerIP(ctx context.Context, name string) (string, error) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	cmd := c.command(ctx, "sudo", "nerdctl", "inspect", name)
+	cmd := c.command(ctx, "sudo", "nerdctl", "inspect", "--type", "container", name)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -833,11 +833,12 @@ func parseContainerIP(raw []byte, name string) (string, error) {
 }
 
 // Inspect returns the parsed Details for one container, or an error if
-// the container doesn't exist (the underlying nerdctl exits nonzero).
+// the container doesn't exist (the underlying nerdctl exits nonzero). Without
+// a type, nerdctl shows only the image when the name also fits an image.
 func (c *Client) Inspect(ctx context.Context, name string) (*Details, error) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	cmd := c.command(ctx, "sudo", "nerdctl", "inspect", name)
+	cmd := c.command(ctx, "sudo", "nerdctl", "inspect", "--type", "container", name)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

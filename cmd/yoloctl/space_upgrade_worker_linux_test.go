@@ -263,12 +263,12 @@ func TestUpgradeStopWorker(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const script = `#!/bin/sh
-[ "$1" = inspect ] || exit 98
-if [ "$2" = "$EXPECTED_ID" ] && [ ! -f "$UPGRADE_DETAILS" ]; then
-  echo "1 errors: [no such object $2]" >&2
+[ "$1 $2 $3" = "inspect --type container" ] || exit 98
+if [ "$4" = "$EXPECTED_ID" ] && [ ! -f "$UPGRADE_DETAILS" ]; then
+  echo "1 errors: [no such object $4]" >&2
   exit 1
 fi
-case "$2" in
+case "$4" in
   ordinary|"$EXPECTED_ID") cat "$UPGRADE_DETAILS";;
   *) exit 99;;
 esac

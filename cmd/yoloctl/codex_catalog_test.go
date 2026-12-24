@@ -362,7 +362,7 @@ esac
 	}
 	raw, err := os.ReadFile(filepath.Join(engine, "calls"))
 	calls := strings.SplitN(strings.TrimSpace(string(raw)), "\n", 4) // the install's script has several lines
-	if err != nil || len(calls) != 4 || !slices.Equal(calls[:3], []string{"inspect coder", "inspect coder", "inspect coder"}) ||
+	if err != nil || len(calls) != 4 || !slices.Equal(calls[:3], []string{"inspect --type container coder", "inspect --type container coder", "inspect --type container coder"}) ||
 		strings.Count(calls[3], "exec --user ") != 1 ||
 		!strings.HasPrefix(calls[3], "exec --user "+agentnpm.User+" ") ||
 		!strings.Contains(calls[3], replacement+" ") || !strings.HasSuffix(calls[3], agentnpm.CodexPackage+"@latest") {

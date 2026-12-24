@@ -30,8 +30,8 @@ func resultStopFixture(t *testing.T, targetJSON string) (*container.Client, stri
 	script := `#!/bin/sh
 printf '%s\n' "$*" >> "$YOLOCTL_RESULT_STOP_LOG"
 case "$*" in
- *"sudo nerdctl inspect ` + resultTargetID + `") printf '%s\n' '` + targetJSON + `' ;;
- *"sudo nerdctl inspect coder") printf '%s\n' '` + replacement + `' ;;
+ *"sudo nerdctl inspect --type container ` + resultTargetID + `") printf '%s\n' '` + targetJSON + `' ;;
+ *"sudo nerdctl inspect --type container coder") printf '%s\n' '` + replacement + `' ;;
  *"sudo nerdctl stop --time 30 ` + resultTargetID + `") exit 0 ;;
  *) exit 97 ;;
 esac
@@ -67,7 +67,7 @@ func TestResultStopTargetsTheReadContainerNeverAReplacement(t *testing.T) {
 	err := LiveApplier{Client: client}.StopRuntimeForResult(t.Context(), "coder", resultTargetID)
 	commands := loggedCommands(t, log)
 	if err != nil || !strings.Contains(commands, "nerdctl stop --time 30 "+resultTargetID) ||
-		strings.Contains(commands, resultReplacementID) || strings.Contains(commands, "nerdctl inspect coder\n") ||
+		strings.Contains(commands, resultReplacementID) || strings.Contains(commands, "nerdctl inspect --type container coder\n") ||
 		strings.Count(commands, "nerdctl stop") != 1 {
 		t.Fatalf("%v\n%s", err, commands)
 	}

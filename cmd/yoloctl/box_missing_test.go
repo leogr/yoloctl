@@ -293,7 +293,6 @@ func TestMissingBoxStopRequiresNamedInspectAbsence(t *testing.T) {
 		{"absent", `time="2026-11-27T00:00:00Z" level=fatal msg="1 errors: [no such object ghost]"`, "1", true},
 		{"engine unavailable", "sudo: nerdctl: command not found", "1", false},
 		{"different name", "1 errors: [no such object ghost-other]", "1", false},
-		{"image only", `[{"Id":"sha256:image","RepoTags":["ghost:latest"]}]`, "0", false},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			client, _ := maintenanceTargetFixture(t, "")
@@ -305,7 +304,7 @@ func TestMissingBoxStopRequiresNamedInspectAbsence(t *testing.T) {
 			t.Setenv("YOLOCTL_MISSING_STOP_EXIT", row.exit)
 			sh := `#!/bin/sh
 case "$*" in
-    *"inspect ghost")
+    *"inspect --type container ghost")
         printf 'inspect\n' >> "$YOLOCTL_MISSING_STOP_CALLS"
         case "$YOLOCTL_MISSING_STOP_EXIT" in
             0) printf '%s\n' "$YOLOCTL_MISSING_STOP_REPLY" ;;
@@ -313,6 +312,7 @@ case "$*" in
         esac
         exit "$YOLOCTL_MISSING_STOP_EXIT"
         ;;
+    *"inspect ghost") echo '[{"Id":"sha256:image","RepoTags":["ghost:latest"]}]' ;; # an image hides it
     *) exit 8 ;;
 esac
 `

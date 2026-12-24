@@ -69,9 +69,11 @@ binds remain extras; moved paths and access changes still reconcile. Missing
 or ambiguous metadata aborts inspection before mutation. Inspect keeps only
 the entry whose recorded name or full ID equals the request (nerdctl also
 returns ID-prefix matches): none is "no such container", several an error.
+A look by box name asks with `--type container`: otherwise nerdctl also compares
+image names and the start of image digests, and an image hides the container.
 An answer with ID-prefix matches only is typed (`NoExactMatch`) and proves, like
 nerdctl's own "no such object NAME", that no container has the name.
-[2](#source-2) [22](#source-22) [23](#source-23) [24](#source-24) [29](#source-29)
+[2](#source-2) [22](#source-22) [23](#source-23) [24](#source-24) [29](#source-29) [59](#source-59)
 
 [FACT] Ordinary start/stop/remove and maintenance/legacy-DNAT execs use the
 exactly selected full canonical container ID, avoiding hex-name/ID-prefix
@@ -216,7 +218,7 @@ physical power loss.
 20. <a id="source-20"></a> [cmd/yoloctl/agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L52-L187) — `newAgentboxDestroyCmd` checks the inventory and the removal result before data and declaration cleanup; `cmd/yoloctl/agentbox.go:3234–3246`, `removeAgentboxConfig`; `cmd/yoloctl/agentbox_destroy_manifest_test.go:15`, `TestDestroyReportsManifestRemovalFailure`.
 21. <a id="source-21"></a> [cmd/yoloctl/agentbox_test.go](../../cmd/yoloctl/agentbox_test.go#L30) — `TestAgentboxDestroyUncertainRuntimePreservesDeclaration`: inventory failures, force/keep-manifest combinations.
 22. <a id="source-22"></a> [Inspector regressions](../../internal/agentbox/live_inspect_test.go#L21) — convergence, drift and refusal.
-23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L739-L869) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;
+23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L739-L870) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
 24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L99) — `ReconcileForStart`, `CheckStart`, shared planning.
@@ -243,7 +245,7 @@ physical power loss.
 40. <a id="source-40"></a> [Helper exit code](../../helpers/openshell-go/_src/internal/openshell/runtime_manifest_linux.go#L19-L34) — `projectedRuntimeResult`.
 41. <a id="source-41"></a> [Generation status](../../helpers/openshell-go/_src/internal/openshell/runtime_status_linux.go#L81-L114) — child wait results and the retained observation.
 42. <a id="source-42"></a> [Busy unmount mark](../../internal/openshell/namespace_retire_linux.go#L421-L428) — `markStoppedRunMountBusy` at both unmounts of `preparePinRetirementWith` (L543, L563); `StoppedRunMountBusy` in effects.go; controller_shutdown_test.go `TestSpaceShutdownCountsOnlyABusyNamespaceUnmountAsStopped`. The failure returns before `completeNativeStopEndpoint` (internal/agentbox/openshell_stop.go) and the session-state step of `completeNativeCallerStop`; the next same-boot retirement resumes after its own Stop in namespace_recovery_linux.go `runPinRecovery`, and a different boot leaves the old kernel identities alone (namespace_stop_linux.go `runStalePinStop`).
-43. <a id="source-43"></a> [Inspect records](../../internal/container/container.go#L977-L997) — tmpfs `DetailMount` built from the `inspectBind` record and its `Type`; `recordedTmpfsSize` at L914.
+43. <a id="source-43"></a> [Inspect records](../../internal/container/container.go#L978-L998) — tmpfs `DetailMount` built from the `inspectBind` record and its `Type`; `recordedTmpfsSize` at L914.
 44. <a id="source-44"></a> [Observation and comparison](../../internal/agentbox/live.go#L169-L177) — inspector tmpfs case; `verifyPreparedMounts` at L538; `extraMountsRecreateReason` in diff.go compares with `SameMount`.
 
 45. <a id="source-45"></a> [Requested changes](../../internal/agentbox/change.go#L171-L195) — `PlanChange`, `TeamModeChange`.
@@ -262,3 +264,4 @@ physical power loss.
 56. <a id="source-56"></a> [Forward inventory](../../internal/agentbox/openshell_start_inventory.go#L21-L65) — `nativeStartForwardInventory`, `preflightDeclaredForwards`, `noNativeForwardConflict`.
 57. <a id="source-57"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards`, plus the same `preflightForwardCLI` check from `PreflightRecreate`; `TestReplacementChecksNativeForwardProgramBeforeImageWork`.
 58. <a id="source-58"></a> [Agent allocation finish](../../cmd/yoloctl/agentbox_reconcile.go#L206-L216) — reports a successful policy restart for agent boxes without starting another agent.
+59. <a id="source-59"></a> [nerdctl v2.4.2 inspect](https://github.com/containerd/nerdctl/blob/v2.4.2/cmd/nerdctl/inspect/inspect.go#L156-L164) — an image wins over a container; `inspect_image_name_test.go`.

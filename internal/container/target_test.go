@@ -73,7 +73,7 @@ func TestNameOperationsUseExactContainerID(t *testing.T) {
 				calls := targetCalls(t, log)
 				want := "shell yolo-fixture -- sudo nerdctl " + op.argv + id + "\n"
 				if !direct {
-					want = "shell yolo-fixture -- sudo nerdctl inspect c1\n" + want
+					want = "shell yolo-fixture -- sudo nerdctl inspect --type container c1\n" + want
 				}
 				if calls != want {
 					t.Fatalf("target selection changed or repeated: %q, want %q", calls, want)
@@ -109,7 +109,7 @@ func TestNameOperationsRefuseUnresolvedIDsWithoutEffects(t *testing.T) {
 				default:
 					err = c.Remove(t.Context(), "c1", op == "force-remove")
 				}
-				if err == nil || targetCalls(t, log) != "shell yolo-fixture -- sudo nerdctl inspect c1\n" {
+				if err == nil || targetCalls(t, log) != "shell yolo-fixture -- sudo nerdctl inspect --type container c1\n" {
 					t.Fatal("unresolved identity reached an effect", err, targetCalls(t, log))
 				}
 			})

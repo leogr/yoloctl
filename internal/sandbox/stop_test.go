@@ -122,7 +122,7 @@ func TestStopFallsBackWhenSandboxEndpointIsUnavailable(t *testing.T) {
 printf '%s\n' "$*" >> "$STOP_TEST_CALLS"
 case "$*" in
   *"socat STDIO UNIX-CONNECT:/run/yoloctl/probe/ssh.sock"*) exit 1 ;;
-  *"nerdctl inspect probe"*) printf '[{"Id":"%s","Name":"probe"}]\n' "$STOP_TEST_CID" ;;
+  *"nerdctl inspect --type container probe"*) printf '[{"Id":"%s","Name":"probe"}]\n' "$STOP_TEST_CID" ;;
   *"nerdctl stop --time 30 $STOP_TEST_CID"*) exit 0 ;;
   *) exit 37 ;;
 esac
@@ -149,7 +149,7 @@ esac
 		t.Fatal(err)
 	}
 	calls := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(calls) != 3 || !strings.Contains(calls[0], "socat STDIO") || !strings.Contains(calls[1], "nerdctl inspect probe") || !strings.Contains(calls[2], "nerdctl stop --time 30 "+id) {
+	if len(calls) != 3 || !strings.Contains(calls[0], "socat STDIO") || !strings.Contains(calls[1], "nerdctl inspect --type container probe") || !strings.Contains(calls[2], "nerdctl stop --time 30 "+id) {
 		t.Fatalf("lost signal/stop ordering and bounded fallback: %q", calls)
 	}
 	if err := os.WriteFile(log, nil, 0o600); err != nil {

@@ -58,7 +58,7 @@ func TestDesiredCatalogOperatorUsesLiveGrantAndOneRoomRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("YOLOCTL_CATALOG_INSPECT_FIXTURE", inspect)
-	spy := "#!/bin/sh\nif [ \"$#\" = 2 ] && [ \"$1\" = inspect ] && [ \"$2\" = caller ]; then exec /bin/cat \"$YOLOCTL_CATALOG_INSPECT_FIXTURE\"; fi\nexit 91\n"
+	spy := "#!/bin/sh\nif [ \"$*\" = \"inspect --type container caller\" ]; then exec /bin/cat \"$YOLOCTL_CATALOG_INSPECT_FIXTURE\"; fi\nexit 91\n"
 	if err := os.WriteFile(filepath.Join(bin, "nerdctl"), []byte(spy), 0700); err != nil {
 		t.Fatal(err)
 	}

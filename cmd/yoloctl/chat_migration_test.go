@@ -99,7 +99,7 @@ func stoppedChatMigrationFixture(t *testing.T) (managedchat.Store, *managedchat.
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
-	const runtime = "#!/bin/sh\ncase \"$*\" in *'nerdctl inspect chat') echo '1 errors: [no such object chat]' >&2; exit 1;; *) exit 97;; esac\n"
+	const runtime = "#!/bin/sh\ncase \"$*\" in *'nerdctl inspect --type container chat') echo '1 errors: [no such object chat]' >&2; exit 1;; *) exit 97;; esac\n"
 	if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(runtime), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +512,7 @@ func TestChatUpgradeConvertsADormantReservation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			dir := t.TempDir()
-			const runtime = "#!/bin/sh\ncase \"$*\" in *'nerdctl inspect chat') echo '1 errors: [no such object chat]' >&2; exit 1;; *) exit 97;; esac\n"
+			const runtime = "#!/bin/sh\ncase \"$*\" in *'nerdctl inspect --type container chat') echo '1 errors: [no such object chat]' >&2; exit 1;; *) exit 97;; esac\n"
 			if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(runtime), 0755); err != nil {
 				t.Fatal(err)
 			}
@@ -1076,7 +1076,7 @@ func TestChatUpgradeDormantReservationChangesNothingBeforeAdmission(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			dir := t.TempDir()
-			const runtime = "#!/bin/sh\ncase \"$*\" in *'nerdctl inspect chat') echo '1 errors: [no such object chat]' >&2; exit 1;; *) exit 97;; esac\n"
+			const runtime = "#!/bin/sh\ncase \"$*\" in *'nerdctl inspect --type container chat') echo '1 errors: [no such object chat]' >&2; exit 1;; *) exit 97;; esac\n"
 			if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(runtime), 0755); err != nil {
 				t.Fatal(err)
 			}

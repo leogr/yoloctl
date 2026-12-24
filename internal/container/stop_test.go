@@ -23,7 +23,7 @@ func TestStopBoundsRuntimeGraceAndReportsFailure(t *testing.T) {
 			script := `#!/bin/sh
 printf '%s\n' "$*" >> "$STOP_TEST_CALLS"
 case "$*" in
-  *"nerdctl inspect probe"*) printf '[{"Id":"%s","Name":"probe"}]\n' "$STOP_TEST_CID" ;;
+  *"nerdctl inspect --type container probe"*) printf '[{"Id":"%s","Name":"probe"}]\n' "$STOP_TEST_CID" ;;
   *"nerdctl stop --time 30 $STOP_TEST_CID"*) exit "$STOP_TEST_STATUS" ;;
   *) exit 37 ;;
 esac
@@ -44,7 +44,7 @@ esac
 			if !strings.Contains(calls, "nerdctl stop --time 30 "+id) {
 				t.Fatal("lost bounded stop fallback", calls)
 			}
-			if strings.Count(calls, "nerdctl inspect probe\n") != 1 || strings.Count(calls, "\n") != 2 {
+			if strings.Count(calls, "nerdctl inspect --type container probe\n") != 1 || strings.Count(calls, "\n") != 2 {
 				t.Fatal("runtime stop should not issue obsolete ctr --all signals", calls)
 			}
 		})

@@ -60,7 +60,7 @@ func TestAccountForcedDestroyNeedsItsBoxesStopped(t *testing.T) {
     if 'nerdctl' in args and 'ps' in args:
         print(json.dumps(dict(Names='writer', Status='Up 1 minute', Labels='yoloctl.agent=claude,yoloctl.account=personal,yoloctl.agentbox=writer,yoloctl.space=work')))
         sys.exit(0)
-    if args[-3:] == ['nerdctl', 'inspect', 'writer']:
+    if args[-5:] == ['nerdctl', 'inspect', '--type', 'container', 'writer']:
         if os.environ['FAKE_INSPECT_ERROR']:
             sys.stderr.write(os.environ['FAKE_INSPECT_ERROR'] + '\n')
             sys.exit(1)
@@ -206,7 +206,7 @@ func TestAnotherContainersIDPrefixProvesTheBoxGone(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	peer := "c10b" + strings.Repeat("0", 60)
-	script := "#!/bin/sh\ntest \"$*\" = 'inspect c1' || exit 97\n" +
+	script := "#!/bin/sh\ntest \"$*\" = 'inspect --type container c1' || exit 97\n" +
 		`echo '[{"Id":"` + peer + `","Name":"peer","State":{"Status":"running","Running":true,"Pid":7},"Config":{"Labels":{"nerdctl/name":"peer"}}}]'` + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "nerdctl"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)

@@ -97,7 +97,7 @@ func probeSandboxSSH(ctx context.Context, path string) error {
 func sandboxContainerExit(ctx context.Context, space, name string) (int, bool) {
 	probeCtx, cancel := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
 	defer cancel()
-	cmd := vmhost.ShellCommand(probeCtx, space, "sudo", "nerdctl", "inspect", "--format", "{{json .State}}", name)
+	cmd := vmhost.ShellCommand(probeCtx, space, "sudo", "nerdctl", "inspect", "--type", "container", "--format", "{{json .State}}", name)
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, false

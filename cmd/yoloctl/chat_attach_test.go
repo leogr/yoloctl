@@ -178,7 +178,7 @@ func TestChatAttachGuardedSelectionPinsValidatedIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("YOLOCTL_TEST_CHAT_ATTACH_INSPECT", inspectPath)
-	spy := "#!/bin/sh\nif [ \"$#\" = 2 ] && [ \"$1\" = inspect ] && [ \"$2\" = coder ]; then exec /bin/cat \"$YOLOCTL_TEST_CHAT_ATTACH_INSPECT\"; fi\nexit 91\n"
+	spy := "#!/bin/sh\nif [ \"$*\" = \"inspect --type container coder\" ]; then exec /bin/cat \"$YOLOCTL_TEST_CHAT_ATTACH_INSPECT\"; fi\nexit 91\n"
 	if err := os.WriteFile(filepath.Join(bin, "nerdctl"), []byte(spy), 0700); err != nil {
 		t.Fatal(err)
 	}

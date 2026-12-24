@@ -73,7 +73,7 @@ func TestTriggerGrantRechecksDeclarationEntryRunAndHolder(t *testing.T) {
 	write()
 
 	nerdctl := filepath.Join(dir, "nerdctl")
-	if err := os.WriteFile(nerdctl, []byte("#!/bin/sh\n[ \"$*\" = 'inspect source' ] || exit 29\nif [ -n \"$TRIGGER_INSPECT_ERROR\" ]; then printf '%s\\n' \"$TRIGGER_INSPECT_ERROR\" >&2; exit 1; fi\nprintf '%s' \"$TRIGGER_INSPECT_FIXTURE\"\n"), 0700); err != nil {
+	if err := os.WriteFile(nerdctl, []byte("#!/bin/sh\n[ \"$*\" = 'inspect --type container source' ] || exit 29\nif [ -n \"$TRIGGER_INSPECT_ERROR\" ]; then printf '%s\\n' \"$TRIGGER_INSPECT_ERROR\" >&2; exit 1; fi\nprintf '%s' \"$TRIGGER_INSPECT_FIXTURE\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))

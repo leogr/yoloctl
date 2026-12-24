@@ -120,7 +120,7 @@ func TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer(t *testing.T) 
 				err := run(c, target)
 				got := calls()
 				if state != "name" && state != "id" {
-					if err == nil || len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", "c1"}) {
+					if err == nil || len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", "--type", "container", "c1"}) {
 						t.Fatal("unresolved maintenance target reached exec", got, err)
 					}
 					return
@@ -129,13 +129,13 @@ func TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer(t *testing.T) 
 					t.Fatal(err)
 				}
 				if state == "name" {
-					if len(got) == 0 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", "c1"}) {
+					if len(got) == 0 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", "--type", "container", "c1"}) {
 						t.Fatal("maintenance lookup missing or repeated", got)
 					}
 					got = got[1:]
 				}
 				if op == "native-install" {
-					if len(got) != 2 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", id}) {
+					if len(got) != 2 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", "--type", "container", id}) {
 						t.Fatal("native installer must verify the exact container's program set", got)
 					}
 					got = got[1:]

@@ -25,7 +25,7 @@ func nerdctlEntry(id, name, path, ip string) string {
 
 func inspectArray(entries ...string) []byte { return []byte("[" + strings.Join(entries, ",") + "]") }
 
-// The triage case: `nerdctl inspect c1` also returns a container whose ID
+// The triage case: `nerdctl inspect --type container c1` also returns a container whose ID
 // starts with "c1" and sorts first; only the box named c1 is selected.
 func TestInspectSelectsTheExactlyNamedContainer(t *testing.T) {
 	prefix := "c10b" + strings.Repeat("0", 60) // no name, no process args

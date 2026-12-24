@@ -49,8 +49,8 @@ func readinessSocket(t *testing.T) string {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	script := `#!/bin/sh
 set -eu
-[ "$#" = 4 ]
-[ "$1" = inspect ] && [ "$2" = --format ] && [ "$3" = '{{json .State}}' ] && [ "$4" = coder ]
+[ "$#" = 6 ]
+[ "$1 $2 $3 $4" = "inspect --type container --format" ] && [ "$5" = '{{json .State}}' ] && [ "$6" = coder ]
 if [ "${YOLOCTL_TEST_INSPECT_HANG:-0}" = 1 ]; then exec sleep 30; fi
 if [ -n "${YOLOCTL_TEST_EXIT_OBSERVED:-}" ]; then : > "$YOLOCTL_TEST_EXIT_OBSERVED"; fi
 printf '%s\n' "${YOLOCTL_TEST_CONTAINER_STATE:-}"

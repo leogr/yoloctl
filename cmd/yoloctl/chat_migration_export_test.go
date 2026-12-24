@@ -97,7 +97,7 @@ func TestChatUpgradeMovesServerBoxDataBeforeExport(t *testing.T) {
 		}
 	}
 	bin := t.TempDir()
-	const nerdctl = "#!/bin/sh\nif [ \"$*\" = 'inspect chat' ]; then echo '1 errors: [no such object chat]' >&2; exit 1; fi\nexit 97\n"
+	const nerdctl = "#!/bin/sh\nif [ \"$*\" = 'inspect --type container chat' ]; then echo '1 errors: [no such object chat]' >&2; exit 1; fi\nexit 97\n"
 	if err := os.WriteFile(filepath.Join(bin, "nerdctl"), []byte(nerdctl), 0700); err != nil {
 		t.Fatal(err)
 	}

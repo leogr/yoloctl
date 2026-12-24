@@ -69,7 +69,7 @@ fail_once() {
 case "$*" in
     *"nerdctl ps "*)
         printf '{"ID":"%.12s","Names":"c1","Status":"Up 1 minute"}\n' "$DESTROY_ID" ;;
-    *"nerdctl inspect c1")
+    *"nerdctl inspect --type container c1")
         if [ -f "$DESTROY_DIR/prepared" ] && [ ! -f "$DESTROY_DIR/step" ]; then
             case "$DESTROY_STEP" in
                 inspect) fail_once inspect ;;

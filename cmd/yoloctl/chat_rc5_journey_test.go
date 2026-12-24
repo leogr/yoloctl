@@ -204,7 +204,7 @@ func rc5NativeJourney(t *testing.T, backend, out string) {
 	// VM observations: no old server container, an inactive service unit
 	// and the installed chat pair of the selected VM.
 	bin := t.TempDir()
-	inspect := fmt.Sprintf("#!/bin/sh\ncase \"$*\" in *'inspect %s') echo '1 errors: [no such object %s]' >&2; exit 1;; *) exit 97;; esac\n", room.Server.Name, room.Server.Name)
+	inspect := fmt.Sprintf("#!/bin/sh\ncase \"$*\" in *'inspect --type container %s') echo '1 errors: [no such object %s]' >&2; exit 1;; *) exit 97;; esac\n", room.Server.Name, room.Server.Name)
 	for _, name := range []string{"nerdctl", "limactl"} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(inspect), 0700); err != nil {
 			t.Fatal(err)

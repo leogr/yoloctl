@@ -159,7 +159,7 @@ func TestRetainedUpgradeFrozenCodexParticipants(t *testing.T) {
 	const fakeEngine = `#!/bin/sh
 case "$1" in
   inspect)
-    if [ "$2" = "$UPGRADE_FIXTURE_MEMBER" ] && [ -f "$UPGRADE_FIXTURE_INSPECT" ]; then cat "$UPGRADE_FIXTURE_INSPECT"; else echo "no such container" >&2; exit 1; fi;;
+    if [ "$4" = "$UPGRADE_FIXTURE_MEMBER" ] && [ -f "$UPGRADE_FIXTURE_INSPECT" ]; then cat "$UPGRADE_FIXTURE_INSPECT"; else echo "no such container" >&2; exit 1; fi;;
   ps) exit 0;;
   *) exit 97;;
 esac

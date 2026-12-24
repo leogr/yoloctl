@@ -34,7 +34,7 @@ func nativeCleanupAdapterFixture(t *testing.T, stopStatus int) (*container.Clien
 set -eu
 printf '%s\n' "$*" >> "$YOLOCTL_NATIVE_CLEANUP_FIXTURE/commands.log"
 case "$*" in
- 'shell yolo-fixture -- sudo nerdctl inspect ` + id + `') cat "$YOLOCTL_NATIVE_CLEANUP_FIXTURE/inspect.json" ;;
+ 'shell yolo-fixture -- sudo nerdctl inspect --type container ` + id + `') cat "$YOLOCTL_NATIVE_CLEANUP_FIXTURE/inspect.json" ;;
  'shell yolo-fixture -- sudo nerdctl stop --time 30 ` + id + `') exit "$YOLOCTL_NATIVE_CLEANUP_STOP_STATUS" ;;
  'shell yolo-fixture -- sudo nerdctl rm ` + id + `') exit 0 ;;
  *) exit 97 ;;

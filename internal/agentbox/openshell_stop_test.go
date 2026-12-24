@@ -126,7 +126,7 @@ printf '%s\n' "$*" >> "$YOLOCTL_RESTART_ROUTE_LOG"
 case "$*" in
  *"sudo nerdctl ps -a --format json --filter label=yoloctl.agentbox=coder")
    if [ "$YOLOCTL_RESTART_ABSENT" != 1 ]; then printf '%s\n' '{"ID":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Names":"coder"}'; fi ;;
- *"sudo nerdctl inspect coder") printf '%s\n' '[{"Id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Name":"/coder","Config":{"Labels":{"yoloctl.openshell.protocol":"runtime-v1"}},"State":{"Status":"running","Running":true,"Pid":42}}]' ;;
+ *"sudo nerdctl inspect --type container coder") printf '%s\n' '[{"Id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Name":"/coder","Config":{"Labels":{"yoloctl.openshell.protocol":"runtime-v1"}},"State":{"Status":"running","Running":true,"Pid":42}}]' ;;
  *) exit 42 ;;
 esac
 `
@@ -141,7 +141,7 @@ esac
 		t.Fatal("native route entered legacy restart", err)
 	}
 	commands, err := os.ReadFile(log)
-	if err != nil || string(commands) != "shell yolo-fixture -- sudo nerdctl ps -a --format json --filter label=yoloctl.agentbox=coder\nshell yolo-fixture -- sudo nerdctl inspect coder\n" {
+	if err != nil || string(commands) != "shell yolo-fixture -- sudo nerdctl ps -a --format json --filter label=yoloctl.agentbox=coder\nshell yolo-fixture -- sudo nerdctl inspect --type container coder\n" {
 		t.Fatal("native refusal followed policy/runtime effects", string(commands), err)
 	}
 }

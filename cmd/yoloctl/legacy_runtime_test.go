@@ -553,7 +553,7 @@ func remedyEngine(t *testing.T) (*container.Client, func(file, id, started strin
 	t.Setenv("REMEDY_ENGINE", dir)
 	script := `#!/bin/sh
 case "$*" in
- *"sudo nerdctl inspect "*) cat "$REMEDY_ENGINE/state.json" ;;
+ *"sudo nerdctl inspect --type container "*) cat "$REMEDY_ENGINE/state.json" ;;
  *"sudo nerdctl start "*) cp "$REMEDY_ENGINE/running.json" "$REMEDY_ENGINE/state.json" ;;
  *"sudo nerdctl stop --time 30 "*) cp "$REMEDY_ENGINE/stopped.json" "$REMEDY_ENGINE/state.json" ;;
  *) exit 97 ;;

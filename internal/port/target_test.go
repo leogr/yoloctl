@@ -53,7 +53,7 @@ func TestLegacyDNATUsesSystemPathAndExactSelectedID(t *testing.T) {
 					t.Fatal("install failure lost", err)
 				}
 				calls := forwardCommands(t, dir)
-				if strings.Count(calls, "nerdctl inspect c1\n") != 1 {
+				if strings.Count(calls, "nerdctl inspect --type container c1\n") != 1 {
 					t.Fatal("lookup missing or repeated", calls)
 				}
 				if state == "valid" || state == "exec-error" {
@@ -87,7 +87,7 @@ func TestForwardKeepsBridgeAndExecOnTheSameInspectedContainer(t *testing.T) {
 				t.Fatal(err)
 			}
 			calls := forwardCommands(t, dir)
-			if strings.Count(calls, "nerdctl inspect c1\n") != 1 || !strings.Contains(calls, "TCP:10.4.0.7:80") || strings.Contains(calls, "10.4.0.99") {
+			if strings.Count(calls, "nerdctl inspect --type container c1\n") != 1 || !strings.Contains(calls, "TCP:10.4.0.7:80") || strings.Contains(calls, "10.4.0.99") {
 				t.Fatal("bridge target changed or was inspected twice", calls)
 			}
 			if strings.Contains(calls, "nerdctl exec ") == direct || (!direct && !strings.Contains(calls, "nerdctl exec --env "+wantDNATExecPath+" "+d.ID+" iptables ")) {

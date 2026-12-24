@@ -195,7 +195,7 @@ func TestNativeInstallMissingSetGivesRecreateRemedy(t *testing.T) {
 		t.Fatalf("pre-set native installer outcome: %v", err)
 	}
 	got := calls()
-	if len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", id}) {
+	if len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", "--type", "container", id}) {
 		t.Fatalf("an absent installer must not execute a command: %v", got)
 	}
 }
@@ -214,7 +214,7 @@ func TestNativeInstallUnreportedMountsKeepsInspectionDiagnostic(t *testing.T) {
 			t.Fatalf("Mounts %q: %v", mounts, err)
 		}
 		got := calls()
-		if len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", id}) {
+		if len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", "--type", "container", id}) {
 			t.Fatalf("Mounts %q: an unchecked set must not execute a command: %v", mounts, got)
 		}
 	}

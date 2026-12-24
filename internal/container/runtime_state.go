@@ -34,7 +34,7 @@ func (c *Client) RuntimeStates(ctx context.Context, names []string) (map[string]
 		return out, nil
 	}
 	var stdout bytes.Buffer
-	cmd := c.command(ctx, append([]string{"sudo", "nerdctl", "inspect"}, names...)...)
+	cmd := c.command(ctx, append([]string{"sudo", "nerdctl", "inspect", "--type", "container"}, names...)...)
 	cmd.Stdout, cmd.Stderr = &stdout, io.Discard
 	runErr := cmd.Run()
 	states, err := parseRuntimeStates(stdout.Bytes())
