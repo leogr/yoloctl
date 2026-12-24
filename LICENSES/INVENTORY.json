@@ -802,9 +802,9 @@
     },
     {
       "module": "google.golang.org/grpc",
-      "version": "v1.83.2",
-      "source": "https://proxy.golang.org/google.golang.org/grpc/@v/v1.83.2.zip",
-      "archive_sha256": "84292905a694e17862d15abc123a6f7f7efa9e1e3a77e80120982ff95b2605ea",
+      "version": "v1.86.0",
+      "source": "https://proxy.golang.org/google.golang.org/grpc/@v/v1.86.0.zip",
+      "archive_sha256": "ba13c792751bd440cc9bef496a35a7097b7bee23af53d6234c897415964f31c8",
       "source_spdx": [],
       "files": [
         {
@@ -2746,9 +2746,9 @@
     },
     {
       "module": "google.golang.org/genproto/googleapis/api",
-      "version": "v0.0.0-20260720211330-0afa2a65878a",
-      "source": "https://proxy.golang.org/google.golang.org/genproto/googleapis/api/@v/v0.0.0-20260720211330-0afa2a65878a.zip",
-      "archive_sha256": "df4e8023b2b9efa58561b12e3177f4fb6789e2a271a9e03baf6f6501c7961694",
+      "version": "v0.0.0-20260921155816-b14227669459",
+      "source": "https://proxy.golang.org/google.golang.org/genproto/googleapis/api/@v/v0.0.0-20260921155816-b14227669459.zip",
+      "archive_sha256": "a2bb776714ea0fff366ed99f29f812d1bf5c7d99c20569aad532417b94ccede6",
       "source_spdx": [],
       "files": [
         {
@@ -2765,9 +2765,9 @@
     },
     {
       "module": "google.golang.org/genproto/googleapis/rpc",
-      "version": "v0.0.0-20260720211330-0afa2a65878a",
-      "source": "https://proxy.golang.org/google.golang.org/genproto/googleapis/rpc/@v/v0.0.0-20260720211330-0afa2a65878a.zip",
-      "archive_sha256": "03a9f622788b07abc4873b3b57bdd9a3e2c8ca248587a2196578dda0bf74ddd5",
+      "version": "v0.0.0-20260921155816-b14227669459",
+      "source": "https://proxy.golang.org/google.golang.org/genproto/googleapis/rpc/@v/v0.0.0-20260921155816-b14227669459.zip",
+      "archive_sha256": "d6f2a8edbc6bb73c7808414c4d8fa5c3a7b36578799e4944eebd45354627a940",
       "source_spdx": [],
       "files": [
         {
@@ -2784,9 +2784,9 @@
     },
     {
       "module": "google.golang.org/protobuf",
-      "version": "v1.36.12-0.20260120151049-f2248ac996af",
-      "source": "https://proxy.golang.org/google.golang.org/protobuf/@v/v1.36.12-0.20260120151049-f2248ac996af.zip",
-      "archive_sha256": "d8e53d0f95089a69bdcce74a3b0b096aed85069e05bbcfc9a82685cd05e0bd8c",
+      "version": "v1.36.12",
+      "source": "https://proxy.golang.org/google.golang.org/protobuf/@v/v1.36.12.zip",
+      "archive_sha256": "68f8a3174aff42950fd9bd02c11b45c6986eb8060508d124d1c3dd6bf86b9be6",
       "source_spdx": [],
       "files": [
         {
