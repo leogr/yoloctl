@@ -1,20 +1,20 @@
 {
-  "artifact_sha256": "592c5c6512abbf6424738ec2326b9ba96c1b13e539c03e736629fa4d85769d12",
+  "artifact_sha256": "f3e240492ea0a1deb4f9fcae359a50bd944776e421c40bde3b9c0e3b3861d57f",
   "inputs": {
     "LICENSE": "5203d5cf8b80e46ea53ad08e47bc30c938cbf742757c15f6906ffa9d385c4cb5",
     "licenses/ascii-dag-0.9.1/LICENSE-APACHE": "8761391f3a3280ef14c9ab74aa87063496a525c36f80f16ef653eeb2d6e8da0b",
     "licenses/ascii-dag-0.9.1/LICENSE-MIT": "608117e574bb8e7554d666cd455e9cf634031d7d71be3406403700703640bbf9",
-    "licenses/autocfg-1.5.1/LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
-    "licenses/autocfg-1.5.1/LICENSE-MIT": "27995d58ad5c1145c1a8cd86244ce844886958a35eb2b78c6b772748669999ac",
-    "licenses/chrono-0.4.45/LICENSE.txt": "946c9835d8034d24404f8cfec5f4654cee5dad17e944afc3d06d742cf2882831",
-    "licenses/manifest.json": "23a41181e432d77c0f1f1840f483f4c37f142967dd75d7e0144692e2f0aad63e",
+    "licenses/autocfg-1.5.2/LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "licenses/autocfg-1.5.2/LICENSE-MIT": "27995d58ad5c1145c1a8cd86244ce844886958a35eb2b78c6b772748669999ac",
+    "licenses/chrono-0.4.46/LICENSE.txt": "946c9835d8034d24404f8cfec5f4654cee5dad17e944afc3d06d742cf2882831",
+    "licenses/manifest.json": "d0009d0c5a0d292e71ce0a8a7d7c4e8ef1c02aa3d43ce90352d51606735921b7",
     "licenses/num-traits-0.2.19/LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
     "licenses/num-traits-0.2.19/LICENSE-MIT": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
     "licenses/rust-1.95.0/COPYRIGHT-library.html": "90567e2718bf7fd65a71a3a43c5596488e80e5f51ed02bfea6fec54458b5f3d1",
     "licenses/unicode-width-0.2.3/LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
     "licenses/unicode-width-0.2.3/LICENSE-MIT": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0",
-    "rustc-repro.py": "f7422cd28d24bd60a2275011434a888d1de1c8ce7182f1d2083ce0e1979d9411",
-    "worker/Cargo.lock": "ce6e711f85affa5c3a40d195df70af7c9dfbb6b59a73a4ff809ef3e57076e8f6",
+    "rustc-repro.py": "5d31cffa23e33f4b3ca9b8f825e0ba4a1c5ff57d5fde47a00b26b37649b7a08e",
+    "worker/Cargo.lock": "5b39f6c1c51a680a4e18debe9b402a6e66dc3f9078e6bf57b5dbdf58320f2602",
     "worker/Cargo.toml": "51a8c9f83d8e071d0a28c8ef177be35a1ac0c24c6c18847989b87a767f707029",
     "worker/src/main.rs": "5ea498202acf56e228a24c7835aafc4468baf53834f0d3659d176fd643b86072"
   },
@@ -80,7 +80,7 @@
       "sha256": "6fe4ea00acd3689cd303475821954e01f5d5ca8ebb64998f129f15be4c2d8f35"
     }
   ],
-  "recipe_sha256": "268f3ab33ba7350f37e85b1aff008e149f7f37379879d47d17fd08d7512a9a54",
+  "recipe_sha256": "a9e2e3bbee2f83f36742dd43849a9df61959b2fc1daa17daa25084648d977fa4",
   "rust": "1.95.0",
   "schema": 1,
   "source_sha256": "90fa78f1bb32963ed114d9c318d880901ee4fa7103e133c3c3e530ebe5a09090",

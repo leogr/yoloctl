@@ -15,7 +15,7 @@
     },
     "license": "Apache-2.0 OR MIT",
     "name": "autocfg",
-    "version": "1.5.1"
+    "version": "1.5.2"
   },
   {
     "files": {
@@ -23,7 +23,7 @@
     },
     "license": "MIT OR Apache-2.0",
     "name": "chrono",
-    "version": "0.4.45"
+    "version": "0.4.46"
   },
   {
     "files": {

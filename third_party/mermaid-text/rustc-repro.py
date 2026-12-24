@@ -3,7 +3,7 @@
 
 Cargo's default metadata includes local package identity and flag paths. Source
 path remapping alone therefore does not reproduce relocated LTO output. This
-wrapper is used only by build-mermaid.py, on its isolated, locked release graph.
+wrapper is used only by the Mermaid builders, on their locked release graphs.
 The recipe digest separates different patched source graphs; package/version,
 crate type, target and cfg distinguish the crates within that graph.
 """
