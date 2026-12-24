@@ -87,13 +87,13 @@ func (d limaDriver) List(ctx context.Context) ([]vmapi.Instance, error) {
 		for _, name := range names {
 			b, e := spaceconfig.LoadBootstrap(name)
 			if errors.Is(e, spaceconfig.ErrLegacySchema) {
-				return nil, errors.New("lima is required for a legacy space")
+				return nil, limaMissing(name)
 			}
 			if e != nil {
 				return nil, e
 			}
 			if b.VM.Backend == "" || b.VM.Backend == "lima" {
-				return nil, errors.New("lima is required for an existing space")
+				return nil, limaMissing(name)
 			}
 		}
 		homes, e := spaceconfig.LimaHomes()
@@ -114,6 +114,10 @@ func (d limaDriver) List(ctx context.Context) ([]vmapi.Instance, error) {
 		return nil, nil
 	}
 	return d.Client.List(ctx)
+}
+
+func limaMissing(space string) error {
+	return fmt.Errorf("space %s needs Lima: install it and put limactl on PATH", space)
 }
 
 func (d limaDriver) InteractiveShell(ctx context.Context, name string, args []string) *exec.Cmd {

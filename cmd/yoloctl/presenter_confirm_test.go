@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -271,6 +272,36 @@ func TestPresentedConfirmRefusal(t *testing.T) {
 	}
 	if err := presentedConfirmRefusal("dev", "box.exec", nil, runTarget{Name: "review", ID: testBoxID, Running: true, Privileged: true}, exec); err != nil {
 		t.Fatal("the confirmed privileged box:", err)
+	}
+}
+
+// Manage's Start and a command card share these refusals, so the ending fits
+// both: neither tells a person in Manage to click a chip.
+func TestStartRefusalsFitManageAndTheCard(t *testing.T) {
+	ordinary := runTarget{Name: "review", ID: testBoxID}
+	privileged := runTarget{Name: "review", ID: testBoxID, Privileged: true}
+	for _, tc := range []struct {
+		name  string
+		shown bool // the dialog said the start is privileged
+		now   runTarget
+		want  string
+	}{
+		{"privileged since", false, privileged, "dev/review now needs your confirmation first (starting a privileged box). Nothing was run; try again and confirm it"},
+		{"ordinary since", true, ordinary, "dev/review changed since you confirmed: no longer starting a privileged box. Nothing was run or removed; try again to decide on what it would do now"},
+	} {
+		claim, err := decodePresent(strings.TrimPrefix(manageStartClaim(controllerTarget{Space: "dev", DiskID: testDisk},
+			chatui.ManageStep{Kind: chatui.ManageStart, Box: "review", BoxID: testBoxID, Privileged: tc.shown}), presentEnv+"="))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if claim.Class == controller.PresentConfirm {
+			err = presentedConfirmRefusal("dev", "box.start", nil, tc.now, &controller.Present{Class: claim.Class, Warning: claim.Warning})
+		} else {
+			err = presentedRunRefusal("dev", "box.start", nil, tc.now, claim.BoxID)
+		}
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("%s: %v, want %s", tc.name, err, tc.want)
+		}
 	}
 }
 

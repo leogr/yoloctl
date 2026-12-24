@@ -1051,7 +1051,7 @@ func presentedConfirmRefusal(space, method string, flags map[string][]string, t 
 	}
 	if base, _ := withoutOther(p.Warning); !slices.Equal(presentWarning(method, flags, t), base) {
 		now := presentWarning(method, flags, t)
-		return fmt.Errorf("%s changed since you confirmed: %s. Nothing was run or removed; click the chip again to decide on what it would do now", where, warningChange(base, now))
+		return fmt.Errorf("%s changed since you confirmed: %s. Nothing was run or removed; try again to decide on what it would do now", where, warningChange(base, now))
 	}
 	return nil
 }
@@ -1071,7 +1071,7 @@ func presentedRunRefusal(space, method string, flags map[string][]string, t runT
 		for i, w := range now {
 			words[i] = warningWords[w]
 		}
-		return fmt.Errorf("%s now needs your confirmation first (%s). Nothing was run; click the chip again", where, strings.Join(words, ", "))
+		return fmt.Errorf("%s now needs your confirmation first (%s). Nothing was run; try again and confirm it", where, strings.Join(words, ", "))
 	}
 	return nil
 }

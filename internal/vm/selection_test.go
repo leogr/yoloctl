@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/vmapi"
@@ -53,8 +54,19 @@ func TestMissingLimaDoesNotHideExistingSpace(t *testing.T) {
 	if e = b.Save(); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = New().List(context.Background()); e == nil || !strings.Contains(e.Error(), "lima") {
+	const want = "space legacy needs Lima: install it and put limactl on PATH"
+	if _, e = New().List(context.Background()); e == nil || !strings.HasSuffix(e.Error(), want) {
 		t.Fatalf("hidden unavailable legacy runtime: %v", e)
+	}
+	dir, e := layout.SpaceBundleDir("legacy")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(dir, "space.yaml"), []byte("schema_version: 2\n"), 0o600); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = New().List(context.Background()); e == nil || !strings.HasSuffix(e.Error(), want) {
+		t.Fatalf("hidden space of an earlier schema: %v", e)
 	}
 }
 func TestReadDoesNotCreateHostState(t *testing.T) {

@@ -144,6 +144,9 @@ func TestReviewedChatEnrollmentCLISelectsInvitations(t *testing.T) {
 				if tc.reused && !strings.Contains(err.Error(), "chat revoke "+memberID) {
 					t.Fatalf("wrong remedy: %v", err)
 				}
+				if want := "worker is already enrolled. To invite it, run yoloctl chat channel add --space work worker '#trial'"; tc.active && !tc.reused && err.Error() != want {
+					t.Fatalf("wrong remedy: %v, want %s", err, want)
+				}
 				return
 			}
 			if tc.innerLost {
@@ -178,6 +181,21 @@ func TestReviewedChatEnrollmentCLISelectsInvitations(t *testing.T) {
 				t.Fatalf("wrong observed invitation result: %s", &out)
 			}
 		})
+	}
+}
+
+// The worker's refusal names the space too: the command it advises runs as
+// printed.
+func TestAlreadyEnrolledNamesTheSpaceForEachChannel(t *testing.T) {
+	room := &managedchat.Room{Schema: managedchat.LiveAccessRoomSchema, Channels: []managedchat.Channel{
+		{ID: managedchat.NewID(), Name: "#space", AIRCID: "865b5771-fc77-43f6-8ca6-146aec047692"},
+		{ID: managedchat.NewID(), Name: "#trial", AIRCID: "9a96836b-d47f-41b6-9d35-384be18ba450"},
+	}}
+	err := alreadyEnrolledInvitations(room, "work", "worker", []string{room.Channels[0].ID, room.Channels[1].ID})
+	want := "worker is already enrolled. To invite it, run yoloctl chat channel add --space work worker '#space'\n" +
+		"worker is already enrolled. To invite it, run yoloctl chat channel add --space work worker '#trial'"
+	if err == nil || err.Error() != want {
+		t.Fatalf("%v, want %s", err, want)
 	}
 }
 

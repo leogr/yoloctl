@@ -161,7 +161,7 @@ func preflightEnrollmentInvites(ctx context.Context, store managedchat.Store, ro
 	}
 	if enrolled {
 		if len(request.Channels) != 0 {
-			return work, alreadyEnrolledInvitations(room, name, request.Channels)
+			return work, alreadyEnrolledInvitations(room, store.Space, name, request.Channels)
 		}
 		return work, nil
 	}
@@ -196,15 +196,14 @@ func preflightEnrollmentInvites(ctx context.Context, store managedchat.Store, ro
 	return work, nil
 }
 
-//nolint:staticcheck // ST1005: the approved invitation remedy is a complete sentence.
-func alreadyEnrolledInvitations(room *managedchat.Room, box string, ids []string) error {
+func alreadyEnrolledInvitations(room *managedchat.Room, space, box string, ids []string) error {
 	var remedies []error
 	for _, id := range ids {
 		ch, err := room.ActiveChannel(id)
 		if err != nil {
 			return err
 		}
-		remedies = append(remedies, fmt.Errorf("%s is already enrolled. To invite it, run yoloctl chat channel add %s '%s'.", box, box, ch.Name))
+		remedies = append(remedies, fmt.Errorf("%s is already enrolled. To invite it, run yoloctl chat channel add --space %s %s '%s'", box, space, box, ch.Name))
 	}
 	return errors.Join(remedies...)
 }

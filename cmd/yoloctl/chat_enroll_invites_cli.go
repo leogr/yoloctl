@@ -120,7 +120,7 @@ func runReviewedChatEnrollment(cmd *cobra.Command, box string, selected []string
 			}
 		}
 		if active != "" {
-			return asUserError(alreadyEnrolledInvitations(&managedchat.Room{Schema: managedchat.LiveAccessRoomSchema, Channels: catalog.Channels}, box, request.Channels))
+			return asUserError(alreadyEnrolledInvitations(&managedchat.Room{Schema: managedchat.LiveAccessRoomSchema, Channels: catalog.Channels}, target.Space, box, request.Channels))
 		}
 		for flag, value := range map[string]string{"expect-channel": reviewed[0].ChannelID, "expect-airc-id": reviewed[0].AIRCID} {
 			if want, _ := cmd.Flags().GetString(flag); cmd.Flags().Changed(flag) && (len(reviewed) != 1 || value != want) {
