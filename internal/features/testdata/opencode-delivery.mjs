@@ -380,13 +380,16 @@ try {
   // subscriber that already runs goes on, and its own end is still reported.
   const silent = join(store, "silent");
   const asked = async count => (await readFile(silent, "utf8")).length >= count;
+  // The client may be asked before the subscriber, started beside it, registers.
+  const registered = () => eventually(() => readFile(join(store, "consumer"), "utf8").then(JSON.parse, () => undefined),
+    "a restore did not start its subscriber");
   await writeFile(choice, JSON.stringify({ root, directory: stage }));
   await writeFile(silent, "");
   const patient = await launch(root);
   const quiet = notices.length;
   await patient.foreground(root);
   await eventually(() => asked(2), "a restore did not ask a silent client again");
-  const waiting = JSON.parse(await readFile(join(store, "consumer"), "utf8")).pid;
+  const waiting = (await registered()).pid;
   await unlink(silent);
   await eventually(async () => JSON.parse(await readFile(receipt, "utf8")).pid === waiting, "a restore did not listen once the client answered");
   assert.equal(notices.length, quiet, "a restore reported a silent client");
@@ -396,7 +399,7 @@ try {
   const ended = await launch(root);
   await ended.foreground(root);
   await eventually(() => asked(1), "a restore did not ask the client");
-  process.kill(JSON.parse(await readFile(join(store, "consumer"), "utf8")).pid, "SIGKILL");
+  process.kill((await registered()).pid, "SIGKILL");
   await eventually(() => notices.length > quiet, "a subscriber that ended while it registered was not reported");
   assert.match(notices.at(-1), /^AIRC listening was not restored in ses_working\. The AIRC subscriber ended before arming \(signal SIGKILL\)/);
   await unlink(silent);
