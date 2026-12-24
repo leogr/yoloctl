@@ -6,10 +6,11 @@ Guest container stack verified on `fcd4a112bc26c8316d9ecf9c0e216a5fee9c0f22`
 and accompanying changes.
 
 [FACT] Firecracker assembly pins Ubuntu's `ca-certificates`
-20260816ubuntu0.24.04.1 by SHA-256. That release distrusts emSign ECC Root CA -
-G3 (LP: #2171507). Assembly runs no package scripts. It first drops the base
-image's Mozilla certificates, generated links and bundle, refusing local CAs
-and unmanaged store entries. After extraction it regenerates
+20261130ubuntu0.24.04.1 by SHA-256. That release distrusts emSign Root CA - G1
+(LP: #2174409) and no longer ships emSign ECC Root CA - G3. Assembly runs no
+package scripts. It first drops the base image's Mozilla certificates, generated
+links and bundle, refusing local CAs and unmanaged store entries. After
+extraction it regenerates
 `/etc/ca-certificates.conf`, one `.pem` link and bundle entry per packaged
 certificate, and OpenSSL subject-hash links, as a fresh installation would.
 A store that still holds emSign ECC Root CA - G3 or AAA Certificate Services
@@ -69,7 +70,7 @@ boxes change only through an explicit rebuild/recreate.
 
 ## Sources
 
-1. <a id="source-1"></a> [Ubuntu changes](https://launchpad.net/ubuntu/+archive/primary/+files/ca-certificates_20260816ubuntu0.24.04.1_source.changes) — noble-security upload, G3 blacklist and Mozilla 2.90.
+1. <a id="source-1"></a> [Ubuntu changes](https://launchpad.net/ubuntu/+archive/primary/+files/ca-certificates_20261130ubuntu0.24.04.1_source.changes) — noble-security upload, G1 blacklist and Mozilla 2.94.
 2. <a id="source-2"></a> [Runtime pins](../../assets/vm/firecracker/runtime-pins.json#L2-L5) — `ca-certificates.deb` URL and SHA-256.
 3. <a id="source-3"></a> [Trust store](../../internal/firecracker/truststore_linux.go#L54) — `distrustedRoots`, `dropManagedCertificates` at L65, `rebuildTrustStore` at L91, `opensslSubjectHash` at L225.
 4. <a id="source-4"></a> [Assembly order](../../internal/firecracker/assemble_linux.go#L710-L723) — drop before package extraction, regenerate after.
@@ -92,7 +93,7 @@ boxes change only through an explicit rebuild/recreate.
 21. <a id="source-21"></a> [Forced rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L226) — `runRebuild`.
 22. <a id="source-22"></a> [Refresh notice](../../cmd/yoloctl/image.go#L126).
 23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L3275-L3304).
-24. <a id="source-24"></a> [Ubuntu source package](https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ca-certificates/20260816ubuntu0.24.04.1/ca-certificates_20260816ubuntu0.24.04.1.tar.xz) — `update-ca-certificates` and maintainer scripts (sha256 f592cceb…).
+24. <a id="source-24"></a> [Ubuntu source package](https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ca-certificates/20261130ubuntu0.24.04.1/ca-certificates_20261130ubuntu0.24.04.1.tar.xz) — `update-ca-certificates` and maintainer scripts (sha256 42e724f3…).
 25. <a id="source-25"></a> [AIRC rc.6 verifier](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L1407-L1410) — rustls-webpki version/checksum.
 26. <a id="source-26"></a> [AIRC rc.6 roots](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L2077-L2080) — webpki-roots version/checksum.
 27. <a id="source-27"></a> [AIRC rc.6 distrust controls](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/tests/tls_verifier.rs#L11-L135) — fixed time, supplied anchors, unrelated trust and root removal.

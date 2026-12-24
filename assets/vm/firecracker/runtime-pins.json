@@ -1,7 +1,7 @@
 {
   "ca-certificates.deb": {
-    "url": "https://launchpad.net/ubuntu/+archive/primary/+files/ca-certificates_20260816ubuntu0.24.04.1_all.deb",
-    "sha256": "8a0a754aaafed72cc8efb8c1731808133284a84fbfc76a4fcc73fce9e01b4187"
+    "url": "https://launchpad.net/ubuntu/+archive/primary/+files/ca-certificates_20261130ubuntu0.24.04.1_all.deb",
+    "sha256": "6feae1120bdccd6ed2c8895b965f83868e6d9bbe02ea95a37c1546ac86608364"
   },
   "fuse3.deb": {
     "url": "https://archive.ubuntu.com/ubuntu/pool/main/f/fuse3/fuse3_3.14.0-5build1_amd64.deb",

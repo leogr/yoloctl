@@ -92,9 +92,9 @@ if [ "$1" = install ]; then printf installed > "$TEST_PACKAGE_STATE"; fi
 	}
 }
 
-// The patched noble release (LP: #2171507) and its neighbors, ordered as
+// The patched noble release (LP: #2174409) and its neighbors, ordered as
 // `dpkg --compare-versions` orders them.
-const caMinimum = "20260816ubuntu0.24.04.1"
+const caMinimum = "20261130ubuntu0.24.04.1"
 
 var caVersions = []string{"20240203", "20260601~24.04.1", caMinimum, "20270101~24.04.1"}
 

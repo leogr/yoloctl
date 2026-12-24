@@ -97,9 +97,9 @@ provision:
     # repeating apt/network work when all runtime dependencies are installed.
     # The pinned image ships an older CA package. An apt upgrade lets its
     # package scripts regenerate /etc/ssl/certs, keeping local CAs and
-    # deselections; this release distrusts emSign ECC Root CA - G3
-    # (LP: #2171507).
-    ca_minimum=20260816ubuntu0.24.04.1
+    # deselections; this release distrusts emSign Root CA - G1
+    # (LP: #2174409).
+    ca_minimum=20261130ubuntu0.24.04.1
     ca_current() {
       dpkg-query -W -f='${Version}' ca-certificates 2>/dev/null || true
     }
