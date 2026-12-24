@@ -22,7 +22,7 @@ require (
 	github.com/diskfs/go-diskfs v1.9.4
 	github.com/distribution/reference v0.6.0
 	github.com/klauspost/compress v1.21.0
-	github.com/lima-vm/go-qcow2reader v0.7.1
+	github.com/lima-vm/go-qcow2reader v0.8.0
 	github.com/mattn/go-runewidth v0.0.30
 	github.com/mdlayher/vsock v1.2.1
 	github.com/moby/buildkit v0.31.2

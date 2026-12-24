@@ -405,7 +405,7 @@
     },
     {
       "module": "github.com/lima-vm/go-qcow2reader",
-      "version": "v0.7.1",
+      "version": "v0.8.0",
       "files": [
         {
           "path": "LICENSE",
@@ -417,8 +417,8 @@
           "copyright_statements": []
         }
       ],
-      "source": "https://proxy.golang.org/github.com/lima-vm/go-qcow2reader/@v/v0.7.1.zip",
-      "archive_sha256": "3c7aea2ab6d17895821a99ba34611cc12b4147bb5828e5c1a82146e401589509",
+      "source": "https://proxy.golang.org/github.com/lima-vm/go-qcow2reader/@v/v0.8.0.zip",
+      "archive_sha256": "97e64cd60c9f0379afac4686fbe0d7e9575c5bb6e0807ef18dc1d427e80270b8",
       "source_spdx": [],
       "notice_files": []
     },
