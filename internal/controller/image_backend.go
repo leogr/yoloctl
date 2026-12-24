@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -84,6 +85,24 @@ func canonicalImage(ref string) (string, error) {
 	return reference.TagNameOnly(n).String(), nil
 }
 
+// newRegistryTransport drops containerd's limit of 30 seconds for an answer:
+// a slow registry is waited for until the caller stops.
+var newRegistryTransport = func() *http.Transport {
+	transport := docker.DefaultHTTPTransport(nil)
+	transport.ResponseHeaderTimeout = 0
+	return transport
+}
+
+// newRegistryResolver is containerd's default resolver with that transport.
+// Its sign-in uses Go's default client, which has no such limit.
+func newRegistryResolver() remotes.Resolver {
+	return docker.NewResolver(docker.ResolverOptions{Hosts: docker.ConfigureDefaultRegistries(
+		docker.WithClient(&http.Client{Transport: newRegistryTransport()}),
+		docker.WithAuthorizer(docker.NewDockerAuthorizer()),
+		docker.WithPlainHTTP(docker.MatchLocalhost),
+	)})
+}
+
 // Resolve is read-only. A missing external base is resolved at its registry;
 // BuildKit later pulls the exact digest, never the mutable name again.
 func (b *NativeImageBackend) Resolve(ctx context.Context, ref string) (string, string, error) {
@@ -101,7 +120,7 @@ func (b *NativeImageBackend) Resolve(ctx context.Context, ref string) (string, s
 	if !errdefs.IsNotFound(err) {
 		return "", "", err
 	}
-	_, d, err := docker.NewResolver(docker.ResolverOptions{}).Resolve(ctx, name)
+	_, d, err := newRegistryResolver().Resolve(ctx, name)
 	if err != nil {
 		return "", "", err
 	}
@@ -480,7 +499,7 @@ func (b *NativeImageBackend) pullPrivate(ctx context.Context, r ImageRecipe, p I
 		return PinnedImage{}, err
 	}
 	result := PinnedImage{JobID: p.JobID, Reference: p.PreparedRef, Digest: r.BaseDigest, Lease: lease.ID}
-	resolver := privatePullResolver{Resolver: docker.NewResolver(docker.ResolverOptions{}), source: source, name: name, target: digest.Digest(r.BaseDigest)}
+	resolver := privatePullResolver{Resolver: newRegistryResolver(), source: source, name: name, target: digest.Digest(r.BaseDigest)}
 	image, err := b.Containerd.Pull(leases.WithLease(ctx, lease.ID), source, cd.WithResolver(resolver), cd.WithPullUnpack)
 	if err != nil {
 		return result, err
@@ -577,7 +596,7 @@ func (b *NativeImageBackend) ResolveRemote(ctx context.Context, ref string) (str
 	if err != nil {
 		return "", "", err
 	}
-	_, desc, err := docker.NewResolver(docker.ResolverOptions{}).Resolve(ctx, name)
+	_, desc, err := newRegistryResolver().Resolve(ctx, name)
 	if err != nil {
 		return "", "", err
 	}
