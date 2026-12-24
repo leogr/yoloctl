@@ -739,9 +739,9 @@
     },
     {
       "module": "golang.org/x/mod",
-      "version": "v0.42.0",
-      "source": "https://proxy.golang.org/golang.org/x/mod/@v/v0.42.0.zip",
-      "archive_sha256": "2770e372e42c30dd498d63bb094fe257edfad6882c611f8e0d82925feac159f3",
+      "version": "v0.43.0",
+      "source": "https://proxy.golang.org/golang.org/x/mod/@v/v0.43.0.zip",
+      "archive_sha256": "11b3093d75f4fccd371a6f87f8739eb61671b293ad1e8fa1f33ba5d9206fb717",
       "source_spdx": [],
       "files": [
         {
@@ -2641,9 +2641,9 @@
     },
     {
       "module": "golang.org/x/net",
-      "version": "v0.62.0",
-      "source": "https://proxy.golang.org/golang.org/x/net/@v/v0.62.0.zip",
-      "archive_sha256": "50e869800f4921e910eb6550369f937c7187d130a7f7f78a26ef9b589a7071a6",
+      "version": "v0.63.0",
+      "source": "https://proxy.golang.org/golang.org/x/net/@v/v0.63.0.zip",
+      "archive_sha256": "e155ed7fbcd5c8b799daca68c0a7bdf31eb793bda052eda207d1faf25863fffc",
       "source_spdx": [],
       "files": [
         {
@@ -2683,9 +2683,9 @@
     },
     {
       "module": "golang.org/x/text",
-      "version": "v0.44.0",
-      "source": "https://proxy.golang.org/golang.org/x/text/@v/v0.44.0.zip",
-      "archive_sha256": "e51c60a7d121a493048b1638023983ce183bd5d70df1db495423ce1415663202",
+      "version": "v0.45.0",
+      "source": "https://proxy.golang.org/golang.org/x/text/@v/v0.45.0.zip",
+      "archive_sha256": "548fc71c2caac7220b40ec9df5dd11f66f75879f9e27e674804825fb008521a0",
       "source_spdx": [],
       "files": [
         {
@@ -2725,9 +2725,9 @@
     },
     {
       "module": "golang.org/x/tools",
-      "version": "v0.52.0",
-      "source": "https://proxy.golang.org/golang.org/x/tools/@v/v0.52.0.zip",
-      "archive_sha256": "90b2a941aa5f2fe87564b8e38c3f03796de2e3597b7f4c52a9a6a53201b32c48",
+      "version": "v0.53.0",
+      "source": "https://proxy.golang.org/golang.org/x/tools/@v/v0.53.0.zip",
+      "archive_sha256": "8709a234f7409f076fe077d6ff68952202a7a238b7212d094458efe988e7861c",
       "source_spdx": [],
       "files": [
         {
