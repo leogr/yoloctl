@@ -87,5 +87,5 @@ jobs:
           # Pinned (not `latest`) so CI matches local `make lint` and a new
           # golangci-lint release can't silently break an unrelated push.
           # Bump deliberately, together with the locally installed binary.
-          version: v2.14.0
+          version: v2.16.0
           args: ./...

@@ -7,6 +7,13 @@ linters:
   default: standard
   enable:
     - misspell
+  exclusions:
+    rules:
+      # Since 2.15 errcheck also reports a bare receive from an error channel.
+      # Here that only waits for the sender to finish.
+      - linters: [errcheck]
+        text: '^Error return value is not checked$'
+        source: '<-'
 
 formatters:
   enable:
