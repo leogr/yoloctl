@@ -73,7 +73,9 @@ smoke_require_allowed_egress() {
 # policy: a host name gets a policy DNS mapping only when a policy grants it
 # (docs/digests/policy-dns.md), so a mapping published for HOST and PORT plus
 # BINARY denied there with reason transparent_tcp_policy_denied shows the
-# program was refused on a granted endpoint. An expired mapping
+# program was refused on a granted endpoint. OpenShell v0.1.13 writes
+# "[policy:- engine:opa]" between the destination and the reason; earlier
+# versions write nothing there. An expired mapping
 # (transparent_tcp_mapping_denied) says nothing about the policy and does not
 # match. Returns 0 when found, so callers can wait for the asynchronous log.
 smoke_denied_egress() {
@@ -84,7 +86,8 @@ smoke_denied_egress() {
 	printf '%s\n' "$logs" | grep -F "CONFIG:PUBLISHED Policy DNS mapped ${host} " |
 		grep -E "ports=([0-9]+,)*${port}([ ,]|$)" >/dev/null &&
 		printf '%s\n' "$logs" | grep -F "NET:OPEN DENIED ${binary}(" |
-		grep -F -- ") -> ${host}:${port} [reason:transparent_tcp_policy_denied]" >/dev/null
+		grep -F -- ") -> ${host}:${port} [" |
+		grep -F "[reason:transparent_tcp_policy_denied]" >/dev/null
 }
 
 # Any policy denial of BINARY, in either log form, for checks that a program

@@ -405,24 +405,32 @@ esac
                    "ports=443 mapping_id=2d9c8f60-155d-4801-9691-a2e221bc18de")
         denied = ("21:39:23  warning: space>box: ocsf: NET:OPEN DENIED /usr/bin/curl(0) -> "
                   "api.anthropic.com:443 [reason:transparent_tcp_policy_denied]")
+        # OpenShell v0.1.13 names the policy and engine before the reason.
+        named = denied.replace(" [reason:", " [policy:- engine:opa] [reason:")
         args = ("anthropic", "/usr/bin/curl", "api.anthropic.com")
-        for logs in (mapping + "\n" + denied,
+        for logs in (mapping + "\n" + denied, mapping + "\n" + named,
                      mapping.replace("ports=443", "ports=80,443") + "\n" + denied,
                      "binary '/usr/bin/curl' not allowed in policy 'anthropic'"):
             with self.subTest(logs=logs):
                 result = self.run_common("smoke_denied_egress", logs, *args)
                 self.assertEqual(result.returncode, 0, result.stderr)
-        expired = denied.replace("transparent_tcp_policy_denied", "transparent_tcp_mapping_denied")
-        for logs in ("", denied, mapping, mapping + "\n" + expired,
-                     mapping + "\n" + denied.replace("/usr/bin/curl", "/usr/bin/node"),
-                     mapping.replace("api.anthropic.com", "other.example") + "\n" + denied,
-                     mapping.replace("ports=443", "ports=8443") + "\n" + denied,
-                     mapping + "\n" + denied.replace(":443", ":8443"),
-                     mapping + "\n" + denied.replace("DENIED", "ALLOWED"),
-                     "binary '/usr/bin/curl' not allowed in policy 'other'"):
-            with self.subTest(logs=logs):
-                result = self.run_common("smoke_denied_egress", logs, *args)
-                self.assertNotEqual(result.returncode, 0)
+        for denied in (denied, named):
+            expired = denied.replace("transparent_tcp_policy_denied", "transparent_tcp_mapping_denied")
+            other_binary = denied.replace("/usr/bin/curl", "/usr/bin/node")
+            other_host = denied.replace("api.anthropic.com", "other.example")
+            for logs in ("", denied, mapping, mapping + "\n" + expired,
+                         mapping + "\n" + other_binary, mapping + "\n" + other_host,
+                         # Program, address and reason count only in one line.
+                         "\n".join((mapping, expired, other_binary, other_host)),
+                         mapping.replace("api.anthropic.com", "other.example") + "\n" + denied,
+                         mapping.replace("ports=443", "ports=8443") + "\n" + denied,
+                         mapping + "\n" + denied.replace(":443", ":8443"),
+                         mapping + "\n" + denied.replace(":443", ":4430"),
+                         mapping + "\n" + denied.replace("DENIED", "ALLOWED"),
+                         "binary '/usr/bin/curl' not allowed in policy 'other'"):
+                with self.subTest(logs=logs):
+                    result = self.run_common("smoke_denied_egress", logs, *args)
+                    self.assertNotEqual(result.returncode, 0)
 
     def test_policy_denied_finds_a_refused_binary_in_either_form(self):
         # go-modules: curl must be refused and the go binary never.
@@ -430,8 +438,10 @@ esac
                 "proxy.golang.org:443 [reason:transparent_tcp_policy_denied]")
         go_now = curl.replace("/usr/bin/curl", "/usr/local/go/bin/go")
         go_older = "binary '/usr/local/go/bin/go' not allowed in policy 'go-modules'"
+        go_named = go_now.replace(" [reason:", " [policy:- engine:opa] [reason:")
         go_expired = go_now.replace("transparent_tcp_policy_denied", "transparent_tcp_mapping_denied")
         for logs, denied in ((curl, False), (curl + "\n" + go_now, True),
+                             (curl + "\n" + go_named, True),
                              (curl + "\n" + go_older, True), (curl + "\n" + go_expired, False)):
             with self.subTest(logs=logs):
                 result = self.run_common("smoke_policy_denied", logs, "/usr/local/go/bin/go")
