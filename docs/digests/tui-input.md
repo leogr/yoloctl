@@ -171,6 +171,6 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L2210-L2218) — `View` uses the selected or attached space and current tab title.
 36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L470) — `View` formats its title using `opts.Space`.
 37. <a id="source-37"></a> [Space view window title](../../internal/tui/spaceview/model.go#L733) — `View` formats its title using `opts.Space`.
-38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L464-L489) — `callControllerTerminal` passes `req.Space` to `RunAttached`.
+38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L466-L491) — `callControllerTerminal` passes `req.Space` to `RunAttached`.
 39. <a id="source-39"></a> [Tab completion](../../internal/tui/tui.go#L2051-L2102) — `matchCandidates`; `TestPaletteOffersOnlyNamesItsLineCarries`; `completePalette` asks `askCompletion`; `tabCompletionMsg` applies only to its line; `TestTabCompletionRunsOffTheUpdateLoop` in palette_tab_async_test.go.
 40. <a id="source-40"></a> [Host palette cursor](../../internal/tui/tui.go#L2368-L2400) — `hostCursor` maps the edit point to displayed cells (`TestBughuntF4PaletteCursorFollowsWideText` and `TestPaletteCursorFollowsWindowedText` in `palette_cursor_test.go`).

@@ -110,9 +110,9 @@ replacement. Each worker uses a private catalog snapshot from two matching
 inventories of the read-only host catalog directories. It skips hidden files,
 such as an editor's lock, and refuses symlinks with visible `.yaml` names. If
 the local box editor exits with an error or the edited copy cannot be read, the
-client retains a remaining regular file and reports its path without
-dispatching an apply. Account editor local failures still remove the temporary
-copy. [9](#source-9) [10](#source-10) [11](#source-11) [47](#source-47)
+client dispatches no apply. It retains a remaining regular file that differs
+from the original and reports its path. Account editor local failures still
+remove the temporary copy. [9](#source-9) [10](#source-10) [11](#source-11) [47](#source-47)
 
 [FACT] The worker lazily shares one custom capability load across effective-set
 additions and OCI folder grant calculations. Install planning lazily shares one
@@ -229,10 +229,10 @@ this test seam does not change server authorization. [19](#source-19)
 39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 40. <a id="source-40"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
-41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L447) — `callControllerTerminal`.
+41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L449) — `callControllerTerminal`.
 42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L121-L140) — `checkControllerSpace`.
 43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L385-L461) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L189–L210), `drainSource` (L492–L533), `pollableDup` (L557–L575).
 44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L351-L385) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).
 45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 46. <a id="source-46"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.
-47. <a id="source-47"></a> [Local editor recovery](../../cmd/yoloctl/controller_client.go#L321-L385) — `editThroughController`; `controller_edit_recovery_test.go`.
+47. <a id="source-47"></a> [Local editor recovery](../../cmd/yoloctl/controller_client.go#L321-L393) — `editThroughController`; `controller_edit_recovery_test.go`.

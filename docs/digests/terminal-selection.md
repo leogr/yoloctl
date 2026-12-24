@@ -100,7 +100,7 @@ word. An absent or invalid terminal identity adds no assignments.
 12. <a id="source-12"></a> [Codex local_settings.rs at rust-v0.162.1](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/tui/src/local_settings.rs#L200) — automatic copy preferences.
 13. <a id="source-13"></a> [Codex terminal detection at rust-v0.162.1](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/terminal-detection/src/lib.rs#L248) — terminal environment detection.
 14. <a id="source-14"></a> [identity.go](../../internal/termio/identity.go#L5) — bounded metadata and confined child argv.
-15. <a id="source-15"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L519) — host request metadata.
+15. <a id="source-15"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L521) — host request metadata.
 16. <a id="source-16"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1264-L1272) — `sessionTerminalIdentity`, used for the holder argv at L815.
 17. <a id="source-17"></a> [controller_view_test.go](../../cmd/yoloctl/controller_view_test.go#L104) — wire preservation and control rejection.
 18. <a id="source-18"></a> [identity_test.go](../../internal/termio/identity_test.go#L10) — literal argv execution.

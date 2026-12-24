@@ -69,6 +69,8 @@ func TestControllerEditLocalFailureRecovery(t *testing.T) {
 		{name: "box-edited-copy-exceeds-document-limit", method: "box.edit", editorExit: "0", wantError: tooLarge, data: oversized, retain: true},
 		{name: "box-editor-removes-copy-then-fails", method: "box.edit", editorExit: "7", wantError: "exit status 7", data: changed, removeCopy: true},
 		{name: "box-editor-removes-copy-before-read", method: "box.edit", editorExit: "0", wantError: "no such file or directory", data: changed, removeCopy: true},
+		{name: "box-editor-fails-without-a-change", method: "box.edit", editorExit: "1", wantError: "exit status 1", data: []byte("name: fixture\n")},
+		{name: "box-editor-never-starts", method: "box.edit", editorExit: "0", wantError: "no such file or directory", missingEditor: true},
 		{name: "account-editor-exits-nonzero-after-writing", method: "account.edit", editorExit: "7", wantError: "exit status 7", data: []byte("name: fixture\n")},
 		{name: "account-edited-copy-exceeds-document-limit", method: "account.edit", editorExit: "0", wantError: tooLarge, data: oversized},
 		{name: "account-editor-never-starts", method: "account.edit", editorExit: "0", wantError: "no such file or directory", missingEditor: true},

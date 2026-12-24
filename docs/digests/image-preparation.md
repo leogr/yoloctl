@@ -196,7 +196,7 @@ application replies retain the normal fence contract.
 8. <a id="source-8"></a> [receipts.go](../../internal/controller/receipts.go#L1) — recovery and eviction.
 9. <a id="source-9"></a> [holds.go](../../internal/controller/holds.go#L1) — image overlap and abandonment.
 10. <a id="source-10"></a> [controller_storage.go](../../cmd/yoloctl/controller_storage.go#L1) — preflight worker.
-11. <a id="source-11"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L715) — `callWithImageRetry`, interactive retry.
+11. <a id="source-11"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L717) — `callWithImageRetry`, interactive retry.
 12. <a id="source-12"></a> [recipe.go](../../internal/imagejob/recipe.go#L1) — canonical copied inputs.
 13. <a id="source-13"></a> [image_channel.go](../../internal/controller/image_channel.go#L1) — private transport.
 14. <a id="source-14"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1) — lifecycle preflight.
