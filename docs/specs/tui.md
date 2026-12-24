@@ -589,6 +589,8 @@ chrome; `--passthrough` is an explicit compatibility option. Private inherited
 channels separate native state from command output. These modes share query
 ownership and remain interactive. The CLI owns process signals; frontend
 cancellation restores terminal settings and reporting modes before returning.
+A view gives the terminal back only when every question to it is answered, so no
+answer lands in the shell. [94](#source-94)
 After attachment ends, the completed view uses its own dimensions for the exit
 banner and subsequent local resizing.
 [10](#source-10) [11](#source-11)
@@ -678,7 +680,7 @@ the displayed timezone. [88](#source-88)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2862-L2930) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2863-L2931) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).
@@ -762,3 +764,4 @@ the displayed timezone. [88](#source-88)
 92. <a id="source-92"></a> [Saving a file from chat](../digests/chat-downloads.md).
 
 93. <a id="source-93"></a> [Markdown conformance](../digests/markdown-conformance.md).
+94. <a id="source-94"></a> [Open questions to the terminal](../digests/terminal-answers.md).

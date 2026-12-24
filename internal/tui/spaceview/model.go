@@ -23,6 +23,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
+	"github.com/leogr/yoloctl/internal/termgate"
 	"github.com/leogr/yoloctl/internal/tui/windowtitle"
 	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/pkg/prettylog"
@@ -476,7 +477,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.say("detached from "+msg.box+"; its session keeps running", false)
 		}
-		return m, tea.RequestWindowSize
+		return m, nil
 	case tea.KeyPressMsg:
 		return m.key(msg)
 	case tea.MouseMsg:
@@ -716,7 +717,7 @@ func (m *Model) attach(name string) tea.Cmd {
 		return nil
 	}
 	cmd := m.opts.AttachCmd(name)
-	return tea.ExecProcess(cmd, func(err error) tea.Msg { return attachedMsg{box: name, err: err} })
+	return termgate.ExecProcess(cmd, func(err error) tea.Msg { return attachedMsg{box: name, err: err} })
 }
 
 func (m *Model) View() tea.View {

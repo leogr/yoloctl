@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/termgate"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
@@ -315,7 +316,7 @@ func ResolveInitial(ctx context.Context, search *filelink.Search, input filelink
 	if len(result.Matches) > 1 {
 		m.picker = NewPicker(result.Matches)
 	}
-	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithoutSignalHandler()).Run()
+	_, err := termgate.NewProgram(m, nil, nil, tea.WithContext(ctx), tea.WithoutSignalHandler()).Run()
 	if err != nil {
 		return filelink.Target{}, false, err
 	}

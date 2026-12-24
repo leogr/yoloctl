@@ -94,7 +94,7 @@ exit. Its guest audit is not a graphical-terminal oracle. [10](#source-10)
 12. <a id="source-12"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L239-L257) — `PassthroughHandler.vt` publishes `.full_reset` and `.soft_reset`.
 13. <a id="source-13"></a> [passthrough_test.go](../../internal/terminal/passthrough_test.go#L50-L71) — `TestPassthroughPreservesOrdinaryDisplayAndInputModes`, a stream ending in `CSI ! p` passes unchanged.
 14. <a id="source-14"></a> [Pane composition](../../internal/tui/panes/compose.go#L61) — `ComposeWithFollowRows` and `renderRow`.
-15. <a id="source-15"></a> [Host View](../../internal/tui/tui.go#L2118) — split and undivided display copies.
+15. <a id="source-15"></a> [Host View](../../internal/tui/tui.go#L2119) — split and undivided display copies.
 16. <a id="source-16"></a> [Display decoder](../../third_party/ultraviolet/styled.go#L51) — `DisplayLines` and `printString`; `spliceRow` in internal/tui/pane_menu.go retains surviving cells.
 17. <a id="source-17"></a> [Fallback writer](../../third_party/ultraviolet/terminal_renderer.go#L1096) — `repaintUncertainCells`.
 18. <a id="source-18"></a> [Follow host fixtures](../../internal/tui/follow_vs16_test.go#L111) — physical columns, hit coordinates, popup and writer guards.

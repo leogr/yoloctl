@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
+	"github.com/leogr/yoloctl/internal/termgate"
 )
 
 const (
@@ -19,7 +20,7 @@ const (
 // Reading never starts a VM.
 func Run(ctx context.Context, opts Options) error {
 	m := New(ctx, opts)
-	p := tea.NewProgram(m, tea.WithoutSignalHandler())
+	p := termgate.NewProgram(m, nil, nil, tea.WithoutSignalHandler())
 	retry := make(chan struct{}, 1)
 	m.retry = func() {
 		select {

@@ -200,7 +200,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 36. <a id="source-36"></a> [Prompt views](../../cmd/yoloctl/prompt_text_view.go#L14-L69) — `writePromptTextLine` and `observeShowPromptText`.
 37. <a id="source-37"></a> [Show views](../../cmd/yoloctl/agentbox.go#L580-L610) — tmpfs lines after the bind table; JSON `mountJSON` at L716-L815; `tmpfsMountLine` in mount_view.go.
 38. <a id="source-38"></a> [Inspect views](../../cmd/yoloctl/agentbox_inspect.go#L329-L339) — `inspectMount`; declaration and runtime rendering at L1114 and L1218; tests in tmpfs_mount_test.go.
-39. <a id="source-39"></a> [Palette value matching](../../internal/tui/tui.go#L2051) — `matchCandidates`, shared by displayed suggestions and the delayed Tab. Regression in `palette_equals_completion_test.go`.
+39. <a id="source-39"></a> [Palette value matching](../../internal/tui/tui.go#L2052) — `matchCandidates`, shared by displayed suggestions and the delayed Tab. Regression in `palette_equals_completion_test.go`.
 40. <a id="source-40"></a> [Host completion scope](../../cmd/yoloctl/completion_host_scope_test.go#L21) — running audit space selection, operator and box-filter controls, actual equals completion protocol, native worker workdir projection.
 41. <a id="source-41"></a> [Catalog references](../../cmd/yoloctl/catalog.go#L407-L454) — `boxReferrers`.
 42. <a id="source-42"></a> [internal/firecracker/driver_linux.go](../../internal/firecracker/driver_linux.go#L44-L55) — `ListForDisplay`; `TestSpaceListShowsAnUnreadableSpaceBesideTheOthers`.

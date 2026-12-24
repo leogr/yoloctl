@@ -89,7 +89,7 @@ No live VM calibration is recorded here.
 6. <a id="source-6"></a> [collect.go](../../internal/spacetelemetry/collect.go#L19-L25) — shared deadline and reader bound; `Target` at L30-L39, container ID at L105, unread counters at L212-L245, `ptys` at L248-L294.
 7. <a id="source-7"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L199-L240) — `Container`, `Unavailable`, `PTY`, `PTYCounters`.
 8. <a id="source-8"></a> [activity.go](../../internal/spacetelemetry/activity.go#L19-L239) — thresholds, `DefaultInterval`, `boxActivity.observe`, `busyPair`, `ActivityTracker`; space view's use in data.go `applySample`; chat's `TelemetryInterval` in chatui/telemetry.go.
-9. <a id="source-9"></a> [model.go](../../internal/tui/spaceview/model.go#L294-L310) — `staleAfter`, `sampleCurrent`, `Model.activity`; stall check at L456-L458.
+9. <a id="source-9"></a> [model.go](../../internal/tui/spaceview/model.go#L295-L311) — `staleAfter`, `sampleCurrent`, `Model.activity`; stall check at L457-L459.
 10. <a id="source-10"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1160-L1196) — `statePill`; hover details in `hint`; `ActiveTone` in theme.go L79-L140.
 11. <a id="source-11"></a> [popup.go](../../internal/tui/spaceview/popup.go#L411-L414) — help legend.
 12. <a id="source-12"></a> [stats_test.go](../../internal/session/stats_test.go#L42) — holder counter, admission and bound tests.

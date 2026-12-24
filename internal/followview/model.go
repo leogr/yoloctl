@@ -23,6 +23,7 @@ import (
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/linkview"
 	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/termgate"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/vmapi"
@@ -1775,7 +1776,7 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.Wrap != nil {
 		model = opts.Wrap(m)
 	}
-	p := tea.NewProgram(model, programOptions(ctx, os.Getenv)...)
+	p := termgate.NewProgram(model, nil, nil, programOptions(ctx, os.Getenv)...)
 	if opts.Relay != nil {
 		opts.Relay(p.Send)
 	}

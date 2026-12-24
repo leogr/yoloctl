@@ -27,6 +27,7 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/mermaid"
+	"github.com/leogr/yoloctl/internal/termgate"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
@@ -315,7 +316,8 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		defer cancel()
 		model = &standaloneChatDownloads{Model: model, ctx: downloadCtx, policy: downloadPolicy, read: writeChatArtifactForSave}
 	}
-	s.program = tea.NewProgram(model, chatProgramOptions(cmd.InOrStdin(), cmd.OutOrStdout(), os.Getenv)...)
+	program := termgate.NewProgram(model, cmd.InOrStdin(), cmd.OutOrStdout(), chatProgramOptions(os.Getenv)...)
+	s.program = program.Program
 	if standalone != nil {
 		standalone.send = s.program.Send
 	}
@@ -336,7 +338,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		case <-programDone:
 		}
 	}()
-	_, err = s.program.Run()
+	_, err = program.Run()
 	if standalone != nil {
 		standalone.close(cmd.OutOrStdout()) // free this view's image on the host terminal
 	}
@@ -1186,7 +1188,7 @@ func chatAttacher(space string, requests *os.File) func(chatui.AttachTarget) tea
 		}
 		c := exec.Command(self, argv()...)
 		c.Env = viewChildEnv()
-		return tea.ExecProcess(c, func(err error) tea.Msg {
+		return termgate.ExecProcess(c, func(err error) tea.Msg {
 			if err != nil {
 				return chatui.ActionResultMsg{Err: errors.New("attach " + t.Box + ": " + err.Error())}
 			}
@@ -1417,8 +1419,8 @@ func chatViewMessage(m chatstream.Message, channel string, header chatstream.Hea
 // chatProgramOptions starts the chat program; inside the TUI it draws for
 // the host's color depth when that is lower than the tab's
 // (termio.HostColorsEnv).
-func chatProgramOptions(in io.Reader, out io.Writer, getenv func(string) string) []tea.ProgramOption {
-	options := []tea.ProgramOption{tea.WithoutSignalHandler(), tea.WithInput(in), tea.WithOutput(out)}
+func chatProgramOptions(getenv func(string) string) []tea.ProgramOption {
+	options := []tea.ProgramOption{tea.WithoutSignalHandler()}
 	if profile, ok := termio.HostColorProfile(getenv); ok {
 		options = append(options, tea.WithColorProfile(profile))
 	}

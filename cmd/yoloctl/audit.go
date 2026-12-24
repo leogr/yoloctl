@@ -15,13 +15,13 @@ import (
 	"runtime"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/audit"
 	"github.com/leogr/yoloctl/internal/auditui"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/termgate"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
@@ -532,7 +532,7 @@ func runAuditView(cmd *cobra.Command, _ []string) error {
 	_, color := prettylog.DecideColor(cmd.OutOrStdout(), settings.Color, os.Getenv, writerIsTerminal)
 	model := auditui.New(cmd.Context(), target.Space, fetch).WithColor(color).WithVerbosity(settings.Verbosity)
 	defer func() { _ = model.Close() }()
-	_, err = tea.NewProgram(model, tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	_, err = termgate.NewProgram(model, cmd.InOrStdin(), cmd.OutOrStdout()).Run()
 	return err
 }
 

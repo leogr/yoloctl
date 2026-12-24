@@ -133,7 +133,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L352) — typed internal views.
 6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L121-L140) — `checkControllerSpace`.
 7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L268-L294) — reads are admitted without active-work accounting.
-8. <a id="source-8"></a> [run.go](../../internal/tui/spaceview/run.go#L20-L78) — `Run`, `keepConnected`.
+8. <a id="source-8"></a> [run.go](../../internal/tui/spaceview/run.go#L21-L79) — `Run`, `keepConnected`.
 9. <a id="source-9"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L27-L267) — frame types, limits and decoder.
 10. <a id="source-10"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L29-L84) — cadences, telemetry inventory and the holder stats attempt (managed room at L216, launch evidence at L209–L212, shared plans at L185–L199) and `streamTelemetry` (L277-L307); `telemetryBoxes` in plan_share.go starts each inventory's live-read allowance.
 11. <a id="source-11"></a> [data.go](../../internal/tui/spaceview/data.go#L1) — host rates, history and transitions.
@@ -142,7 +142,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L108-L173) — breakpoints and `render`.
 15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1346) — `yoloRow`; `chatRows` at L1020.
 16. <a id="source-16"></a> [canvas.go](../../internal/tui/spaceview/canvas.go#L1) — cell canvas and fitting.
-17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L611-L720) — `mouse`, `activateBox`, `attach`.
+17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L612-L721) — `mouse`, `activateBox`, `attach`.
 18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L31-L110) — request handler and validation.
 19. <a id="source-19"></a> [session.go](../../internal/tui/term/session.go#L126) — request channel for a tab child.
 20. <a id="source-20"></a> [tabrequest.go](../../internal/termio/tabrequest.go#L19-L281) — request wire format.
@@ -153,7 +153,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 25. <a id="source-25"></a> [tabrequest_test.go](../../internal/tui/term/tabrequest_test.go#L1) — PTY child request test.
 26. <a id="source-26"></a> [completion.go](../../cmd/yoloctl/completion.go#L91) — running-space completion.
 27. <a id="source-27"></a> [layout.go](../../internal/tui/spaceview/layout.go#L182) — `titleBar`, warnings and row fitting; `summaryChips` L640, `frameTop` L848, `vmLabel` L881, legend in `gauges`.
-28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L246-L255) — `agentIcon` two-column slot.
+28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L247-L256) — `agentIcon` two-column slot.
 
 29. <a id="source-29"></a> [Shared visual helpers](../../internal/tui/spaceview/visual.go#L9) — `ChatIcon`.
 30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L599) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.

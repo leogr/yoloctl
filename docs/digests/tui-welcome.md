@@ -52,14 +52,14 @@ token, the filled command uses `.` in the same directory. [2](#source-2)
 
 ## Sources
 
-1. <a id="source-1"></a> [TUI lifecycle](../../internal/tui/tui.go#L257-L310) — `Run`.
+1. <a id="source-1"></a> [TUI lifecycle](../../internal/tui/tui.go#L258-L311) — `Run`.
 2. <a id="source-2"></a> [Welcome model](../../internal/tui/welcome.go#L66) — `syncWelcome`, `makeWelcomeTip`, `welcomeRows`.
-3. <a id="source-3"></a> [TUI update](../../internal/tui/tui.go#L1080-L1157) — scheduling and reply handling.
+3. <a id="source-3"></a> [TUI update](../../internal/tui/tui.go#L1081-L1158) — scheduling and reply handling.
 4. <a id="source-4"></a> [Welcome observation](../../cmd/yoloctl/tui_welcome.go#L25-L67) — host bootstrap and read paths.
 5. <a id="source-5"></a> [Version ordering](../../cmd/yoloctl/tui_welcome.go#L115-L130) — `olderWelcomeRelease`.
 6. <a id="source-6"></a> [Box and chat observation](../../cmd/yoloctl/tui_welcome.go#L132) — `welcomeBoxStatus`; the `WelcomeChatMove` tip in `makeWelcomeTip` (internal/tui/welcome.go L162-L163).
 7. <a id="source-7"></a> [Welcome mouse interaction](../../internal/tui/welcome_mouse.go#L24-L116) — hit testing, click to fill and drag to copy.
 8. <a id="source-8"></a> [Palette editor](../../internal/tui/palette/palette.go#L122-L135) — `Submit` and whitespace tokenization.
 9. <a id="source-9"></a> [Complete space listing](../../internal/spaceconfig/spaceconfig.go#L181) — `ListStrict`.
-10. <a id="source-10"></a> [Host clipboard](../../internal/tui/tui.go#L356) — `osc52HostMsg` applies the clipboard setting.
+10. <a id="source-10"></a> [Host clipboard](../../internal/tui/tui.go#L357) — `osc52HostMsg` applies the clipboard setting.
 11. <a id="source-11"></a> [Created-space follow](../../internal/tui/space_follow.go#L1) — `followCreated` and `acceptSpaceSwitch` set `saveDefault`.

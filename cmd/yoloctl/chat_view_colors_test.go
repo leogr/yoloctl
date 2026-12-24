@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/leogr/yoloctl/internal/termgate"
 	"github.com/leogr/yoloctl/internal/termio"
 )
 
@@ -38,7 +39,7 @@ func TestChatProgramUsesTheHostColors(t *testing.T) {
 			return ""
 		}
 		var got colorprofile.Profile
-		if _, err := tea.NewProgram(profileProbe{&got}, chatProgramOptions(bytes.NewReader(nil), &bytes.Buffer{}, getenv)...).Run(); err != nil {
+		if _, err := termgate.NewProgram(profileProbe{&got}, bytes.NewReader(nil), &bytes.Buffer{}, chatProgramOptions(getenv)...).Run(); err != nil {
 			t.Fatal(err)
 		}
 		if got != c.want {

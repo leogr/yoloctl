@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/activityui"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/termgate"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
@@ -101,7 +102,7 @@ yoloctl space operation SPACE prints the same records as JSON for scripts.
 			defer runtime.KeepAlive(view)
 			_, color := prettylog.DecideColor(cmd.OutOrStdout(), prettylog.ColorAuto, os.Getenv, writerIsTerminal)
 			model := activityui.New(activityui.Options{Space: target.Space, Operation: operation, Host: !target.Operator, Color: color})
-			program := tea.NewProgram(model, tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout()))
+			program := termgate.NewProgram(model, cmd.InOrStdin(), cmd.OutOrStdout())
 			ctx, cancel := context.WithCancel(cmd.Context())
 			defer cancel()
 			streamed := make(chan struct{})

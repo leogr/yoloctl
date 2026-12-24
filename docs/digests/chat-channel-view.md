@@ -176,7 +176,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L810-L2354) — `Update`, `submit`, `slashCommand`.
 4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L179) — `channelRail`.
 5. <a id="source-5"></a> [Panel navigation](../../internal/chatui/panel_focus.go#L1) — `panelItems`, `keepPanelCursor`, `focusPanel`, `panelKey`, `panelFollow`, `openPanelItem`; `channelRail` in roster.go; `TestRestyleCtrlGMovesToThePanel`.
-6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L364-L1019) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
+6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L366-L1021) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
 7. <a id="source-7"></a> [Host regressions](../../cmd/yoloctl/chat_view_test.go#L135-L198) — catalog identities/members and channel events.
 8. <a id="source-8"></a> [Topic wire regression](../../cmd/yoloctl/chat_topic_wire_test.go#L27) — `TestChatTopicCommandsReachWireThroughHostAndRelay`.
 9. <a id="source-9"></a> [Driver actions](../../internal/chatstream/channel_events.go#L40) — `action` refuses a topic field outside `topic-set` and encodes `topic-clear` as empty text.
@@ -189,7 +189,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 
 15. <a id="source-15"></a> [Mode and DTO](../../cmd/yoloctl/chat_catalog.go#L73) — fixed desired/observed mode, desired DTO and captured diagnostics.
 16. <a id="source-16"></a> [Rendering](../../internal/chatui/roster.go#L74) — `panelTop`: unobserved output and separate observed-pending wording under the channels.
-17. <a id="source-17"></a> [View wiring](../../cmd/yoloctl/chat_view.go#L50) — default/single/observed refresh and pre-JOIN route, local correlation and errors.
+17. <a id="source-17"></a> [View wiring](../../cmd/yoloctl/chat_view.go#L51) — default/single/observed refresh and pre-JOIN route, local correlation and errors.
 18. <a id="source-18"></a> [Desired-read tests](../../cmd/yoloctl/chat_catalog_test.go#L44) — mode routing, coalescing, finite framing and stale-action refusal.
 19. <a id="source-19"></a> [UI discriminator](../../internal/chatui/channels.go#L400) — `CatalogMsg`, `catalog`, clearing stale applied proof.
 20. <a id="source-20"></a> [UI regressions](../../internal/chatui/catalog_unobserved_test.go#L8) — unobserved transitions and refresh ownership.
@@ -201,7 +201,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 
 24. <a id="source-24"></a> [Inventory production](../../cmd/yoloctl/space_telemetry_chat.go#L208) — `chatPresence.room`.
 25. <a id="source-25"></a> [Model hint](../../internal/chatui/telemetry.go#L74) — `catalogHint`.
-26. <a id="source-26"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L862) — `refreshCatalogRead`.
+26. <a id="source-26"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L864) — `refreshCatalogRead`.
 27. <a id="source-27"></a> [Missing presence regression](../../cmd/yoloctl/space_telemetry_chat_test.go#L443) — `TestInventoryAdvertisesDesiredRoomEvenWhenPresenceIsUnavailable`: desired generation even when presence is unavailable.
 28. <a id="source-28"></a> [Model hint regression](../../internal/chatui/catalog_hint_test.go#L10) — matching room, newer generation and live link.
 29. <a id="source-29"></a> [Admission regression](../../cmd/yoloctl/chat_refresh_order_test.go#L203) — busy read, failure, ordinary recovery and link replacement.

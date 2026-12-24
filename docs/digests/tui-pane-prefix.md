@@ -87,6 +87,6 @@ narrow sizes, the idle legend and standalone. PTY tests skip without `fs.pty.all
 7. <a id="source-7"></a> [Tab picker](../../internal/tui/tab_picker.go#L1-L265) — `tabPicker`, `checkPicker`, `pickerOverlay`, `pickerKey`, `pickerClick`.
 8. <a id="source-8"></a> [Layout and input tests](../../internal/tui/panes/layout_test.go#L129-L176) — `TestKeyboardResizeKeepsNestedMinimum`, `TestFocusNextAndSwap`; `TestPrefixPaneKeys` in pane_input_test.go.
 
-9. <a id="source-9"></a> [Early key routes](../../internal/tui/tui.go#L1359-L1388) — `Update` records keys consumed by browser, space picker, close popup and chrome drag. `consumeKey` in internal/tui/pane_prefix.go applies the same modifier and child-owner rule as the prefix. `TestHeldDialogKeyStaysConsumed` in internal/tui/dialog_key_repeat_test.go and `TestConfirmPopupListScrolls` in confirm_close_test.go.
+9. <a id="source-9"></a> [Early key routes](../../internal/tui/tui.go#L1360-L1389) — `Update` records keys consumed by browser, space picker, close popup and chrome drag. `consumeKey` in internal/tui/pane_prefix.go applies the same modifier and child-owner rule as the prefix. `TestHeldDialogKeyStaysConsumed` in internal/tui/dialog_key_repeat_test.go and `TestConfirmPopupListScrolls` in confirm_close_test.go.
 
-10. <a id="source-10"></a> [Standalone keys](../../internal/tui/attach.go#L60-L108) — `attachedKey`; `TestHeldStandaloneBrowserEscapeStaysConsumed` in internal/tui/dialog_key_repeat_test.go. Checked on `79dadfe73870` with this change.
+10. <a id="source-10"></a> [Standalone keys](../../internal/tui/attach.go#L61-L109) — `attachedKey`; `TestHeldStandaloneBrowserEscapeStaysConsumed` in internal/tui/dialog_key_repeat_test.go. Checked on `79dadfe73870` with this change.

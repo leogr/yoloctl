@@ -35,6 +35,7 @@ import (
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/logging/logtheme"
 	"github.com/leogr/yoloctl/internal/session"
+	"github.com/leogr/yoloctl/internal/termgate"
 	"github.com/leogr/yoloctl/internal/terminal"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/palette"
@@ -271,8 +272,8 @@ func Run(ctx context.Context, readWelcome func(context.Context, string) WelcomeS
 	m.postNotice(prettylog.KindWarn, fallback)
 	defer m.resetHostMouse(os.Stdout)
 	// runProgram owns context cancellation and graceful terminal cleanup.
-	p := tea.NewProgram(m, m.programOptions()...)
-	m.program = p
+	p := termgate.NewProgram(m, nil, nil, m.programOptions()...)
+	m.program = p.Program
 	m.console = term.NewConsole(24, 80, cfg.ScrollbackLines, m.wake)
 	defer func() { _ = m.console.Close() }()
 	m.console.SetOSC52Handler(m.handleOSC52Output)
@@ -315,7 +316,7 @@ func Run(ctx context.Context, readWelcome func(context.Context, string) WelcomeS
 // without joining the read loop. Its own signal handler can also deadlock on a
 // QuitMsg send after that cancellation. Callers disable that second handler;
 // Quit uses the normal event loop and Tea's bounded wait for input cleanup.
-func runProgram(ctx context.Context, p *tea.Program) error {
+func runProgram(ctx context.Context, p *termgate.Program) error {
 	done := make(chan struct{})
 	defer close(done)
 	go func() {

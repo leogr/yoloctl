@@ -102,7 +102,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L53) — `observeMembers`, `addPresence`, `presenceRows`; `TestConnectingWritesNoAwayLine` in restyle_fable_review_test.go.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1388) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L464) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
-5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L605-L1185) — `reconnect`, `loadAgents`, `resolveAttachFrom`, `chatAttacher`.
+5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L607-L1187) — `reconnect`, `loadAgents`, `resolveAttachFrom`, `chatAttacher`.
 6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L51-L281) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
 7. <a id="source-7"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
 8. <a id="source-8"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.

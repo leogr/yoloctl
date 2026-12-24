@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/config"
+	"github.com/leogr/yoloctl/internal/termgate"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/term"
 )
@@ -32,8 +33,8 @@ func RunAttached(ctx context.Context, signals <-chan int, space string, args []s
 	m.imageRegistry = chatimage.NewRegistry(m.imageLedger)
 	defer m.resetHostMouse(os.Stdout)
 	// runProgram owns context cancellation and graceful terminal cleanup.
-	p := tea.NewProgram(m, m.programOptions()...)
-	m.program = p
+	p := termgate.NewProgram(m, nil, nil, m.programOptions()...)
+	m.program = p.Program
 	m.console = term.NewConsole(24, 80, cfg.ScrollbackLines, m.wake)
 	defer func() { _ = m.console.Close() }()
 	m.console.SetOSC52Handler(m.handleOSC52Output)
