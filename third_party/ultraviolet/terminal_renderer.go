@@ -994,20 +994,20 @@ func lineUnchanged(a, b Line) bool {
 func (s *TerminalRenderer) paintLine(newbuf *RenderBuffer, y int, force bool) {
 	oldDrift, oldUncertain := s.lineWidthRisk(s.curbuf.Line(y))
 	newDrift, newUncertain := s.lineWidthRisk(newbuf.Line(y))
-	drift := oldDrift || newDrift
-	repaint := drift || oldUncertain || newUncertain
+	repaint := oldDrift || newDrift || oldUncertain || newUncertain
 	force = force || y > 0 && s.overrun == y
 	s.markDrift(y, newbuf.Height(), repaint)
 	// A drift-prone row is repainted rather than diffed, but one that matches
 	// the model and that this render did not disturb (see
 	// [TerminalRenderer.damage]) is already on screen as is. Without this,
-	// every touched row holding a wide cell is rewritten on every frame. An
-	// uncertain row is, since its first repaint may have misplaced a mark.
-	if repaint && !newUncertain && !force && (y >= len(s.damaged) || !s.damaged[y]) && lineUnchanged(s.curbuf.Line(y), newbuf.Line(y)) {
+	// every touched row holding a wide cell is rewritten on every frame.
+	if repaint && !force && (y >= len(s.damaged) || !s.damaged[y]) && lineUnchanged(s.curbuf.Line(y), newbuf.Line(y)) {
 		return
 	}
 	switch {
-	case drift && !s.flags.Contains(tGraphemeWidth):
+	case newDrift && !s.flags.Contains(tGraphemeWidth):
+		// The old row doesn't count, it is erased first: without autowrap a
+		// terminal can drop a mark in the last column.
 		s.noWrapLine = true
 		_, _ = s.buf.WriteString(ansi.ResetModeAutoWrap)
 		s.repaintLine(newbuf, y, newUncertain)

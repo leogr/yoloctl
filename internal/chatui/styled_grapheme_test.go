@@ -337,10 +337,10 @@ func TestRowBelowAnOverrunIsRestored(t *testing.T) {
 	}
 }
 
-// A row that replaces wide cells is first painted with autowrap off, where the
-// terminal can drop an accent at the right edge. The next frame puts it right,
-// so the writer must not skip such a row although it matches the model.
-func TestDroppedAccentIsRestoredByTheNextFrame(t *testing.T) {
+// Without autowrap a terminal can drop a mark in the last column. A row that
+// only used to hold wide characters must not be written like that, since
+// Bubble Tea doesn't touch an unchanged row again in the next frame.
+func TestAccentIsKeptAfterWideCharacters(t *testing.T) {
 	const width, accented = 10, "hello    e\u0301"
 	vt, err := terminal.New(2, width, 0, nil)
 	if err != nil {
@@ -357,12 +357,12 @@ func TestDroppedAccentIsRestoredByTheNextFrame(t *testing.T) {
 		screen.Clear()
 		uv.NewStyledString(text).Draw(screen, screen.Bounds())
 		paintGraphemeGrid(t, r, &out, vt, screen.RenderBuffer)
-	}
-	lines, err := vt.Lines(false, true, 0, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if lines[0] != accented {
-		t.Fatalf("the terminal shows %q, want %q", lines[0], accented)
+		lines, err := vt.Lines(false, true, 0, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimRight(lines[0], " "); got != text {
+			t.Fatalf("the terminal shows %q, want %q", got, text)
+		}
 	}
 }

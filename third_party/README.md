@@ -47,9 +47,11 @@ SOS share the same guard.
 The writer repaints dirty rows with width-sensitive graphemes. It can
 restore columns at the end of cleared padding that can absorb the possible
 extra advance. The existing lower-right grapheme write remains available.
-Upstream skips a dirty row that matches the model; the patch keeps that to rows
-whose width is certain. With autowrap on, a cluster the terminal measures wider
-can run into the next row, so the patch writes that row again whatever it holds.
+With autowrap on, a cluster the terminal measures wider can run into the next
+row, so the patch writes that row again whatever it holds. Upstream also
+switches autowrap off for a row that only used to hold wide characters, and a
+terminal can then drop a mark in the last column; the patch looks at the new
+row only.
 [styled_grapheme_test.go](../internal/chatui/styled_grapheme_test.go) checks the
 output in the pinned Ghostty grid in both negotiated width modes.
 

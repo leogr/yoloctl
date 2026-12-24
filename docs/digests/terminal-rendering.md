@@ -60,9 +60,10 @@ characters. A fixed-size per-renderer cache reuses rune classifications.
 For the tested width modes, an absolute cursor position can
 recover the intended columns once the row presents enough cleared blanks
 to absorb the possible extra advance. A row that matches the model is skipped
-unless it holds such cells itself or the row above may have run into it. The
-corner write retains the accent of a lower-right grapheme. A tight gap can
-leave a suffix displaced, and unknown cursor motion prevents a mid-row correction.
+unless the row above may have run into it. Autowrap is off only while a row that
+itself holds wide cells is written, since a mark in the last column can get lost
+then. The corner write retains the accent of a lower-right grapheme. A tight gap
+can leave a suffix displaced, and unknown cursor motion prevents a mid-row correction.
 [29](#source-29) [30](#source-30)
 
 [FACT] Typed input and replies share an asynchronous PTY queue, bounded to
