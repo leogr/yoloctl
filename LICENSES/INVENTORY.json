@@ -2051,7 +2051,7 @@
     },
     {
       "module": "github.com/secure-systems-lab/go-securesystemslib",
-      "version": "v0.11.0",
+      "version": "v0.11.1",
       "files": [
         {
           "path": "LICENSE",
@@ -2065,8 +2065,8 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/github.com/secure-systems-lab/go-securesystemslib/@v/v0.11.0.zip",
-      "archive_sha256": "bcc6c768b802666b5ad3aea122e15b34049655e5e8934c1e2a3e65b1fb59e692",
+      "source": "https://proxy.golang.org/github.com/secure-systems-lab/go-securesystemslib/@v/v0.11.1.zip",
+      "archive_sha256": "d7329cfb01e5957fd7d3703b8ef584bb69b01095a0f78f62a3dc9ffa410e1b9b",
       "source_spdx": [],
       "notice_files": []
     },
