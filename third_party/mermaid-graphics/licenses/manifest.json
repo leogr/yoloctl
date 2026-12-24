@@ -57,11 +57,11 @@
   {
     "files": {
       "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
-      "LICENSE-MIT": "0dd882e53de11566d50f8e8e2d5a651bcf3fabee4987d70f306233cf39094ba7"
+      "LICENSE-MIT": "ab499c75a0f0da8e0fe83bf9ba3a27e5c39705310f07107c6c66b69958d2401c"
     },
     "license": "MIT OR Apache-2.0",
     "name": "base64",
-    "version": "0.22.1"
+    "version": "0.23.1"
   },
   {
     "files": {
@@ -81,6 +81,16 @@
     "license": "Zlib OR Apache-2.0 OR MIT",
     "name": "bytemuck",
     "version": "1.25.2"
+  },
+  {
+    "files": {
+      "LICENSE-APACHE": "e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb",
+      "LICENSE-MIT": "9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2",
+      "LICENSE-ZLIB": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
+    },
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "name": "bytemuck_derive",
+    "version": "1.12.1"
   },
   {
     "files": {
@@ -137,6 +147,51 @@
   },
   {
     "files": {
+      "LICENSE-APACHE": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+      "LICENSE-MIT": "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e"
+    },
+    "license": "Apache-2.0 OR MIT",
+    "name": "fearless_simd",
+    "version": "1.3.0"
+  },
+  {
+    "files": {
+      "LICENSE-APACHE": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+      "LICENSE-MIT": "0a5015477f046db66bbdf180b5fe37210206a06cd18f272a922039855f19263d"
+    },
+    "license": "Apache-2.0 OR MIT",
+    "name": "filtra",
+    "version": "0.1.1"
+  },
+  {
+    "files": {
+      "LICENSE-APACHE": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+      "LICENSE-MIT": "0a5015477f046db66bbdf180b5fe37210206a06cd18f272a922039855f19263d"
+    },
+    "license": "Apache-2.0 OR MIT",
+    "name": "filtra_core",
+    "version": "0.1.1"
+  },
+  {
+    "files": {
+      "LICENSE-APACHE": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+      "LICENSE-MIT": "0a5015477f046db66bbdf180b5fe37210206a06cd18f272a922039855f19263d"
+    },
+    "license": "Apache-2.0 OR MIT",
+    "name": "filtra_kernels",
+    "version": "0.1.1"
+  },
+  {
+    "files": {
+      "LICENSE-APACHE": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+      "LICENSE-MIT": "0a5015477f046db66bbdf180b5fe37210206a06cd18f272a922039855f19263d"
+    },
+    "license": "Apache-2.0 OR MIT",
+    "name": "filtra_types",
+    "version": "0.1.1"
+  },
+  {
+    "files": {
       "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
       "LICENSE-MIT": "025436edff4cfcdde17a5811fdea78892d8482efd1abdec5a17872d07a4f2112"
     },
@@ -154,6 +209,23 @@
   },
   {
     "files": {
+      "LICENSE": "b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744"
+    },
+    "license": "Zlib",
+    "name": "foldhash",
+    "version": "0.2.0"
+  },
+  {
+    "files": {
+      "LICENSE-APACHE": "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0",
+      "LICENSE-MIT": "7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427"
+    },
+    "license": "MIT OR Apache-2.0",
+    "name": "font-types",
+    "version": "0.12.7"
+  },
+  {
+    "files": {
       "LICENSE": "59a1fdac3bd550043599bd159fd70f09a1108c2b09e3751d39b11e1ff8e51f00"
     },
     "license": "MIT",
@@ -162,11 +234,20 @@
   },
   {
     "files": {
-      "LICENSE": "436637bd4909fde7e14c899e9ff2cdd440b5968df12d431f1651f11db19bc2ef"
+      "LICENSE": "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2",
+      "LICENSE-UNICODE": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+    },
+    "license": "MIT",
+    "name": "harfrust",
+    "version": "0.16.2"
+  },
+  {
+    "files": {
+      "LICENSE": "fa0d694967d5c279e70a5c7b7e4b9929e4c1c8c1b8506998e66fc2f1547b200a"
     },
     "license": "MIT",
     "name": "imagesize",
-    "version": "0.14.0"
+    "version": "0.15.0"
   },
   {
     "files": {
@@ -324,6 +405,15 @@
   },
   {
     "files": {
+      "LICENSE-APACHE": "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0",
+      "LICENSE-MIT": "7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427"
+    },
+    "license": "MIT OR Apache-2.0",
+    "name": "read-fonts",
+    "version": "0.47.0"
+  },
+  {
+    "files": {
       "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
       "LICENSE-MIT": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
     },
@@ -356,7 +446,7 @@
     },
     "license": "Apache-2.0 OR MIT",
     "name": "resvg",
-    "version": "0.47.0"
+    "version": "0.51.0"
   },
   {
     "files": {
@@ -374,14 +464,6 @@
     "license": "MIT OR Apache-2.0",
     "name": "roxmltree",
     "version": "0.21.3"
-  },
-  {
-    "files": {
-      "LICENSE": "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2"
-    },
-    "license": "MIT",
-    "name": "rustybuzz",
-    "version": "0.20.1"
   },
   {
     "files": {
@@ -448,6 +530,15 @@
   },
   {
     "files": {
+      "LICENSE-APACHE": "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0",
+      "LICENSE-MIT": "7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427"
+    },
+    "license": "MIT OR Apache-2.0",
+    "name": "skrifa",
+    "version": "0.50.0"
+  },
+  {
+    "files": {
       "LICENSE": "6cec81441b2ab2b5090954c1fb5d0bcca81b86487b5849061fa8952d20ef67d4"
     },
     "license": "Zlib",
@@ -462,6 +553,15 @@
     "license": "MIT OR Apache-2.0",
     "name": "smallvec",
     "version": "1.16.6"
+  },
+  {
+    "files": {
+      "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "LICENSE-MIT": "5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7"
+    },
+    "license": "MIT OR Apache-2.0",
+    "name": "stable_deref_trait",
+    "version": "1.2.1"
   },
   {
     "files": {
@@ -488,6 +588,14 @@
     "license": "MIT OR Apache-2.0",
     "name": "syn",
     "version": "3.0.10"
+  },
+  {
+    "files": {
+      "LICENSE": "219920e865eee70b7dcfc948a86b099e7f4fe2de01bcca2ca9a20c0a033f2b59"
+    },
+    "license": "MIT",
+    "name": "synstructure",
+    "version": "0.14.0"
   },
   {
     "files": {
@@ -554,29 +662,11 @@
   {
     "files": {
       "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
-      "LICENSE-MIT": "59a1fdac3bd550043599bd159fd70f09a1108c2b09e3751d39b11e1ff8e51f00"
-    },
-    "license": "MIT/Apache-2.0",
-    "name": "unicode-bidi-mirroring",
-    "version": "0.4.0"
-  },
-  {
-    "files": {
-      "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
       "LICENSE-MIT": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
     },
     "license": "MIT OR Apache-2.0",
     "name": "unicode-bidi",
     "version": "0.3.18"
-  },
-  {
-    "files": {
-      "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
-      "LICENSE-MIT": "59a1fdac3bd550043599bd159fd70f09a1108c2b09e3751d39b11e1ff8e51f00"
-    },
-    "license": "MIT/Apache-2.0",
-    "name": "unicode-ccc",
-    "version": "0.4.0"
   },
   {
     "files": {
@@ -587,16 +677,6 @@
     "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
     "name": "unicode-ident",
     "version": "1.0.27"
-  },
-  {
-    "files": {
-      "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
-      "LICENSE-MIT": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0",
-      "LICENSE-UNICODE": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
-    },
-    "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
-    "name": "unicode-properties",
-    "version": "0.1.5"
   },
   {
     "files": {
@@ -623,7 +703,7 @@
     },
     "license": "Apache-2.0 OR MIT",
     "name": "usvg",
-    "version": "0.47.0"
+    "version": "0.51.0"
   },
   {
     "files": {
@@ -641,6 +721,38 @@
     "license": "MIT",
     "name": "xmlwriter",
     "version": "0.1.0"
+  },
+  {
+    "files": {
+      "LICENSE": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "license": "Unicode-3.0",
+    "name": "yoke-derive",
+    "version": "0.8.4"
+  },
+  {
+    "files": {
+      "LICENSE": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "license": "Unicode-3.0",
+    "name": "yoke",
+    "version": "0.8.4"
+  },
+  {
+    "files": {
+      "LICENSE": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "license": "Unicode-3.0",
+    "name": "zerofrom-derive",
+    "version": "0.1.8"
+  },
+  {
+    "files": {
+      "LICENSE": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "license": "Unicode-3.0",
+    "name": "zerofrom",
+    "version": "0.1.8"
   },
   {
     "files": {

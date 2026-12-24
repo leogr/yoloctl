@@ -7,6 +7,23 @@ use std::io::{self, Read, Write};
 
 const FONT: &[u8] = include_bytes!("../fonts/NotoSans-Regular.ttf");
 
+/// The embedded font is the only one, for every family, weight and character.
+struct EmbeddedFont;
+
+impl usvg::FontResolver for EmbeddedFont {
+    fn select_font(&self, _: &usvg::Font) -> Option<usvg::FontKey> {
+        Some(usvg::FontKey(0))
+    }
+
+    fn select_fallback(&self, _: char, _: &usvg::Font, _: &[usvg::FontKey]) -> Option<usvg::FontKey> {
+        None
+    }
+
+    fn load(&self, _: usvg::FontKey) -> Option<usvg::FontData> {
+        Some(usvg::FontData::new(FONT, 0))
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [width, height, scale, x, y, theme] = args.as_slice() else {
@@ -32,12 +49,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut svg_options = usvg::Options::default();
     svg_options.font_family = "Noto Sans".into();
-    svg_options.fontdb_mut().load_font_data(FONT.to_vec());
-    svg_options.image_href_resolver = usvg::ImageHrefResolver {
-        resolve_data: Box::new(|_, _, _| None),
-        resolve_string: Box::new(|_, _| None),
+    let resolvers = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _, _| None),
+            resolve_string: Box::new(|_, _, _| None),
+        },
+        font: &EmbeddedFont,
     };
-    let scene = usvg::Tree::from_str(&svg, &svg_options)?;
+    let scene = usvg::Tree::from_str(&svg, &svg_options, &resolvers)?;
     let size = scene.size();
     let fit = (f64::from(width) / f64::from(size.width()))
         .min(f64::from(height) / f64::from(size.height()));
