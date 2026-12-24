@@ -6,14 +6,28 @@ import (
 	"io/fs"
 	"os"
 
+	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 )
 
-type absentSpaceError struct{ name string }
+type absentSpaceError struct{ name, advice string }
 
-func (e absentSpaceError) Error() string { return fmt.Sprintf("space %q does not exist", e.name) }
+func (e absentSpaceError) Error() string {
+	return fmt.Sprintf("space %q does not exist%s", e.name, e.advice)
+}
 func (e absentSpaceError) Unwrap() error { return fs.ErrNotExist }
+
+// missingSpace names the way on for the space that commands use without a name.
+// "space use" can't change another name in --space, nor YOLOCTL_SPACE.
+func missingSpace(name string) error {
+	e := absentSpaceError{name: name}
+	space, source, err := config.ResolveSpace("", false)
+	if err == nil && space == name && source != config.SourceEnvironment {
+		e.advice = fmt.Sprintf(". Create it with yoloctl space create %s --workdir PATH --account NAME, or choose another one with yoloctl space use NAME.", name)
+	}
+	return asUserError(e)
+}
 
 func loadRequiredSpaceBootstrap(name string) (*spaceconfig.Bootstrap, error) {
 	boot, err := spaceconfig.LoadBootstrap(name)
@@ -33,7 +47,7 @@ func classifySpaceBootstrapError(name string, err error) error {
 	_, statErr := os.Lstat(dir)
 	switch {
 	case errors.Is(statErr, fs.ErrNotExist):
-		return asUserError(absentSpaceError{name: name})
+		return missingSpace(name)
 	case statErr != nil:
 		return statErr
 	default:
@@ -94,5 +108,5 @@ func requireSpaceRuntimeTarget(name string) error {
 			return err
 		}
 	}
-	return asUserError(absentSpaceError{name: name})
+	return missingSpace(name)
 }

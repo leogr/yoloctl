@@ -111,21 +111,33 @@ func TestNamedSpaceCommandsReportMissingSpace(t *testing.T) {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
 			out, err := executeSpaceLookupCLI(t, args...)
 			requireAbsentSpaceError(t, "work", err)
-			if err.Error() != `space "work" does not exist` || out != "" {
+			if err.Error() != `space "work" does not exist. Create it with yoloctl space create work --workdir PATH --account NAME, or choose another one with yoloctl space use NAME.` || out != "" {
 				t.Fatalf("unexpected absent-space result: %v, stdout %q", err, out)
 			}
 		})
 	}
 
-	t.Setenv("YOLOCTL_SPACE", "never-created")
-	_, err := executeSpaceLookupCLI(t, "box", "list")
+	// "space use" changes neither --space nor YOLOCTL_SPACE.
+	_, err := executeSpaceLookupCLI(t, "box", "list", "--space", "never-created")
 	requireAbsentSpaceError(t, "never-created", err)
+	if err.Error() != `space "never-created" does not exist` {
+		t.Errorf("for --space: %v", err)
+	}
+	t.Setenv("YOLOCTL_SPACE", "work")
+	_, err = executeSpaceLookupCLI(t, "box", "list")
+	requireAbsentSpaceError(t, "work", err)
+	if err.Error() != `space "work" does not exist` {
+		t.Errorf("for YOLOCTL_SPACE: %v", err)
+	}
 	t.Setenv("YOLOCTL_SPACE", "")
 	if err := (&config.Context{}).Save(); err != nil {
 		t.Fatal(err)
 	}
 	_, err = executeSpaceLookupCLI(t, "box", "list")
 	requireAbsentSpaceError(t, "default", err)
+	if err.Error() != `space "default" does not exist. Create it with yoloctl space create default --workdir PATH --account NAME, or choose another one with yoloctl space use NAME.` {
+		t.Errorf("without a space: %v", err)
+	}
 }
 
 func TestBoxCopyReportsMissingSourceSpace(t *testing.T) {

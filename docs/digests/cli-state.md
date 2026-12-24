@@ -12,13 +12,13 @@ existing declaration or runtime rather than rewriting it. [1](#source-1)
 [2](#source-2)
 
 [FACT] Host commands that need a named space report `space "NAME" does not
-exist` with exit status 1 when its local bundle is absent. A retained bundle
-with a missing declaration gets a recovery error. VM SSH and boot logs check
-local runtime metadata as well. Without a bootstrap they keep legacy Lima
-inspection and require recovery when Firecracker metadata remains. Host log
-filters can still select historical records for a destroyed space.
-[7](#source-7) [32](#source-32)
-[33](#source-33) [34](#source-34)
+exist` with exit status 1 when its local bundle is absent. For the space that
+the context pin or `default` selects, it also names `space create` and `space
+use`. A retained bundle with a missing declaration gets a recovery error. VM SSH
+and boot logs check local runtime metadata as well. Without a bootstrap they keep
+legacy Lima inspection and require recovery when Firecracker metadata remains.
+Host log filters can still select historical records for a destroyed space.
+[7](#source-7) [32](#source-32) [33](#source-33) [34](#source-34)
 
 [FACT] Box names match `^[a-zA-Z0-9][a-zA-Z0-9._-]{1,62}$`, retaining
 reserved-name exclusions and the 63-character cap. Other entity kinds retain
@@ -193,9 +193,9 @@ adding a new command. [3](#source-3) [11](#source-11)
 
 30. <a id="source-30"></a> [Space help initialization](../../cmd/yoloctl/main.go#L167) — `describeSpaceFlagHelp` and the pinned Cobra flag behavior.
 31. <a id="source-31"></a> [Help parity](../../cmd/yoloctl/main_test.go#L37) — client and worker help output, flag state and explicit `--help` execution.
-32. <a id="source-32"></a> [Named-space lookup](../../cmd/yoloctl/space_lookup.go#L13-L98) — user error, retained bundle recovery and VM metadata checks.
+32. <a id="source-32"></a> [Named-space lookup](../../cmd/yoloctl/space_lookup.go#L14-L112) — `missingSpace`, user error, retained bundle recovery and VM metadata checks.
 33. <a id="source-33"></a> [Host log selection](../../cmd/yoloctl/space.go#L57-L132) — historical filter and VM target selection.
-34. <a id="source-34"></a> [Missing-space CLI regressions](../../cmd/yoloctl/space_lookup_test.go#L66) — destroy, stale pin and environment selection.
+34. <a id="source-34"></a> [Missing-space CLI regressions](../../cmd/yoloctl/space_lookup_test.go#L66) — destroy, stale pin, `default`, flag and environment selection.
 35. <a id="source-35"></a> [Prompt classification](../../internal/boxstate/prompt_text.go#L14-L148) — `classifyPromptText` and `ObservePromptText`, verified at `df91933d7` and accompanying changes.
 36. <a id="source-36"></a> [Prompt views](../../cmd/yoloctl/prompt_text_view.go#L14-L69) — `writePromptTextLine` and `observeShowPromptText`.
 37. <a id="source-37"></a> [Show views](../../cmd/yoloctl/agentbox.go#L580-L610) — tmpfs lines after the bind table; JSON `mountJSON` at L716-L815; `tmpfsMountLine` in mount_view.go.
