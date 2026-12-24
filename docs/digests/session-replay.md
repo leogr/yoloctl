@@ -91,7 +91,7 @@ These tests do not establish a live-VM pass or graphical parity.
 4. <a id="source-4"></a> [view.go](../../internal/session/view.go#L229) — `attachView`, identity, snapshot and ordered event validation.
 5. <a id="source-5"></a> [Native snapshots](terminal-snapshots.md) — format, bounds, restoration and omitted resources.
 6. <a id="source-6"></a> [holder_client.go](../../internal/session/holder_client.go#L9) — per-viewer queue, deadlines and writer.
-7. <a id="source-7"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L238-L326) — native `PassthroughHandler` and bounded control publication.
+7. <a id="source-7"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L239-L327) — native `PassthroughHandler` and bounded control publication.
 8. <a id="source-8"></a> [passthrough_test.go](../../internal/terminal/passthrough_test.go#L11) — receiving-parser query suppression and byte-split UTF-8/control preservation.
 9. <a id="source-9"></a> [terminal_state.go](../../internal/session/terminal_state.go#L9) — evicted-prefix state, bell filter, replay and recovery.
 10. <a id="source-10"></a> [managed.go](../../internal/tui/term/managed.go#L153) — replica publication, canonical geometry and measured metadata.

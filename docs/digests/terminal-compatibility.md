@@ -60,7 +60,7 @@ and can restore the next column when the prefix permits repositioning without
 overwriting ink. [14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
 
 [FACT] The VS16 host fixtures draw real TUI frames through the fallback writer
-and check physical columns in the embedded Ghostty VT at `573c4a21`, with mode
+and check physical columns in the embedded Ghostty VT at `58deb5fb`, with mode
 2027 both enabled and disabled. They include a right-hand Follow pane, its
 divider and hit coordinates before and after a redraw and split move, and
 guards for styled spaces and Prepend ink. Native kitty and Ghostty checks
@@ -90,8 +90,8 @@ exit. Its guest audit is not a graphical-terminal oracle. [10](#source-10)
 8. <a id="source-8"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L179-L252) — `TestHostCompatibilityUnicodeCellsAndCursor`.
 9. <a id="source-9"></a> [frames_test.go](../../internal/tui/frames_test.go#L25-L53) — `TestViewCapturesCursorWithGrid`, concurrent coherent-frame assertions.
 10. <a id="source-10"></a> [attach-mixed.py](../../scripts/smoke/attach-mixed.py#L1) — PTY frontends, guest input/resize audit and completion checks.
-11. <a id="source-11"></a> [Ghostty Terminal.zig at the pinned revision](https://github.com/ghostty-org/ghostty/blob/573c4a21e02311ae87844af26b6a7a179f82858e/src/terminal/Terminal.zig#L5973-L6024) — `softReset`; the stream handler calls it for `.soft_reset` (`src/terminal/stream_terminal.zig` L754). The native patch does not touch it.
-12. <a id="source-12"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L238-L256) — `PassthroughHandler.vt` publishes `.full_reset` and `.soft_reset`.
+11. <a id="source-11"></a> [Ghostty Terminal.zig at the pinned revision](https://github.com/ghostty-org/ghostty/blob/58deb5fb92503433c9da25047f9e7932b0ef1a2c/src/terminal/Terminal.zig#L6006-L6057) — `softReset`; the stream handler calls it for `.soft_reset` (`src/terminal/stream_terminal.zig` L766). The native patch does not touch it.
+12. <a id="source-12"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L239-L257) — `PassthroughHandler.vt` publishes `.full_reset` and `.soft_reset`.
 13. <a id="source-13"></a> [passthrough_test.go](../../internal/terminal/passthrough_test.go#L50-L71) — `TestPassthroughPreservesOrdinaryDisplayAndInputModes`, a stream ending in `CSI ! p` passes unchanged.
 14. <a id="source-14"></a> [Pane composition](../../internal/tui/panes/compose.go#L61) — `ComposeWithFollowRows` and `renderRow`.
 15. <a id="source-15"></a> [Host View](../../internal/tui/tui.go#L2118) — split and undivided display copies.

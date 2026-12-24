@@ -82,12 +82,12 @@ parity in native Ghostty/Kitty. [4](#source-4) [5](#source-5)
 7. <a id="source-7"></a> [frame.go](../../internal/terminal/frame.go#L18-L96) — `Frame.GridStart` and visible history/grid coordinates.
 8. <a id="source-8"></a> [Ghostty configuration: mouse-shift-capture](https://ghostty.org/docs/config/reference#mouse-shift-capture) — host override semantics, consulted 2026-10-06.
 9. <a id="source-9"></a> [Ghostty XTSHIFTESCAPE](https://ghostty.org/docs/vt/csi/xtshiftescape) — application's request versus host policy, consulted 2026-10-06.
-10. <a id="source-10"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L570) — `yolo_vt_mouse` and the pinned native encoder.
+10. <a id="source-10"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L587) — `yolo_vt_mouse` and the pinned native encoder.
 11. <a id="source-11"></a> [xterm mouse tracking](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h2-Mouse-Tracking) — protocol byte definitions, consulted 2026-10-02.
 12. <a id="source-12"></a> [Native selection and explicit copy](terminal-selection.md) — local selection eligibility, text and host-copy boundary.
 13. <a id="source-13"></a> [native.patch](../../internal/terminal/wasm/native.patch#L25-L48) — native extra-button codes and the unsupported-button test.
 14. <a id="source-14"></a> [host_mouse.go](../../internal/tui/host_mouse.go#L10) — preference/gesture selection, serialized host commands and cleanup.
-15. <a id="source-15"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L639) — `inputReplay` Shift preference and continuation.
+15. <a id="source-15"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L656) — `inputReplay` Shift preference and continuation.
 16. <a id="source-16"></a> [reset.go](../../internal/termio/reset.go#L34) — session cleanup.
 17. <a id="source-17"></a> [host_mouse_test.go](../../internal/tui/host_mouse_test.go#L25) — delayed transitions, focus, real renderer and PTY input.
 18. <a id="source-18"></a> [terminal_state_test.go](../../internal/session/terminal_state_test.go#L29) — ring/chunk/continuation comparison of effective Shift state.

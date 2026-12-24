@@ -14,8 +14,8 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "internal/terminal/wasm"
-REVISION = "573c4a21e02311ae87844af26b6a7a179f82858e"
-SOURCE_SHA256 = "cf514fe054ed8abe849a0e136eb82e036fadeb7ed48f24127d85f801341c5642"
+REVISION = "58deb5fb92503433c9da25047f9e7932b0ef1a2c"
+SOURCE_SHA256 = "586c5b87bff4e93322cb84e98f4144cd8c2832ced068234d7e032a53b3499cad"
 ZIG_VERSION = "0.17.1"
 
 
@@ -56,7 +56,7 @@ def main():
         subprocess.run([
             zig, "build", "-Demit-lib-vt=true", "-Dtarget=wasm32-freestanding",
             "-Doptimize=ReleaseSmall", "-Dversion-string=1.4.1-dev-yoloctl",
-            "-Dlib-version-string=1.0.2", "--cache-dir", str(work / "cache"),
+            "-Dlib-version-string=1.1.0", "--cache-dir", str(work / "cache"),
         ], cwd=source, check=True)
         artifact = source / "zig-out/bin/ghostty-vt.wasm"
         metadata = {

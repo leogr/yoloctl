@@ -4,7 +4,7 @@ Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying change
 
 [FACT] Each terminal owns an isolated libghostty-vt WebAssembly instance under
 wazero; its compiled core may come from an on-disk cache ([terminal core compile cache](terminal-core-cache.md)). The embedded artifact pins
-libghostty-vt 1.0.2 at `573c4a21e02311ae87844af26b6a7a179f82858e` and Zig 0.17.1.
+libghostty-vt 1.1.0 at `58deb5fb92503433c9da25047f9e7932b0ef1a2c` and Zig 0.17.1.
 The bridge, native patch and artifact have manifest hashes. The mouse patch
 handles buttons 10/11 and already-routed pixel coordinates. The upstream
 encoder handles UTF-8 mouse fields. The formatter emits literal blanks and
@@ -108,7 +108,7 @@ or native application parity. [12](#source-12)
 ## Sources
 
 1. <a id="source-1"></a> [terminal.go](../../internal/terminal/terminal.go#L1-L369) — imports, memory, ownership, rows, events, cleanup.
-2. <a id="source-2"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L42) — private ABI, defaults, native rows, keyboard encoder.
+2. <a id="source-2"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L43) — private ABI, defaults, native rows, keyboard encoder.
 3. <a id="source-3"></a> [build-terminal.py](../../scripts/build-terminal.py#L1-L80) — pins, hashes, regeneration, reproduction.
 4. <a id="source-4"></a> [emulator.go](../../internal/tui/term/emulator.go#L1-L319) — synchronization, interception, reset, close.
 5. <a id="source-5"></a> [handler.go](../../internal/tui/term/handler.go#L10) — `SetColors`; shared query handling in `internal/terminal/colors.go`.

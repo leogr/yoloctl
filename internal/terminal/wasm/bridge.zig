@@ -3,6 +3,7 @@
 const std = @import("std");
 const c = @import("terminal/c/main.zig");
 const formatter = @import("terminal/formatter.zig");
+const Screen = @import("terminal/Screen.zig");
 const Selection = @import("terminal/Selection.zig");
 const lib = @import("terminal/lib.zig");
 const color = @import("terminal/color.zig");
@@ -477,6 +478,18 @@ export fn yolo_vt_selection_new(t: c.terminal.Terminal) ?*SelectionGesture {
     return gesture;
 }
 
+// The gesture selects whole lines, blanks included. A selection that ends in
+// trailing blanks loses text when the terminal narrows, so it ends at the text
+// and starts at it, as before: copied lines come without their indentation. A
+// blank line stays whole while dragging, so the selection does not disappear.
+fn trimLines(s: *Screen, sel: Selection) ?Selection {
+    const first = s.selectLine(.{ .pin = sel.start() }) orelse
+        s.selectLine(.{ .pin = sel.start(), .whitespace = null }) orelse return null;
+    const last = s.selectLine(.{ .pin = sel.end() }) orelse
+        s.selectLine(.{ .pin = sel.end(), .whitespace = null }) orelse return null;
+    return .init(first.start(), last.end(), false);
+}
+
 export fn yolo_vt_selection_event(t: c.terminal.Terminal, gesture: *SelectionGesture, action: u32, x: i32, y: u32, view_y: i32, rows: u32, now: u64, rectangle: bool) u32 {
     const v = c.terminal.zigTerminal(t) orelse return 1;
     if (action == 3) {
@@ -489,21 +502,25 @@ export fn yolo_vt_selection_event(t: c.terminal.Terminal, gesture: *SelectionGes
     const ypos: f64 = @as(f64, @floatFromInt(view_y)) * 10 + 5;
     switch (action) {
         0 => {
-            const sel = gesture.press(v, .{
+            var sel = gesture.press(v, .{
                 .time = .{ .nanoseconds = now }, .pin = pin,
                 .xpos = xpos, .ypos = ypos, .max_distance = 10,
                 .repeat_interval = 500 * std.time.ns_per_ms,
                 .word_boundary_codepoints = &selection_codepoints.default_word_boundaries,
             }) catch return 1;
+            if (gesture.left_click_behavior == .line) sel = v.screens.active.selectLine(.{ .pin = pin });
             v.screens.active.select(sel) catch return 1;
         },
         1 => gesture.release(v, .{ .pin = pin }),
         2 => {
-            const sel = gesture.drag(v, .{
+            var sel = gesture.drag(v, .{
                 .pin = pin, .xpos = xpos, .ypos = ypos, .rectangle = rectangle,
                 .word_boundary_codepoints = &selection_codepoints.default_word_boundaries,
                 .geometry = .{ .columns = v.cols, .cell_width = 10, .padding_left = 0, .screen_height = rows * 10 },
             });
+            if (sel) |lines| if (gesture.left_click_behavior == .line) {
+                sel = trimLines(v.screens.active, lines);
+            };
             v.screens.active.select(sel) catch return 1;
         },
         else => return 1,

@@ -87,6 +87,52 @@ func TestSelectionWordsLinesHistoryAndReflow(t *testing.T) {
 	selectedText(t, v, "") // old gesture never selects an unrelated screen
 }
 
+// A line selection ends at the text, not in the blanks after it: an end there
+// would lose text when the terminal narrows.
+func TestSelectionOfLinesIsTrimmedAndSurvivesNarrowing(t *testing.T) {
+	const text = "first line here\r\n  second line\r\n\r\nfourth line now"
+	for _, tc := range []struct {
+		name       string
+		from, to   int
+		want       string
+		start, end int // of the last selected row, as highlighted
+	}{
+		{"one line", 1, 1, "second line", 2, 13},
+		{"dragged down", 0, 1, "first line here\n  second line", 0, 13},
+		{"dragged up", 3, 1, "second line\n\nfourth line now", 0, 15},
+		{"dragged to a blank line", 1, 2, "second line", 0, 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := selectionTerminal(t, 8, 20, text)
+			for i := range uint64(3) {
+				selectAt(t, v, MousePress, 5, tc.from, i*100_000_000)
+				if i < 2 {
+					selectAt(t, v, MouseRelease, 5, tc.from, i*100_000_000+10_000_000)
+				}
+			}
+			if tc.to != tc.from {
+				selectAt(t, v, MouseMotion, 5, tc.to, 300_000_000)
+			}
+			selectAt(t, v, MouseRelease, 5, tc.to, 310_000_000)
+			selectedText(t, v, tc.want)
+			f, err := v.Frame(false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			row := f.Selection[max(tc.from, tc.to)]
+			if row.Start != tc.start || row.End != tc.end {
+				t.Fatalf("highlighted %d to %d, want %d to %d", row.Start, row.End, tc.start, tc.end)
+			}
+			for _, cols := range []int{8, 5, 30} {
+				if err := v.Resize(8, cols); err != nil {
+					t.Fatal(err)
+				}
+				selectedText(t, v, tc.want)
+			}
+		})
+	}
+}
+
 func TestSelectionBackwardRectangleAndEviction(t *testing.T) {
 	v := selectionTerminal(t, 3, 10, "abcdef\r\nghijkl")
 	selectAt(t, v, MousePress, 5, 0, 0)

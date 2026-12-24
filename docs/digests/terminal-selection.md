@@ -12,8 +12,10 @@ Local selection gestures retain their originating surface. In a larger managed v
 
 [FACT] The pinned core's `SelectionGesture` and tracked native screen pins
 implement character, double-click word, triple-click line and Alt-rectangle
-selection. The adapter uses cell centres and a 500 ms repeat interval, not
-host pixel geometry or desktop click settings. Dragging above/below the
+selection. The bridge ends a line selection at its text, because an end in the
+blanks after it loses text when the terminal narrows. The adapter uses cell
+centres and a 500 ms repeat interval, not host pixel geometry or desktop click
+settings. Dragging above/below the
 selection's pane (the whole tab when undivided) scrolls one row every 40 ms
 while held; release stops this timer. In a divided tab the selection stays
 inside its pane [19](#source-19). Selection
@@ -86,14 +88,14 @@ word. An absent or invalid terminal identity adds no assignments.
 
 1. <a id="source-1"></a> [selection.go](../../internal/tui/selection.go#L1-L148) — selection eligibility, autoscroll, key copy and highlighting.
 2. <a id="source-2"></a> [mouse.go](../../internal/tui/mouse.go#L1-L347) — gesture ownership, local selection and application routing.
-3. <a id="source-3"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L470-L544) — native gesture bridge, bounded plain-text formatter and `yolo_vt_selection_vt` styled export.
+3. <a id="source-3"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L471-L561) — native gesture bridge, bounded plain-text formatter and `yolo_vt_selection_vt` styled export.
 4. <a id="source-4"></a> [selection.go](../../internal/terminal/selection.go#L1-L98) — viewport mapping, validation, clearing, `SelectedText` and `SelectedStyledText`.
 5. <a id="source-5"></a> [selection.go](../../internal/tui/term/selection.go#L1-L65) — terminal locking and synchronized-output handling.
 6. <a id="source-6"></a> [selection_test.go](../../internal/tui/selection_test.go#L1-L128) — real PTY selection/copy, policy, palette/application boundaries and autoscroll.
-7. <a id="source-7"></a> [selection_test.go](../../internal/terminal/selection_test.go#L1-L123) — native text, history/reflow, screen invalidation and eviction contracts.
+7. <a id="source-7"></a> [selection_test.go](../../internal/terminal/selection_test.go#L1-L169) — native text, history/reflow, screen invalidation and eviction contracts.
 8. <a id="source-8"></a> [selection_test.go](../../internal/tui/term/selection_test.go#L1-L37) — held-output selection and copy regression.
 9. <a id="source-9"></a> [Clipboard boundary](clipboard.md) — outer OSC 52 validation, bounds and opt-out.
-10. <a id="source-10"></a> [Ghostty Config.zig at the pinned core revision](https://github.com/ghostty-org/ghostty/blob/573c4a21e02311ae87844af26b6a7a179f82858e/src/config/Config.zig#L6720-L6734) — default platform copy chord with `performable` flag.
+10. <a id="source-10"></a> [Ghostty Config.zig at the pinned core revision](https://github.com/ghostty-org/ghostty/blob/58deb5fb92503433c9da25047f9e7932b0ef1a2c/src/config/Config.zig#L6774-L6788) — default platform copy chord with `performable` flag.
 11. <a id="source-11"></a> [Ghostty performable keybindings](https://ghostty.org/docs/config/keybind#performable) — conditional key consumption, consulted 2026-10-02.
 12. <a id="source-12"></a> [Codex local_settings.rs at rust-v0.162.1](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/tui/src/local_settings.rs#L200) — automatic copy preferences.
 13. <a id="source-13"></a> [Codex terminal detection at rust-v0.162.1](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/terminal-detection/src/lib.rs#L248) — terminal environment detection.

@@ -78,7 +78,7 @@ or live Lima validation. [3](#source-3) [8](#source-8) [10](#source-10)
 
 ## Sources
 
-1. <a id="source-1"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L185-L413) — `yolo_vt_palette_color` defaults, `BellStream` and the override-mask row formatting.
+1. <a id="source-1"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L186-L414) — `yolo_vt_palette_color` defaults, `BellStream` and the override-mask row formatting.
 2. <a id="source-2"></a> [palette.go](../../internal/terminal/palette.go#L1-L55) — `SetPaletteColor`, native override state and canonical SGR replacement.
 3. <a id="source-3"></a> [palette_test.go](../../internal/terminal/palette_test.go#L1-L68) — inherited indices, local overrides, history and resets.
 4. <a id="source-4"></a> [colors.go](../../internal/tui/colors.go#L16-L122) — `requestHostPalette`, `programOptions`, `filterHostPalette`, `flushHostPalette`, `applyHostPalette`.

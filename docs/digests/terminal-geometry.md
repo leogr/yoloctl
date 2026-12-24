@@ -71,13 +71,13 @@ behavior or current macOS support. [2](#source-2) [7](#source-7) [10](#source-10
 2. <a id="source-2"></a> [host_geometry_test.go](../../internal/tui/host_geometry_test.go#L13) — padded-window, coalescing and real-reader tests.
 3. <a id="source-3"></a> [protocol.go](../../internal/session/protocol.go#L29) — geometry framing and validation.
 4. <a id="source-4"></a> [holder_view.go](../../internal/session/holder_view.go#L146) — serialized `resizeView`, notification flush and ordered event.
-5. <a id="source-5"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L42) — size callback and restore validation.
+5. <a id="source-5"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L43) — size callback and restore validation.
 6. <a id="source-6"></a> [geometry.go](../../internal/session/geometry.go#L14-L45) — explicit SSH requests.
 7. <a id="source-7"></a> [geometry_test.go](../../internal/session/geometry_test.go#L12) — SSH and holder replies.
 8. <a id="source-8"></a> [mouse.go](../../internal/tui/mouse.go#L133) — pixel origin/routing.
 9. <a id="source-9"></a> [mouse.go](../../internal/terminal/mouse.go#L58) — measured input and scaling.
 10. <a id="source-10"></a> [mouse_pixels_test.go](../../internal/tui/mouse_pixels_test.go#L17-L162) — PTY, single and split pane fallback, and real-loop negotiation.
-11. <a id="source-11"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L570) — already-routed pixel encoding.
+11. <a id="source-11"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L587) — already-routed pixel encoding.
 12. <a id="source-12"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L240-L257) — cell-only compatibility resize.
 13. <a id="source-13"></a> [geometry.go](../../internal/terminal/geometry.go#L8) — bounds and native resize.
 14. <a id="source-14"></a> [geometry_test.go](../../internal/terminal/geometry_test.go#L9) — native query/snapshot contracts.
