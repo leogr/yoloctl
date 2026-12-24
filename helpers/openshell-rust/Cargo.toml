@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 elf = { version = "0.8", default-features = false, features = ["std"] }
 hmac = "0.12"
 libc = "0.2"
