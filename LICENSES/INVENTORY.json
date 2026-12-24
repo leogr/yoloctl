@@ -718,9 +718,9 @@
     },
     {
       "module": "golang.org/x/crypto",
-      "version": "v0.59.0",
-      "source": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip",
-      "archive_sha256": "b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2",
+      "version": "v0.62.0",
+      "source": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.62.0.zip",
+      "archive_sha256": "0dc2d6be83f19bd73f4a9e241b61eefcb4d5064dcfe3553ebf336af17a34d1c3",
       "source_spdx": [],
       "files": [
         {
@@ -2641,9 +2641,9 @@
     },
     {
       "module": "golang.org/x/net",
-      "version": "v0.63.0",
-      "source": "https://proxy.golang.org/golang.org/x/net/@v/v0.63.0.zip",
-      "archive_sha256": "e155ed7fbcd5c8b799daca68c0a7bdf31eb793bda052eda207d1faf25863fffc",
+      "version": "v0.65.0",
+      "source": "https://proxy.golang.org/golang.org/x/net/@v/v0.65.0.zip",
+      "archive_sha256": "b3aebf558583782a18b000993e0c0c0322fd011db5170718cc4650a4c4dab36b",
       "source_spdx": [],
       "files": [
         {
