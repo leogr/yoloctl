@@ -149,7 +149,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 15. <a id="source-15"></a> [scripts/smoke/airc-cross-box.py](../../scripts/smoke/airc-cross-box.py#L37) — bounded event waits, membership readiness and isolated cross-box collaboration driver.
 16. <a id="source-16"></a> [AIRC a9d1d9b](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/server/core.rs#L806-L812) — `mode` L1589–1739; `src/server/ban.rs:1–60` masks/limits; `src/store.rs:37–125` schema/upgrades/bans.
-17. <a id="source-17"></a> [BuildKit v0.31.2 parser](https://github.com/moby/buildkit/blob/v0.31.2/frontend/dockerfile/parser/parser.go#L271) — physical-line scanner limit.
+17. <a id="source-17"></a> [BuildKit v0.35.2 parser](https://github.com/moby/buildkit/blob/v0.35.2/frontend/dockerfile/parser/parser.go#L305) — physical-line scanner limit.
 18. <a id="source-18"></a> [BuildKit v0.31.2 RUN conversion](https://github.com/moby/buildkit/blob/v0.31.2/frontend/dockerfile/dockerfile2llb/convert.go#L1358) — shebang heredoc execution from a mounted script.
 19. <a id="source-19"></a> [AIRC finite CLI](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/bin/airc.rs#L101-L195) — artifact dispatch; `src/client.rs:1157–1327`, `src/server/core.rs:2116–2187`, `src/agent_session/state.rs:785–816` file/metadata contracts.
 20. <a id="source-20"></a> [AIRC monitor helper](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/skills/airc/scripts/airc-monitor.py#L28-L157) — bounded retained-handle state; `src/agent_session/mod.rs:192–218,411–468,625–637` waiter observation/renewal.
