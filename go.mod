@@ -38,7 +38,7 @@ require (
 	github.com/tonistiigi/fsutil v0.0.0-20260716115106-30cd4fc5d911
 	github.com/yuin/goldmark/v2 v2.2.0
 	golang.org/x/crypto v0.59.0
-	golang.org/x/mod v0.43.0
+	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
