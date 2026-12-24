@@ -53,8 +53,10 @@ the selected mode. The new-session proof also accepts the bare `airc-codex`
 form. The AIRC worker owns consumer registration. The helper uses the verified
 store path and stops and reaps its child on holder stdin closure. A subscriber
 that ends while the holder lives is a failure, with no further status read.
-The helper prints nothing. The holder discards its output and logs one line
-for a skipped or failed start. AIRC saves a pending batch before delivery, so
+The helper prints nothing. When it can't read the status, for example on a
+busy machine, it ends with its own exit status before any subscriber; the
+holder then runs it again every second for up to two minutes. The holder
+discards its output and logs one line for a skipped or failed start. AIRC saves a pending batch before delivery, so
 status can show that batch alongside a live consumer. Listener exit leaves the
 agent session usable.
 [6](#source-6) [7](#source-7) [8](#source-8) [15](#source-15) [16](#source-16) [17](#source-17) [21](#source-21) [22](#source-22) [25](#source-25)
@@ -73,7 +75,7 @@ ends and the helper reports a failure.
 3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L802-L852).
 4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L496-L601) — refreshes the projection and verifies the live binds.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L109-L119).
-6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L20-L56) — `runCodexResumeListener` discards both output streams and logs by exit status.
+6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L32-L86) — `runCodexResumeListener` repeats an unread status and logs by exit status; `startCodexResumeListener` discards both output streams.
 7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L21-L251) — `parse_status`, `identity_header`, `delivery_row` and `read_status` (L21-L136) read one status; `start` (L227-L251) supervises the fixed command and reads nothing after it ends. `subscriber` (L190-L206) runs `/usr/local/bin/airc-codex`; `new_session.rs` `codex_subscriber` (L65-L78) accepts both forms on L74 (`CODEX` is L7).
 8. <a id="source-8"></a> [AIRC v0.4.0-rc.10 consumer registration](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1732) — refuses an active consumer; a plain subscriber with a pending batch registers and saves the skip.
 9. <a id="source-9"></a> [Codex 0.177.1 queue backend race](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/session_queue_commands.rs#L41-L59).
