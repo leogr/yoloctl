@@ -2196,7 +2196,7 @@
     },
     {
       "module": "github.com/xo/terminfo",
-      "version": "v1.0.0",
+      "version": "v1.3.1",
       "files": [
         {
           "path": "LICENSE",
@@ -2210,8 +2210,8 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/github.com/xo/terminfo/@v/v1.0.0.zip",
-      "archive_sha256": "64619407a02afce2f1fb1ba6889c134c73f1be573678d7db75045487e7833a8d",
+      "source": "https://proxy.golang.org/github.com/xo/terminfo/@v/v1.3.1.zip",
+      "archive_sha256": "6b2d619ee049f5856ad9378237d228c4e7eef3772f01354c07419d299a6d7c83",
       "source_spdx": [],
       "notice_files": []
     },
