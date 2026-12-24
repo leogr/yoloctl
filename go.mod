@@ -23,7 +23,7 @@ require (
 	github.com/distribution/reference v0.6.0
 	github.com/klauspost/compress v1.21.0
 	github.com/lima-vm/go-qcow2reader v0.8.0
-	github.com/mattn/go-runewidth v0.0.30
+	github.com/mattn/go-runewidth v0.0.33
 	github.com/mdlayher/vsock v1.4.0
 	github.com/moby/buildkit v0.35.2
 	github.com/muesli/cancelreader v0.2.2

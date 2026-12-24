@@ -443,7 +443,7 @@
     },
     {
       "module": "github.com/mattn/go-runewidth",
-      "version": "v0.0.30",
+      "version": "v0.0.33",
       "files": [
         {
           "path": "LICENSE",
@@ -457,8 +457,8 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/github.com/mattn/go-runewidth/@v/v0.0.30.zip",
-      "archive_sha256": "97c50f943241d593c40c447773cce738edf0b9db36d68aeadc32773a2103af1e",
+      "source": "https://proxy.golang.org/github.com/mattn/go-runewidth/@v/v0.0.33.zip",
+      "archive_sha256": "76dc980bd00ef16e6ffa640aa5bf90ce05c2bc380be1614773e86c4296c82b0c",
       "source_spdx": [],
       "notice_files": []
     },
