@@ -3,6 +3,7 @@ package openshell
 import (
 	"context"
 	"errors"
+	"os"
 
 	"github.com/leogr/yoloctl/internal/layout"
 )
@@ -19,8 +20,11 @@ type NativeNamespaceStop struct {
 
 // StopNativeNamespace retires the selected unconfined generation's owned pin
 // and policy after a fresh exact-CID Stop ACK. Recorded older controller/release
-// generations are valid observation, never fresh launch authority. Missing or
-// partial cold ownership fails before Stop; there is no engine-only fallback.
+// generations are valid observation, never fresh launch authority. A container
+// that never ran, such as an upgrade's stopped replacement, has no namespace
+// folder yet: the lock creates it, and the generation settles as an abandoned
+// reservation. Other missing or partial ownership fails before Stop; there is
+// no engine-only fallback.
 // The caller retains storage/entity admission and withdraws forwards first.
 func StopNativeNamespace(ctx context.Context, record RuntimeRecord, release QualifiedRelease, cid string, owner NativeNamespaceStop) error {
 	if err := ctx.Err(); err != nil {
@@ -45,18 +49,24 @@ func StopNativeNamespace(ctx context.Context, record RuntimeRecord, release Qual
 			return err
 		}
 		defer func() { _ = control.Close() }()
-		lock, err := lockExistingNamespacePinsAt(ctx, control, record.Launch.Binding.Incarnation, 0, 0)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = lock.Close() }()
-		progress, err := stopOwnedNativeNamespace(ctx, kernel, lock, record, cid, nativePinStopHooks{owner.VerifyOwned, owner.Stop, owner.VerifyInactive})
-		if err != nil {
-			return err
-		}
-		if !progress.completed {
-			return &NativeEffectsUncertain{Cause: errors.New("native namespace Stop lacks complete acknowledged retirement")}
-		}
-		return nil
+		return stopNamespaceBeneath(ctx, control, record.Launch.Binding.Incarnation, 0, 0, func(lock *namespacePinLock) (pinRetirementProgress, error) {
+			return stopOwnedNativeNamespace(ctx, kernel, lock, record, cid, nativePinStopHooks{owner.VerifyOwned, owner.Stop, owner.VerifyInactive})
+		})
 	})
+}
+
+func stopNamespaceBeneath(ctx context.Context, control *os.File, incarnation string, uid, gid int, stop func(*namespacePinLock) (pinRetirementProgress, error)) error {
+	lock, err := lockNamespacePinsAt(ctx, control, incarnation, uid, gid)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	progress, err := stop(lock)
+	if err != nil {
+		return err
+	}
+	if !progress.completed {
+		return &NativeEffectsUncertain{Cause: errors.New("native namespace Stop lacks complete acknowledged retirement")}
+	}
+	return nil
 }

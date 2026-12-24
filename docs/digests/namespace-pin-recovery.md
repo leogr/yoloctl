@@ -1,6 +1,6 @@
 # Namespace pin recovery
 
-Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes; busy unmount mark at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes; busy unmount mark at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes; the first start of a box that never ran at `d44613d04d1f` and accompanying changes; re-read cited sources when changing behavior.
 
 [FACT] An `unconfined_network` generation whose same-boot pin has no
 completion marker and is not a present pin (`pin-present`,
@@ -75,6 +75,13 @@ observation after the inactive check, then removal of the origin, members and
 folder, and the existing no-init marker. The next call settles any cut.
 [11](#source-11) [12](#source-12)
 
+[FACT] A container that never ran, such as the stopped replacement that `space
+upgrade` or a stopped recreate leaves, has no namespace folder: only an
+activation writes one. The stop inside its first `box start` therefore takes
+the lock with the call that creates the folder, and settles the generation as
+an abandoned reservation. Removal opens only an existing folder; without one
+it takes the [plain path](generation-retirement.md) with one warning. [3](#source-3) [16](#source-16)
+
 [FACT] A writer temporary is `.pin-` plus 32 lowercase hex: a one-link 0600
 regular file of the lock's owner, at most 4 MiB, on its parent's mount, in a
 generation folder, `origins/` or `no-init/`. Other files keep their parent's
@@ -100,7 +107,7 @@ the file fixtures cannot show a bind mount ID. This is not live VM validation.
 
 1. <a id="source-1"></a> [Same-boot routing](../../internal/openshell/namespace_retire_linux.go#L417-L452) — `presentPinPhase`, `preparePinRetirementWith`; adapter `prepareNativePinRetirement` at L339.
 2. <a id="source-2"></a> [Entries](../../internal/openshell/namespace_retire_prepared_linux.go#L52-L86) — `afterContainerStop` (recreate, destroy), `stopAndRetire` (start, stop).
-3. <a id="source-3"></a> [Stop lock](../../internal/openshell/namespace_client_linux.go#L48) — `lockExistingNamespacePinsAt`; the removal scope takes the same lock in container_removal_scope_linux.go L138; flock wait in namespace_files_linux.go L180–L193.
+3. <a id="source-3"></a> [Stop lock](../../internal/openshell/namespace_client_linux.go#L58-L72) — `stopNamespaceBeneath` takes `lockNamespacePinsAt`; the removal scope takes the same lock with `lockExistingNamespacePinsAt` in container_removal_scope_linux.go L138; flock wait in namespace_files_linux.go L180–L193.
 4. <a id="source-4"></a> [Observer](../../internal/openshell/namespace_mount_view_linux.go#L152-L206) — `validateNativePinMountView`; `observeNativePinMounts` L275–L343.
 5. <a id="source-5"></a> [Stage table](../../internal/openshell/namespace_recovery_linux.go#L74-L161) — `selectPinRecoveryRow`, `pinRecoveryRefusal`, `observePinRecoveryStart`.
 6. <a id="source-6"></a> [Continuation](../../internal/openshell/namespace_recovery_linux.go#L183-L289) — `validatePinRecoveryStage`, `runPinRecovery`, `continueRecoveredPinRetirement`.
@@ -113,5 +120,5 @@ the file fixtures cannot show a bind mount ID. This is not live VM validation.
 13. <a id="source-13"></a> [Writer temporary](../../internal/openshell/namespace_abandoned_linux.go#L15-L31) — `pinWriterTemporary`, `writerTemporaryMember`; writer namespace_files_linux.go L510–L562.
 14. <a id="source-14"></a> [Removal](../../internal/openshell/namespace_inventory_linux.go#L323-L386) — `addTemporary`, `addAbandoned`, `sameAbandonedAndTemporaries`; retirement kind container_retirement_linux.go L92–L115; mount move container_retirement_stage_linux.go L83–L90; steps namespace_cleanup_linux.go L228–L289.
 15. <a id="source-15"></a> [Sweep](../../internal/openshell/container_removal_scope_linux.go#L289-L343) — `SweepUnreferencedIncarnations`, run by create and destroy (docs/digests/generation-retirement.md); recreate creates in cmd/yoloctl/managed_applier.go L135–L143.
-16. <a id="source-16"></a> [Tests](../../internal/openshell/namespace_abandoned_linux_test.go#L1) — shapes, refusals, stop changes, convergence, removal, stage move, missing-container reads; recovery tests in namespace_recovery_linux_test.go.
+16. <a id="source-16"></a> [Tests](../../internal/openshell/namespace_abandoned_linux_test.go#L1) — shapes, refusals, stop changes, convergence, removal, stage move, missing-container reads, the first start of a box that never ran; recovery tests in namespace_recovery_linux_test.go.
 17. <a id="source-17"></a> [Busy unmount mark](../../internal/openshell/namespace_retire_linux.go#L421-L428) — `markStoppedRunMountBusy`, used at L543 and L563; namespace_recovery_linux_test.go `TestNamespaceRetirementMarksOnlyABusyUnmountAfterTheStop`.

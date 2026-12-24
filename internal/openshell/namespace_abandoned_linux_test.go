@@ -1345,3 +1345,48 @@ func TestAbandonedReservationRepeatedReadRefusesChangedOriginBytes(t *testing.T)
 		t.Fatal("repeated read did not refuse the changed origin bytes", err)
 	}
 }
+
+// A box that an upgrade recreated while it was stopped has never run: only an
+// activation writes its namespace folder. Its first start stops "the previous
+// run" as every start does, which must settle it and not end with a bare
+// "no such file or directory".
+func TestStartOfABoxThatNeverRanSettlesItsMissingNamespaceFolder(t *testing.T) {
+	for name, left := range map[string]func(*testing.T, abandonedWorld){
+		"no unconfined box ran in this space": func(t *testing.T, w abandonedWorld) {
+			if err := os.RemoveAll(filepath.Join(w.root, "namespace-pins")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"only other boxes ran": func(t *testing.T, w abandonedWorld) {
+			if err := os.RemoveAll(w.inc); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, k := newAbandonedWorld(t), newAbandonedKernel()
+			left(t, w)
+			control, err := os.Open(w.root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = control.Close() }()
+			// The second start may follow one that was cut after this step.
+			for range 2 {
+				if err := stopNamespaceBeneath(t.Context(), control, w.lock.incarnation, os.Geteuid(), os.Getegid(), func(lock *namespacePinLock) (pinRetirementProgress, error) {
+					w.lock = lock
+					marker, settled, err := readNoInitializationAt(lock, w.records[0], w.cid)
+					if err != nil || !settled {
+						return settleAbandoned(t, w, k)
+					}
+					return pinRetirementProgress{completed: true}, marker.Close()
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !exists(t, filepath.Join(w.noinit(), w.records[0].Generation+".json")) {
+				t.Fatal("the generation that never ran has no completion marker")
+			}
+		})
+	}
+}
