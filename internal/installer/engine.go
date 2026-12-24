@@ -25,7 +25,9 @@ type Existing struct {
 	Fingerprint string
 	Manifest    *releasebundle.Manifest
 	Unknown     bool
-	Path        string
+	// Newer marks an unknown build that is a bundle of a later release.
+	Newer bool
+	Path  string
 }
 
 // Inspect never executes the existing file. A managed link must resolve to a
@@ -71,6 +73,7 @@ func Inspect(bin, store string) (Existing, error) {
 				}
 				e.Manifest = &m
 			}
+			e.Newer = errors.Is(err, releasebundle.ErrNewerSchema)
 		}
 	} else if !info.Mode().IsRegular() {
 		return e, errors.New("existing yoloctl is neither a regular file nor a valid symlink")

@@ -125,15 +125,12 @@ func newInstallCmd() *cobra.Command {
 				o.warn("another yoloctl is first on PATH: ", o.paint(roleLabel, path))
 			}
 		}
-		if existing.Unknown {
-			o.warn(o.paint(roleLabel, existing.Path), " is an unknown build (SHA256 ", existing.Fingerprint, "; never executed)")
+		if warning := existingWarning(existing, manifest); warning != "" {
+			o.warn(warning)
 		}
 		was := ""
 		if existing.Manifest != nil {
 			was = existing.Manifest.Version
-			if buildinfo.CompareRelease(manifest.Version, was) < 0 {
-				o.warn("this is a downgrade from ", was, "; older builds may not understand newer state")
-			}
 		}
 		interactive := isInteractive(cmd.InOrStdin())
 		printOnly, confirm, err := installDecision(existing, manifest, interactive, yes, dry)
@@ -213,6 +210,19 @@ func newInstallCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&completion, "completion", false, "Set up yoloctl shell completion without asking (when not set up)")
 	wrapHostLogCommand(cmd, logging.Install)
 	return cmd
+}
+
+// existingWarning says what is special about replacing the installed build.
+func existingWarning(existing installer.Existing, desired releasebundle.Manifest) string {
+	switch {
+	case existing.Newer:
+		return existing.Path + " comes from a newer release than this one; older builds may not understand newer state"
+	case existing.Unknown:
+		return existing.Path + " is an unknown build (SHA256 " + existing.Fingerprint + "; never executed)"
+	case existing.Manifest != nil && buildinfo.CompareRelease(desired.Version, existing.Manifest.Version) < 0:
+		return "this is a downgrade from " + existing.Manifest.Version + "; older builds may not understand newer state"
+	}
+	return ""
 }
 
 func installDecision(existing installer.Existing, desired releasebundle.Manifest, interactive, yes, dry bool) (printOnly, confirm bool, err error) {

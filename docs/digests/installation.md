@@ -1,6 +1,6 @@
 # Installation, releases and host homes
 
-Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes. Helper build roots verified at `98fd14d8` with accompanying changes. Reproducibility proof, gate and CI citations verified at `9817080f121bde8e0154e9e8ca6f0e1c5a0f2de8` and accompanying changes.
+Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Later-release warning verified at `baccd31f` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes. Helper build roots verified at `98fd14d8` with accompanying changes. Reproducibility proof, gate and CI citations verified at `9817080f121bde8e0154e9e8ca6f0e1c5a0f2de8` and accompanying changes.
 Stable text declaration upgrade and final stops verified on `df91933d70c1c43e769e7f112271a3415307ebf3` and the accompanying foundation and upgrade changes.
 
 [FACT] Coordinated builds stamp hosts and Linux companions with one version and
@@ -58,8 +58,9 @@ requires `NOTICES` for new archives and install sources. The archive check
 matches its bytes against the assembled source texts on every platform.
 Verification of an existing schema 1 installation keeps its historical file
 set. An installed bundle with a higher schema comes from a later release that
-this build cannot verify: install treats it as an unknown build and keeps its
-bundle directory. [5](#source-5) [6](#source-6) [8](#source-8)
+this build cannot verify: install says so, warns that older builds may not
+understand newer state, then asks as for an unknown build and keeps its bundle
+directory. [5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8)
 
 [FACT] Both helper families ship. The controller selects Rust for a new ordinary
 allocation when the declaration omits its helper. The selector-aware
@@ -106,8 +107,8 @@ writing. Absence of signals cannot prove host execution. Unknown executables are
 fingerprinted, never executed. Non-TTY without `--yes` prints only; unknown
 conflicts require terminal confirmation; `--yes` accepts managed upgrades only.
 Result, warning and failure records use the shared process logger on stderr
-(PATH shadowing, unknown build and downgrade are warnings; prerequisites are
-reported only on failure). Pretty/plain format and colour follow the common
+(PATH shadowing, unknown build, later release and downgrade are warnings;
+prerequisites are reported only on failure). Pretty/plain format and colour follow the common
 policy; generated instructions keep their data writer without embedded palette
 escapes. [7](#source-7) [12](#source-12)
 
@@ -175,9 +176,9 @@ ends the remaining advice walk. [9](#source-9)
    [CI](../../.github/workflows/ci.yml#L16-L58), OpenShell cache in `build`, which also runs the [Rust release reproduction](../../.github/workflows/ci.yml#L57-L64) with a shared Cargo build directory configured;
    [publication](../../scripts/publish-release.py#L1-L199), `identity`, `verify_artifact`, `main`;
    [archive checks](../../scripts/check-dist.go#L30-L185), `run`, `extract`.
-7. <a id="source-7"></a> [CLI](../../cmd/yoloctl/install.go#L1-L282), `newInstallCmd`, `installDecision`, `installPathHint`, `plainPathRune`; `installContainerSignal` in install_host_linux.go;
+7. <a id="source-7"></a> [CLI](../../cmd/yoloctl/install.go#L1-L292), `newInstallCmd`, `existingWarning`, `installDecision`, `installPathHint`, `plainPathRune`; `installContainerSignal` in install_host_linux.go;
    [output](../../cmd/yoloctl/install_output.go#L1-L107), `installOut`, `installCommand`.
-8. <a id="source-8"></a> [Publication engine](../../internal/installer/engine.go#L1-L499), `Inspect`, `Publish`, `lock`, `publishDirectory`
+8. <a id="source-8"></a> [Publication engine](../../internal/installer/engine.go#L1-L502), `Inspect`, `Publish`, `lock`, `publishDirectory`
    (platform `renameNoReplace`/`noReplaceUnsupported` in rename_linux.go and rename_darwin.go);
    [no-replace fallback regressions](../../internal/installer/publish_fallback_test.go#L1);
    [destination boundary](../../internal/installer/paths.go#L1-L87), `ValidatePaths`;

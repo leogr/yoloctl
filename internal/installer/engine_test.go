@@ -258,7 +258,7 @@ func TestPublishOverLaterReleaseAsksAndKeepsIt(t *testing.T) {
 	}
 	before := pathTreeSnapshot(t, kept)
 	o.Expected, err = Inspect(o.BinDir, o.Store)
-	if err != nil || !o.Expected.Unknown || o.Expected.Manifest != nil {
+	if err != nil || !o.Expected.Unknown || !o.Expected.Newer || o.Expected.Manifest != nil {
 		t.Fatalf("inspect later release: %+v, %v", o.Expected, err)
 	}
 	if _, err := Publish(t.Context(), o); err == nil || !strings.Contains(err.Error(), "explicit terminal confirmation") {
@@ -317,7 +317,7 @@ func TestPublishNoopCorruptionUnknownAndPathConflicts(t *testing.T) {
 					t.Fatal(err)
 				}
 				e, err := Inspect(o.BinDir, o.Store)
-				if err != nil || !e.Unknown {
+				if err != nil || !e.Unknown || e.Newer {
 					t.Fatal(e, err)
 				}
 				o.Expected = e

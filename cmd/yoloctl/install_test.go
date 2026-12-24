@@ -48,6 +48,31 @@ func TestInstallDecisionDoesNotTurnYesIntoConflictOrMigrationConsent(t *testing.
 	}
 }
 
+func TestInstallWarnsAboutTheBuildItReplaces(t *testing.T) {
+	const path = "/home/user/.local/bin/yoloctl"
+	managed := func(version string) installer.Existing {
+		return installer.Existing{Path: path, Manifest: &releasebundle.Manifest{Version: version}}
+	}
+	for _, tc := range []struct {
+		name     string
+		existing installer.Existing
+		want     string
+	}{
+		{"nothing installed", installer.Existing{}, ""},
+		{"upgrade", managed("v0.9.0"), ""},
+		{"same release", managed("v1.0.0"), ""},
+		{"known newer release", managed("v1.1.0"), "this is a downgrade from v1.1.0; older builds may not understand newer state"},
+		{"later release this build cannot read", installer.Existing{Path: path, Fingerprint: "link:x:ab", Unknown: true, Newer: true}, path + " comes from a newer release than this one; older builds may not understand newer state"},
+		{"foreign file", installer.Existing{Path: path, Fingerprint: "ab", Unknown: true}, path + " is an unknown build (SHA256 ab; never executed)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := existingWarning(tc.existing, releasebundle.Manifest{Version: "v1.0.0"}); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestInstallConfirmDoesNotConsumeLaterInput(t *testing.T) {
 	in := strings.NewReader("yes\nnext command\n")
 	ok, err := confirmInstall(t.Context(), "", in, &bytes.Buffer{})
