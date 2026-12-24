@@ -74,15 +74,21 @@ func (c *Client) CreateAccountDisk(ctx context.Context, id string, size uint64) 
 	return c.runDisk(ctx, id, "disk", "create", layout.AccountDiskName(id), "--size", fmt.Sprintf("%dGiB", size>>30), "--format", "raw")
 }
 func (c *Client) DeleteAccountDisk(ctx context.Context, id string) error {
-	if err := c.runDisk(ctx, id, "disk", "delete", layout.AccountDiskName(id)); err != nil {
+	home, err := spaceconfig.LimaHomeForDiskDeletion(id)
+	if err != nil {
+		return err
+	}
+	dir, err := layout.LimaAccountDiskDir(home, id)
+	if err != nil {
+		return err
+	}
+	cmd := c.commandAtHome(ctx, home, "disk", "delete", layout.AccountDiskName(id))
+	cmd.Stdout = c.stdout
+	if err := runWithSpaceProgress(ctx, cmd, progressFrom(ctx), ""); err != nil {
 		return err
 	}
 	// Lima can log a failed disk inspection and still exit successfully.
 	// Keep the declaration until physical deletion is established.
-	dir, err := AccountDiskDir(id)
-	if err != nil {
-		return err
-	}
 	// Lima ignores a disk folder without its file, which a creation cut
 	// short leaves behind. Rmdir removes it only when it is empty.
 	if err := unix.Rmdir(dir); err == nil || errors.Is(err, os.ErrNotExist) {

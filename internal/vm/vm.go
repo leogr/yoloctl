@@ -164,10 +164,11 @@ func forDisk(id string) (vmapi.Driver, error) {
 
 // forDiskDeletion is forDisk once every space that may own the disk was read.
 func forDiskDeletion(id string) (vmapi.Driver, error) {
-	if _, err := spaceconfig.BootstrapForDiskStrict(id); err != nil {
+	found, err := spaceconfig.BootstrapForDiskStrict(id)
+	if err != nil {
 		return nil, err
 	}
-	return forDisk(id)
+	return diskDriver(found)
 }
 
 // forDiskBootstrap also returns the bootstrap declaring the disk, or nil for
@@ -177,12 +178,14 @@ func forDiskBootstrap(id string) (vmapi.Driver, *spaceconfig.Bootstrap, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if found != nil {
-		d, err := Driver(found.VM.Backend)
-		return d, found, err
+	d, err := diskDriver(found)
+	return d, found, err
+}
+func diskDriver(b *spaceconfig.Bootstrap) (vmapi.Driver, error) {
+	if b == nil {
+		return Driver("lima") // legacy standalone disk tooling
 	}
-	d, err := Driver("lima") // legacy standalone disk tooling
-	return d, nil, err
+	return Driver(b.VM.Backend)
 }
 func failedCommand(ctx context.Context, err error) *exec.Cmd {
 	return exec.CommandContext(ctx, "sh", "-c", `printf '%s\n' "$1" >&2; exit 2`, "vm-error", err.Error())

@@ -70,8 +70,15 @@ func bootstrapForDisk(id string, listSpaces func() ([]string, error)) (*Bootstra
 	return found, nil
 }
 
-func LimaHomeForDisk(id string) (string, error) {
-	b, err := BootstrapForDisk(id)
+func LimaHomeForDisk(id string) (string, error) { return diskLimaHome(BootstrapForDisk(id)) }
+
+// LimaHomeForDiskDeletion is LimaHomeForDisk once every space that may own the
+// disk was read. A deletion asks once: the owner may be unreadable afterwards.
+func LimaHomeForDiskDeletion(id string) (string, error) {
+	return diskLimaHome(BootstrapForDiskStrict(id))
+}
+
+func diskLimaHome(b *Bootstrap, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}

@@ -106,4 +106,4 @@ through the operator helper mount. [16](#source-16)
 15. <a id="source-15"></a> [Claude profile relocation](claude-auth.md) — launch paths, native helper, import and manual-exec boundary.
 16. <a id="source-16"></a> [Box skills](box-skills.md) — discovery links and separate mount sources.
 
-17. <a id="source-17"></a> [internal/lima/disk.go](../../internal/lima/disk.go#L76-L95) — `DeleteAccountDisk`; the pending allocation in cmd/yoloctl/controller_deploy.go `startControllerSpaceImpl`; cmd/yoloctl/lima_interrupted_test.go.
+17. <a id="source-17"></a> [internal/lima/disk.go](../../internal/lima/disk.go#L76-L101) — `DeleteAccountDisk`; the pending allocation in cmd/yoloctl/controller_deploy.go `startControllerSpaceImpl`; cmd/yoloctl/lima_interrupted_test.go.

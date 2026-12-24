@@ -153,3 +153,44 @@ printf '%s\n' '{"name":"yolo-orphan","status":"Stopped"}'
 		t.Fatalf("unsafe orphan routing: %v", err)
 	}
 }
+
+// Lima can report a deletion that it didn't do. The look afterwards then finds
+// the disk, also when its owner's record can't be read any more by that time.
+func TestDiskDeletionLooksInTheHomeItDeletedFrom(t *testing.T) {
+	base := socketTestRoot(t)
+	t.Setenv("YOLOCTL_HOME", base)
+	b := placementBootstrap(t, "work", filepath.Join(base, "recorded"), "1")
+	record, err := layout.SpaceConfigPath(b.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := AccountDiskDir(b.DiskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "datadisk"), []byte("sign-ins"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	calls := filepath.Join(base, "calls")
+	t.Setenv("OWNER_RECORD", record)
+	t.Setenv("PLACEMENT_CALLS", calls)
+	binary := filepath.Join(base, "limactl")
+	script := "#!/bin/sh\necho \"$LIMA_HOME $*\" >>\"$PLACEMENT_CALLS\"\necho 'schema_version: 4' >\"$OWNER_RECORD\"\n"
+	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c := &Client{binary: binary, stdout: io.Discard}
+	if err := c.DeleteAccountDisk(t.Context(), b.DiskID); err == nil || !strings.Contains(err.Error(), "still exists") {
+		t.Errorf("a disk that is still there counts as deleted: %v", err)
+	}
+	// Now the record can't be read before the deletion either, so Lima isn't asked.
+	if err := c.DeleteAccountDisk(t.Context(), b.DiskID); err == nil || strings.Contains(err.Error(), "still exists") {
+		t.Errorf("deletion without a readable owner: %v", err)
+	}
+	if raw, err := os.ReadFile(calls); err != nil || string(raw) != b.VM.LimaHome+" disk delete "+layout.AccountDiskName(b.DiskID)+"\n" {
+		t.Errorf("calls %q, %v", raw, err)
+	}
+}
