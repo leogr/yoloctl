@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "artifact_sha256": "48be557ee3da8ee45009155825267e1b421998d68675bdb0e83756c56057037c",
-  "artifact_bytes": 4958832,
+  "artifact_sha256": "fee4551a8f28881c356446bc9df087bdf9fe389425eed40abf4fb5fdebcd03c5",
+  "artifact_bytes": 4956910,
   "rust": "1.95.0",
   "target": "wasm32-wasip1",
   "renderer": {
@@ -13,12 +13,13 @@
   "font_revision": "ffebf8c1ee449e544955a7e813c54f9b73848eac",
   "inputs": {
     "third_party/mermaid-graphics/Cargo.toml": "2f7c74ffeb6bfed4d9495f5fac89740c49a6e75afd725183ed0cbd9e810a4d19",
-    "third_party/mermaid-graphics/Cargo.lock": "f776d77647d3d64bd174d7f2d637e01e948265d7f669029f9f8dcb8f6b5749a6",
+    "third_party/mermaid-graphics/Cargo.lock": "11db1d50281c01be4ce0e1262146c39fc224f1b0597908b8d0429fddf22fc8bf",
     "third_party/mermaid-graphics/src/main.rs": "2e1210c2d77bfa0eb7d10c9dc3660bffbc1445bc9be42ec8d6618176823b5d79",
     "third_party/mermaid-graphics/fonts/NotoSans-Regular.ttf": "b85c38ecea8a7cfb39c24e395a4007474fa5a4fc864f6ee33309eb4948d232d5",
     "third_party/mermaid-graphics/fonts/OFL.txt": "0dab92d0544f7b233403f14b84a663bdbfa746982eda629e7f4f9ffe1b036feb",
     "third_party/mermaid-graphics/rust-components.tsv": "52686588cc670b8da3c1f20501e1832c4723125307c22c8e0b03a984514ab50d",
-    "third_party/mermaid-graphics/licenses/manifest.json": "f46c453131b8e85512c99b22ec1ea7570ff995609bafd35ba7b9df21262a1deb",
-    "scripts/build-mermaid-graphics.sh": "f24e153bdc201a858bce3fe2dc8f7d505f0c8fbbc154cd3a541225c087c0e0e6"
+    "third_party/mermaid-graphics/licenses/manifest.json": "bef29f89b8390958ba4693137b763ff54bfdbad8d863b430d62cf0115f04fdc3",
+    "scripts/build-mermaid-graphics.sh": "32a7a746c7657d36907e08bb831e585b77bb3563ebc584a1bc0e28fe5ba363f4",
+    "third_party/mermaid-text/rustc-repro.py": "5d31cffa23e33f4b3ca9b8f825e0ba4a1c5ff57d5fde47a00b26b37649b7a08e"
   }
 }

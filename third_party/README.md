@@ -199,7 +199,8 @@ regenerate, review the changes, and require byte-identical `--check`.
 
 Cargo's local crate identities can affect stripped LTO output even after source
 paths are remapped. The maintenance-only `rustc-repro.py` supplies stable crate
-metadata from this locked recipe and each package/version/target/cfg. Do not use
+metadata from this locked recipe and each package/version/target/cfg. The
+graphics builder uses it too, with its lock file as the recipe. Do not use
 it as a general Cargo wrapper. Its hash is part of the pinned inputs; any change
 requires regeneration and the independent-root reproducibility check.
 

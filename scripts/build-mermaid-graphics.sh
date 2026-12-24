@@ -10,6 +10,11 @@ target=${1:?usage: build-mermaid-graphics.sh NEW_TARGET_DIR [--write]}
 cargo_cache=$(realpath "${CARGO_HOME:-$HOME/.cargo}")
 export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 LC_ALL=C TZ=UTC
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$source_dir=/yoloctl-mermaid-graphics"$'\x1f'"--remap-path-prefix=$cargo_cache=/cargo"
+# Crate names must not depend on the building machine, or the bytes differ.
+RUSTC=$(command -v rustc)
+export RUSTC RUSTC_WRAPPER="$root/third_party/mermaid-text/rustc-repro.py"
+YOLOCTL_MERMAID_RECIPE_HASH=$(sha256sum "$source_dir/Cargo.lock" | cut -d' ' -f1)
+export YOLOCTL_MERMAID_RECIPE_HASH
 cargo build --manifest-path "$source_dir/Cargo.toml" --offline --locked --release --target wasm32-wasip1 --target-dir "$target"
 built="$target/wasm32-wasip1/release/yoloctl_mermaid_graphics.wasm"
 if [[ ! -f $built ]]; then

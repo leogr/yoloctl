@@ -179,6 +179,7 @@ func TestGraphicsArtifactManifestMatchesPinnedInputs(t *testing.T) {
 		"third_party/mermaid-graphics/rust-components.tsv",
 		"third_party/mermaid-graphics/licenses/manifest.json",
 		"scripts/build-mermaid-graphics.sh",
+		"third_party/mermaid-text/rustc-repro.py",
 	} {
 		data, err := os.ReadFile(filepath.Join("..", "..", path))
 		if err != nil || hashBytes(data) != manifest.Inputs[path] {

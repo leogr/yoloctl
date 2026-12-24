@@ -96,7 +96,8 @@ terminal/font; that remains a visual check. [5](#source-5) [8](#source-8)
 [FACT] The graphical module is a second checked-in WASI artifact, built
 from pinned `mermaid-rs-renderer`, `resvg` and an embedded Noto Sans font.
 Its offline builder compares a fresh Cargo build with the checked-in bytes.
-[15](#source-15)
+It gives the crates the same machine-independent names as the text builder.
+[6](#source-6) [15](#source-15)
 
 ## Sources
 
