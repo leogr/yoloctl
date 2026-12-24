@@ -264,8 +264,9 @@ upstream commit plus the ordered checked-in patches; the script verifies every
 resulting Git tree and the stamped Cargo files against `pins.json`, pins the
 Rust toolchain through rustup, records zig/cargo-zigbuild versions, host and
 output hashes in the cache receipt, and caches the result by input hash under
-`bin/openshell/`. Output bytes are not required to equal the reviewed release
-archives. `native-qualify` embeds the archives and writes the manifest, its
+`bin/openshell/`. The builder's work folder, Cargo home and local Rust library
+sources get fixed names in the programs. Output bytes are not required to equal
+the reviewed release archives. `native-qualify` embeds the archives and writes the manifest, its
 SHA-256 and the policy under `internal/nativeartifacts/embedded/`, in
 `selection/` for Go and `selection-rust/` for Rust. A plain controller build
 reads the selections on disk. A missing selection for a new allocation gives
@@ -323,7 +324,7 @@ operator-box case was not rerun separately. [26](#source-26)
 21. <a id="source-21"></a> [internal/agentbox/openshell_policy_read.go](../../internal/agentbox/openshell_policy_read.go#L26) — `LiveInspector.ReadRuntimePolicy`, the native qualification and policy digest in `buildInspectRuntime` in cmd/yoloctl/agentbox_inspect.go; `TestRuntimePolicyViewNeverHashesLegacyMirrorForNativeFailure`.
 22. <a id="source-22"></a> [internal/controller](../../internal/controller/server.go#L1) — `ServeNativeOperator`, `CloseNativeOperators` in `operator_native_serve.go`, `retireOperatorListener` in `operator_retire.go`; `operator.ProvisionNative` in internal/operator/native_publisher_linux.go; warning-only operator cleanup steps in internal/agentbox/openshell_remove_linux.go.
 23. <a id="source-23"></a> [internal/agentbox/openshell_container_plan_linux.go](../../internal/agentbox/openshell_container_plan_linux.go#L1) — literal env snapshot merged under private/chat envelope values; `openshell_literal_environment_linux_test.go` (sol native-literal-env tree `e17b88f6`).
-24. <a id="source-24"></a> [scripts](../../scripts/guest-hashes.go#L1) — `scripts/openshell-build.py` (`toolchain`, `prepare_source`, `build`, `write_qualify_inputs`) and `third_party/openshell/pins.json`; Makefile `native-embed`.
+24. <a id="source-24"></a> [scripts](../../scripts/guest-hashes.go#L1) — `scripts/openshell-build.py` (`toolchain`, `prepare_source`, `remap_flags`, `build`, `write_qualify_inputs`) and `third_party/openshell/pins.json`; Makefile `native-embed`.
 25. <a id="source-25"></a> [Helper cache key](../../scripts/openshell-embed-key.py#L16-L45) — `closure_files` and `helper_hash` supply the helper portion of the Makefile’s `native-embed` rule.
 26. <a id="source-26"></a> [internal/agentbox/openshell_withdraw.go](../../internal/agentbox/openshell_withdraw.go#L1) — `WithdrawNativeForwards` lost-reply rule, leftover warning, `vmservice.Collect`; `port.UnforwardAgentbox` in internal/port/port.go.
 27. <a id="source-27"></a> [third_party/openshell/patches/0003-v0072-syscall-parity.patch](../../third_party/openshell/patches/0003-v0072-syscall-parity.patch#L1) — restored calls (header) against upstream `crates/openshell-sandbox/src/linux/child_seccomp.rs` `prepare` and v0.0.72 `crates/openshell-supervisor-process/src/sandbox/linux/seccomp.rs`; `ReleaseSourcePins.patchStack` in `internal/openshell/release.go`.

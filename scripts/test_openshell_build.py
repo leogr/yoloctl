@@ -116,6 +116,20 @@ class OpenShellBuildTest(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn('inputs describe another OpenShell source than third_party/openshell/pins.json', run.stderr)
 
+    def test_builder_folders_get_fixed_names(self):
+        output = ob.output
+        ob.output = lambda argv, env=None: ('rustc 1.95.0\ncommit-hash: 59807616e1fa\nhost: any' if argv[1] == '-vV'
+                                            else '/home/me/.rustup/toolchains/1.95.0')
+        try:
+            own = ob.remap_flags({'CARGO_HOME': '/data/my cargo'}, Path('/work/a'))
+            default = ob.remap_flags({}, Path('/work/b'))
+        finally:
+            ob.output = output
+        library = '--remap-path-prefix=/home/me/.rustup/toolchains/1.95.0/lib/rustlib/src/rust=/rustc/59807616e1fa'
+        self.assertEqual(own, ['--remap-path-prefix=/work/a=/build', '--remap-path-prefix=/data/my cargo=/cargo', library])
+        self.assertEqual(default, ['--remap-path-prefix=/work/b=/build',
+                                   '--remap-path-prefix=%s=/cargo' % (Path.home() / '.cargo'), library])
+
     def test_missing_host_tool_names_the_setup(self):
         which = ob.shutil.which
         ob.shutil.which = lambda name: None if name == 'zig' else '/usr/bin/' + name

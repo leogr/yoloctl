@@ -193,9 +193,21 @@ def prepare_source(pins, pins_dir, work, log):
     return source
 
 
+def remap_flags(env, work):
+    """rustc flags that give the builder's folders fixed names, so the programs neither show nor depend on them.
+
+    With the rust-src component installed, rustc names the standard library by its local folder; the last
+    flag restores the name it uses without that component.
+    """
+    commit = re.search(r'^commit-hash: (\w+)$', output(['rustc', '-vV'], env), re.M).group(1)
+    names = [(work, '/build'), (env.get('CARGO_HOME') or Path.home() / '.cargo', '/cargo'),
+             (Path(output(['rustc', '--print', 'sysroot'], env)) / 'lib/rustlib/src/rust', '/rustc/' + commit)]
+    return ['--remap-path-prefix=%s=%s' % name for name in names]
+
+
 def compile_all(pins, env, source, work, out, log):
-    """cargo zigbuild of both binaries for each musl target; paths under the work root are mapped to /build."""
-    env = dict(env, CARGO_TARGET_DIR=str(work / 'target'), RUSTFLAGS='--remap-path-prefix=%s=/build' % work)
+    """cargo zigbuild of both binaries for each musl target, with the builder's folders renamed (remap_flags)."""
+    env = dict(env, CARGO_TARGET_DIR=str(work / 'target'), CARGO_ENCODED_RUSTFLAGS='\x1f'.join(remap_flags(env, work)))
     binaries = {}
     for arch in ARCHES:
         triple = pins['targets'][arch]
