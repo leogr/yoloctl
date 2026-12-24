@@ -353,8 +353,8 @@ func TestManagedSnapshotDuringChildExitAndPaneClose(t *testing.T) {
 			defer s.Close()
 			select {
 			case <-started:
-			case <-time.After(4 * time.Second):
-				t.Fatal("snapshot never reached decoder")
+			case <-s.done:
+				t.Fatalf("pane ended before its snapshot reached the decoder: %v", s.Wait(0))
 			}
 			if closePane {
 				s.Close()
