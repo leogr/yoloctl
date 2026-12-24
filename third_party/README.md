@@ -44,6 +44,14 @@ their outcomes. [stray_backslash_test.go](../internal/tui/stray_backslash_test.g
 splits OSC, DCS and APC replies at every byte through the real reader; PM and
 SOS share the same guard.
 
+The reader also stops handing over events once its context has ended. Upstream
+keeps waiting for a receiver that is gone, so quitting while answers of the
+terminal come in took Bubble Tea's whole 500 ms input wait. No key is lost when
+a view hands the terminal to another program: the reader follows the program's
+context, which ends only with the program. Look at that again (`readLoop` in
+Bubble Tea's tty.go) with each update of the library.
+[reader_stop_test.go](../internal/tui/reader_stop_test.go) checks the real reader.
+
 The writer repaints dirty rows with width-sensitive graphemes. It can
 restore columns at the end of cleared padding that can absorb the possible
 extra advance. The existing lower-right grapheme write remains available.
