@@ -760,9 +760,9 @@
     },
     {
       "module": "golang.org/x/sys",
-      "version": "v0.50.0",
-      "source": "https://proxy.golang.org/golang.org/x/sys/@v/v0.50.0.zip",
-      "archive_sha256": "b115e8a144a7c9d1df3ffb8af20b283e162844b5b624a97ee342955cca69b9e6",
+      "version": "v0.51.0",
+      "source": "https://proxy.golang.org/golang.org/x/sys/@v/v0.51.0.zip",
+      "archive_sha256": "10f9cb628114e11cc863455fadc93013e1b666dc99267c37eb9125dabab4b02c",
       "source_spdx": [],
       "files": [
         {
