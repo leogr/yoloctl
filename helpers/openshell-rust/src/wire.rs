@@ -38,7 +38,11 @@ pub fn marshal(value: &impl Serialize) -> Result<Vec<u8>, serde_json::Error> {
 }
 
 pub fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex(&Sha256::digest(bytes))
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub fn lower_hex(value: &str, bytes: usize) -> bool {

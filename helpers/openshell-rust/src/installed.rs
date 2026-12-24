@@ -9,7 +9,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::fs::MetadataExt;
 
@@ -22,6 +22,20 @@ const MEMBERS: [&[u8]; 5] = [
     b"sandbox-policy.rego",
 ];
 
+/// Lets io::copy feed the hash.
+struct HashWriter(Sha256);
+
+impl Write for HashWriter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 pub(crate) fn executable(
     dir: &File,
     name: &[u8],
@@ -29,9 +43,9 @@ pub(crate) fn executable(
     owner: Owner,
 ) -> Result<File, String> {
     let file = fs::regular(dir, name, 0o555, owner.0, owner.1, FILE_LIMIT)?;
-    let mut hash = Sha256::new();
+    let mut hash = HashWriter(Sha256::new());
     io::copy(&mut (&file).take(FILE_LIMIT + 1), &mut hash).map_err(|e| e.to_string())?;
-    if format!("{:x}", hash.finalize()) != digest {
+    if wire::hex(&hash.0.finalize()) != digest {
         return Err("installed executable digest mismatch".into());
     }
     Ok(file)

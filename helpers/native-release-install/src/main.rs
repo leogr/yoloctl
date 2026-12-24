@@ -111,6 +111,10 @@ async fn read_manifest(client: &Client, url: &str) -> Result<Manifest> {
     decode_manifest(&raw)
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 async fn copy_archive(mut response: Response, file: &mut File) -> Result<String> {
     let mut hash = Sha512::new();
     let mut size = 0;
@@ -122,7 +126,7 @@ async fn copy_archive(mut response: Response, file: &mut File) -> Result<String>
         hash.update(&chunk);
         file.write_all(&chunk)?;
     }
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(hex(&hash.finalize()))
 }
 
 async fn fetch_archive(

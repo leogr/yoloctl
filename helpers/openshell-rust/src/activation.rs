@@ -1,5 +1,5 @@
-use crate::wire::{lower_hex, marshal};
-use hmac::{Hmac, Mac};
+use crate::wire::{hex, lower_hex, marshal};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
@@ -52,7 +52,7 @@ impl Key {
     }
 
     pub fn authenticate(&self, message: Message) -> Envelope {
-        let mac = format!("{:x}", self.mac(&message).finalize().into_bytes());
+        let mac = hex(&self.mac(&message).finalize().into_bytes());
         Envelope { message, mac }
     }
 

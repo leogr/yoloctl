@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 use std::ffi::{CStr, CString, OsStr};
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
@@ -66,9 +66,27 @@ fn matches_image(root: &OsStr, relative: &OsStr, size: u64, digest: &OsStr) -> i
     if !info.is_file() || info.len() != size {
         return Ok(false);
     }
-    let mut hasher = Sha256::new();
+    let mut hasher = HashWriter(Sha256::new());
     let count = io::copy(&mut file.take(size + 1), &mut hasher)?;
-    Ok(count == size && format!("{:x}", hasher.finalize()).as_bytes() == digest.as_bytes())
+    Ok(count == size && hex(&hasher.0.finalize()).as_bytes() == digest.as_bytes())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Lets io::copy feed the hash.
+struct HashWriter(Sha256);
+
+impl Write for HashWriter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 fn write_image(directory: &File, size: u64, mut input: impl Read) -> io::Result<()> {

@@ -24,6 +24,10 @@ fn collect(dir: &Path, files: &mut BTreeMap<String, Vec<u8>>) -> Result<(), Box<
     Ok(())
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     for name in [
         "src",
@@ -65,8 +69,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let producer = serde_json::json!({
         "inputs": {
-            "schema": 1, "source_sha256": format!("{:x}", hash.finalize()),
-            "dependencies_sha256": format!("{lock:x}")
+            "schema": 1, "source_sha256": hex(&hash.finalize()),
+            "dependencies_sha256": hex(&lock)
         },
         "rustc_version": std::str::from_utf8(&version.stdout)?.trim_end(),
         "target": env::var("TARGET")?,
