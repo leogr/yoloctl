@@ -8,8 +8,8 @@ text, source mode, theme, `ansi.Method` and optional synchronous decorator and e
 `Layout` produces styled rows with logical byte ranges, table fragments and
 an explicit display-limit flag. `Paint` converts those runs to terminal text.
 The package owns no model, transport, file reader, cache, clipboard or opener.
-Styles and themes reuse `spaceview`. Rendered mode uses Goldmark v2.1.17,
-vendored with a patch for linear column counting on nested TAB markers.
+Styles and themes reuse `spaceview`. Rendered mode uses Goldmark v2.2.0,
+unpatched; it counts columns on nested TAB markers in linear time.
 Source mode uses `sourceLines`, with no Markdown parsing. [22](#source-22)
 [1](#source-1) [2](#source-2) [3](#source-3)
 
@@ -193,6 +193,6 @@ component parity, not native terminal, live-room or future file-view behavior.
 
 21. <a id="source-21"></a> [Piece traversal](../../internal/markdownview/piece_seek.go#L1) — `canSeekPieces` and `piecesAt` in `bodyRows`, `fitTableColumns`, `labelledTable` and `compactRecord`. Verified at `6411776` and accompanying changes.
 
-22. <a id="source-22"></a> [Parser](../../internal/markdownview/gm.go#L61) — `newGMParser`; gm_addresses.go `gmLiteralAddresses`, `sameParsedLinks`; go.mod pins the replacement; third_party/goldmark.patch and scripts/vendor-goldmark.py `--check --test` reproduce the vendor.
+22. <a id="source-22"></a> [Parser](../../internal/markdownview/gm.go#L61) — `newGMParser`; gm_addresses.go `gmLiteralAddresses`, `sameParsedLinks`; go.mod pins the module; tab_markers_test.go `TestNestedTabMarkersParseInLinearTime`.
 23. <a id="source-23"></a> [Raw destination admission](../../internal/markdownview/unsafe_links.go#L16) — `UnsafeDestinations`; gm_walk.go `labelEnd`, links.go `linkShape` and `messageShape`.
 24. <a id="source-24"></a> [Code shade](../../internal/markdownview/body.go#L213) — `CodeCard`, `CodeCards`; gm_walk.go `code`; spaceview theme.go `BasicColors`; chatui and followview `setTheme`; termio hostcolors.go, tui/term session.go `childEnv`; code_shade_test.go in all three packages.

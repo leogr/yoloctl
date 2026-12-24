@@ -2354,7 +2354,7 @@
     },
     {
       "module": "github.com/yuin/goldmark/v2",
-      "version": "v2.1.17",
+      "version": "v2.2.0",
       "files": [
         {
           "path": "LICENSE",
@@ -2368,7 +2368,8 @@
           ]
         }
       ],
-      "source": "third_party/goldmark",
+      "source": "https://proxy.golang.org/github.com/yuin/goldmark/v2/@v/v2.2.0.zip",
+      "archive_sha256": "caa494aca3bc6baf1d8fc3cbcc67090f1245681c0cabe36724b7a5db1a6311dd",
       "source_spdx": [],
       "notice_files": []
     },

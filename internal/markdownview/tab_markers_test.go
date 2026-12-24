@@ -8,13 +8,13 @@ import (
 	"github.com/yuin/goldmark/v2/parser"
 )
 
-// Nested list items separated by TABs parse in linear time (the vendored
-// Goldmark's LineOffset patch, third_party/README.md). The bound is relative,
-// so it holds on a slow machine: the same nesting separated by spaces, which
-// upstream already reads in linear time, sets the scale. At 80,000 items the
-// unpatched reader took about 60 times as long as the spaced input. It times
-// Goldmark's default parser, not Parse: the nesting cap (gmDepthParser) stops
-// opening lists after ten, which would hide an unpatched parser here.
+// Nested list items separated by TABs parse in linear time: Goldmark before
+// v2.2.0 counted a line's columns from its head for every item. The bound is
+// relative, so it holds on a slow machine: the same nesting separated by
+// spaces sets the scale. At 80,000 items v2.1.17 took more than 100 times as
+// long as the spaced input. It times Goldmark's default parser, not Parse: the
+// nesting cap (gmDepthParser) stops opening lists after ten, which would hide
+// a slow parser here.
 func TestNestedTabMarkersParseInLinearTime(t *testing.T) {
 	const items = 80000
 	p := parser.New()

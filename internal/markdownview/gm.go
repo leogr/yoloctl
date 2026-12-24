@@ -13,7 +13,7 @@ import (
 	"github.com/yuin/goldmark/v2/util"
 )
 
-// The one Markdown grammar (fix-markdown-rendering-all §3): Goldmark v2.1.17
+// The one Markdown grammar (fix-markdown-rendering-all §3): Goldmark v2.2.0
 // with its CommonMark parsers registered here once, in its own order
 // (parser.NewCommonMark), wrapped where the view needs a position Goldmark
 // does not keep, plus GFM strikethrough and autolinks and this package's

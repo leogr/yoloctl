@@ -192,13 +192,6 @@ audit-plugin-check:
 host-renderer-check:
 	python3 scripts/vendor-ultraviolet.py --check
 
-# The pinned Markdown parser: the vendored copy matches upstream plus its
-# patch byte for byte, and upstream's own suite (CommonMark included) passes
-# on the patched module.
-.PHONY: markdown-parser-check
-markdown-parser-check:
-	python3 scripts/vendor-goldmark.py --check --test
-
 test-scripts:
 	python3 -B -m unittest discover -s scripts -p test_mermaid_build.py
 	python3 -B -m unittest discover -s scripts -p test_browser_reply.py
@@ -257,7 +250,7 @@ docs-check:
 	python3 -B -m unittest discover -s scripts -p test_check_docs.py
 
 # check is the pre-commit/pre-push gate, matching the checks run in CI.
-check: docs-check test-scripts vet vet-darwin vet-linux-arm64 test lint markdown-parser-check test-browser-bridge test-agent-observe test-agy-launch test-team-board
+check: docs-check test-scripts vet vet-darwin vet-linux-arm64 test lint test-browser-bridge test-agent-observe test-agy-launch test-team-board
 
 # test-rego runs OPA's test suite against the sandbox policy. Requires
 # `opa` on PATH (https://www.openpolicyagent.org/docs/latest/#running-

@@ -203,7 +203,7 @@ source/copy/Quote behavior and rendering limits remain. [43](#source-43)
 
 [FACT] Markdown parsing, layout, copy geometry and optional source maps live in
 `internal/markdownview`; chat retains identities, previews, model state and
-effects. Rendered mode uses Goldmark v2.1.17's CommonMark grammar, GFM strikethrough
+effects. Rendered mode uses Goldmark v2.2.0's CommonMark grammar, GFM strikethrough
 and autolinks, and the shared table rule. Lazy continuation and table rows
 follow the spec. The renderer retains the approved HTML and terminal limits,
 numbering and layout rules, shows unused reference definitions literally, and
