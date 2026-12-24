@@ -408,7 +408,7 @@ func share(port uint32, source, dest string, writable bool) error {
 	}
 	cmd := exec.Command("sshfs", "-f", "-o", opts, ":/", dest)
 	cmd.Stderr = os.Stderr
-	done, abort, e := startShareTransport(cmd, conn, guestWaitTimeout)
+	done, abort, e := startShareTransport(cmd, conn)
 	if e != nil {
 		return e
 	}

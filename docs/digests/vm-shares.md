@@ -14,10 +14,10 @@ retain their original objects across host renames, as with `os.Root`.
 [1](#source-1) [2](#source-2) [3](#source-3) [13](#source-13)
 
 [FACT] Guest init waits up to two minutes for each started SSHFS mount. The
-host's separate boot inactivity watch spans all mounts. On child exit the
-guest interrupts the transport's input and drains final output before closing
-it. A stalled final drain ends after two minutes. Mount expiry kills and
-closes only that grant's incomplete SSHFS. [2](#source-2) [17](#source-17) [18](#source-18)
+host's separate boot inactivity watch spans all mounts. SSHFS holds the
+guest's only copy of the host connection, as its standard input and output, so
+the end of either side ends the other. Mount expiry kills only that grant's
+incomplete SSHFS. [2](#source-2) [17](#source-17) [18](#source-18)
 
 [FACT] The server pins `pkg/sftp/v2 v2.0.0-alpha2` and two reproducible patches:
 bounded counted-field decoding from upstream PR 649, and connection/open-handle
@@ -95,7 +95,7 @@ start it with `yoloctl space start SPACE --update-controller`.
 14. <a id="source-14"></a> [Count-bounds changes](https://github.com/pkg/sftp/pull/649/commits/a422f1388530aaa616ebe3de224d9f6bb6a313cb) — upstream patch source.
 15. <a id="source-15"></a> [Host verification](../../scripts/smoke/space-lifecycle.sh#L74) — guest probe plus host bytes/modes.
 16. <a id="source-16"></a> [macOS unit/race verification](../../scripts/check-vmshare-macos.sh#L1) — umask matrix and recorded toolchain/architecture; no mounted-filesystem qualification.
-17. <a id="source-17"></a> [Share transport](../../internal/vmguest/share_linux.go#L1) — `startShareTransport`, `awaitShare`.
+17. <a id="source-17"></a> [Share transport](../../internal/vmguest/share_linux.go#L1) — `startShareTransport`, `blockingCopy`, `awaitShare`; share_linux_test.go.
 18. <a id="source-18"></a> [Host inactivity watch](../../internal/firecracker/boot_activity_linux.go#L41) — `bootActivity.observe`.
 19. <a id="source-19"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L31).
 20. <a id="source-20"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L44).

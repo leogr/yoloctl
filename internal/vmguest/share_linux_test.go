@@ -6,28 +6,56 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
-func TestShareTransportWithSilentHost(t *testing.T) {
-	for _, phase := range []string{"before readiness", "after readiness", "mount expiry", "stalled output"} {
+// shareConns returns the two ends of a connection, as the VM and the host have them.
+func shareConns(t *testing.T) (guest, host *net.UnixConn) {
+	t.Helper()
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ends [2]*net.UnixConn
+	for i, fd := range fds {
+		file := os.NewFile(uintptr(fd), "share")
+		conn, err := net.FileConn(file)
+		_ = file.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		ends[i] = conn.(*net.UnixConn)
+	}
+	return ends[0], ends[1]
+}
+
+// The host never answers. Each way to the end leaves no child, and no open
+// connection: else the host would wait for its end forever.
+func TestShareTransportEnds(t *testing.T) {
+	for _, phase := range []string{"before readiness", "after readiness", "mount expiry", "unread output", "host gone"} {
 		t.Run(phase, func(t *testing.T) {
-			guest, host := net.Pipe()
-			defer func() { _ = host.Close() }()
-			cmd := exec.Command("sh", "-c", "exit 7")
-			drain := guestWaitTimeout
+			guest, host := shareConns(t)
+			cmd, last := exec.Command("sh", "-c", "exit 7"), ""
 			switch phase {
 			case "mount expiry":
 				cmd = exec.Command("sleep", "60")
-			case "stalled output":
-				cmd = exec.Command("sh", "-c", "printf final; exit 7")
-				drain = time.Millisecond
+			case "unread output":
+				cmd, last = exec.Command("sh", "-c", "printf final; exit 7"), "final"
+			case "host gone": // sshfs ends itself then, too
+				cmd = exec.Command("sh", "-c", "cat; exit 7")
+				if err := host.CloseWrite(); err != nil {
+					t.Fatal(err)
+				}
 			}
-			done, abort, err := startShareTransport(cmd, guest, drain)
+			done, abort, err := startShareTransport(cmd, guest)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +93,7 @@ func TestShareTransportWithSilentHost(t *testing.T) {
 				select {
 				case err = <-done:
 				case <-watchdog.C:
-					t.Fatal("expiry did not retire child and copiers")
+					t.Fatal("expiry did not retire the child")
 				}
 			}
 			var exit *exec.ExitError
@@ -75,20 +103,52 @@ func TestShareTransportWithSilentHost(t *testing.T) {
 			if _, owned := ownedChildren.Load(cmd.Process.Pid); owned {
 				t.Fatal("child still registered")
 			}
+			if err := unix.Kill(cmd.Process.Pid, 0); !errors.Is(err, unix.ESRCH) {
+				t.Fatalf("child left over: %v", err)
+			}
 			_ = host.SetReadDeadline(time.Now().Add(30 * time.Second))
-			if _, err := host.Read(make([]byte, 1)); err != io.EOF {
-				t.Fatalf("transport left open: %v", err)
+			if raw, err := io.ReadAll(host); err != nil || string(raw) != last {
+				t.Fatalf("transport left open, or lost output: %q, %v", raw, err)
 			}
 		})
 	}
 }
 
+// sshfs takes "nothing there yet" for a broken connection, and so does cat.
+func TestShareTransportWaitsForTheHost(t *testing.T) {
+	guest, host := shareConns(t)
+	_ = host.SetDeadline(time.Now().Add(30 * time.Second))
+	cmd := exec.Command("sh", "-c", "echo asks; exec cat")
+	done, abort, err := startShareTransport(cmd, guest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer abort()
+	if _, err := io.ReadFull(host, make([]byte, len("asks\n"))); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("the child did not wait for an answer: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := io.WriteString(host, "answer\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = host.CloseWrite()
+	if raw, err := io.ReadAll(host); err != nil || string(raw) != "answer\n" {
+		t.Fatalf("share received %q: %v", raw, err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestShareTransportDeliversFinalBytes(t *testing.T) {
-	guest, host := net.Pipe()
-	defer func() { _ = host.Close() }()
+	guest, host := shareConns(t)
 	_ = host.SetDeadline(time.Now().Add(30 * time.Second))
 	cmd := exec.Command("sh", "-c", `read -r line && printf 'response:%s\n' "$line"`)
-	done, abort, err := startShareTransport(cmd, guest, guestWaitTimeout)
+	done, abort, err := startShareTransport(cmd, guest)
 	if err != nil {
 		t.Fatal(err)
 	}
