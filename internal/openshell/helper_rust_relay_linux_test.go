@@ -229,6 +229,14 @@ func TestRustPublicRelay(t *testing.T) {
 				relayTransfer(t, server, client, []byte("reply after EOF"))
 			case "admission":
 				client, server := p.pair(up)
+				// The target accepts before the relay's second admission check. A byte
+				// that arrives shows that the stream was admitted.
+				if _, err := client.Write([]byte{1}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := io.ReadFull(server, make([]byte, 1)); err != nil {
+					t.Fatalf("admitted stream: %v", err)
+				}
 				p.command("off")
 				p.expect("OK")
 				relayEOF(t, p.dial())
