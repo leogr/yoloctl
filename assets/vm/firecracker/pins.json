@@ -8,8 +8,8 @@
     "sha256": "68321e0482baeb3844dafe8a6b08a6902401a7afc41fbfd8c3d9ea08aadd244f"
   },
   "nerdctl.tgz": {
-    "url": "https://github.com/containerd/nerdctl/releases/download/v2.4.2/nerdctl-full-2.4.2-linux-amd64.tar.gz",
-    "sha256": "1f12c1a5840744fdf7029483c55a69813d44aa2ec1ef879d52d81ff6a3049ecd"
+    "url": "https://github.com/containerd/nerdctl/releases/download/v2.4.5/nerdctl-full-2.4.5-linux-amd64.tar.gz",
+    "sha256": "b1469806059d46646877fe02981a943d41a35c99cf87d1fc18966ac893bcf9b1"
   },
   "kernel-6.18.config": {
     "url": "https://raw.githubusercontent.com/firecracker-microvm/firecracker/v1.17.0/resources/guest_configs/microvm-kernel-ci-x86_64-6.18.config",

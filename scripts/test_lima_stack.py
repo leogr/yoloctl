@@ -55,7 +55,7 @@ elif tool=='make':
 elif tool=='limactl':
  if args==['--version']: print('limactl version 2.2.1')
  elif args[:3]==['nested','space','create']:
-  url='https://github.com/containerd/nerdctl/releases/download/v2.4.2/nerdctl-full-2.4.2-linux-arm64.tar.gz'
+  url='https://github.com/containerd/nerdctl/releases/download/v2.4.5/nerdctl-full-2.4.5-linux-arm64.tar.gz'
   cache=p(os.environ['HOME'])/'Library/Caches/lima/download/by-url-sha256'/hashlib.sha256(url.encode()).hexdigest()
   cache.mkdir(parents=True,exist_ok=True); (cache/'data').write_bytes(b'fake archive')
  elif args[:1]==['nested']: pass
@@ -64,8 +64,8 @@ elif tool=='limactl':
  else:
   print(json.dumps({'name':'yolo-'+space,'status':'Stopped' if mode=='stopped' else 'Running','arch':'aarch64',
    'containerd':{'system':True,'user':False,'archives':[
-    {'arch':'x86_64','location':'https://github.com/containerd/nerdctl/releases/download/v2.4.2/nerdctl-full-2.4.2-linux-amd64.tar.gz','digest':'sha256:1f12c1a5840744fdf7029483c55a69813d44aa2ec1ef879d52d81ff6a3049ecd'},
-    {'arch':'aarch64','location':'https://github.com/containerd/nerdctl/releases/download/v2.4.2/nerdctl-full-2.4.2-linux-arm64.tar.gz','digest':'sha256:fe0ef0e9840ee8932640e6058f84b7fa98050f9726e44af44883a5b804ae830e'}]},
+    {'arch':'x86_64','location':'https://github.com/containerd/nerdctl/releases/download/v2.4.5/nerdctl-full-2.4.5-linux-amd64.tar.gz','digest':'sha256:b1469806059d46646877fe02981a943d41a35c99cf87d1fc18966ac893bcf9b1'},
+    {'arch':'aarch64','location':'https://github.com/containerd/nerdctl/releases/download/v2.4.5/nerdctl-full-2.4.5-linux-arm64.tar.gz','digest':'sha256:e2636e401c24b35f5bd918bc233c5a018717c2531f72e4b323f8fe79ffae715e'}]},
    'mounts':[{'location':os.environ.get('STACK_MOUNT',str(root/'workdir'))}],'disks':[]}))
 elif tool=='yoloctl':
  subprocess.run(['limactl','nested',*args],stdout=subprocess.DEVNULL,check=True)
@@ -102,7 +102,7 @@ elif tool=='yoloctl':
    if mode=='true': v['privileged']=True
    print(json.dumps(v))
   elif '--version' in guest:
-   versions={'nerdctl':'2.4.2','containerd':'2.4.2','runc':'1.5.2','buildctl':'0.34.1','buildkitd':'0.34.1'}
+   versions={'nerdctl':'2.4.5','containerd':'2.4.4','runc':'1.6.1','buildctl':'0.35.2','buildkitd':'0.35.2'}
    value=versions[guest[0]]
    if mode=='post-recreate-version' and (root/'recreated').exists(): value='0.0.1'
    print(guest[0]+' version v'+value)

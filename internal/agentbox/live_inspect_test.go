@@ -149,7 +149,7 @@ func fixtureLiveInspector(t *testing.T, c *Config, command []string, mounts []co
 	var inspectedMounts []map[string]any
 	for _, mount := range mounts {
 		if mount.IsTmpfs() {
-			// nerdctl 2.4.2 records the merged --tmpfs options as Mode.
+			// nerdctl 2.4.5 records the merged --tmpfs options as Mode.
 			inspectedMounts = append(inspectedMounts, map[string]any{"Type": "tmpfs", "Source": "tmpfs", "Destination": mount.Destination, "RW": true,
 				"Mode": fmt.Sprintf("size=%d,uid=%d,gid=%d,mode=0700,exec,nosuid,nodev", mount.Tmpfs.Size, mount.Tmpfs.UID, mount.Tmpfs.GID)})
 			continue

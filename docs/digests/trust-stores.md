@@ -30,9 +30,10 @@ instances keep their stored provisioning; `space recreate` builds the instance
 from the current template. Script tests use fake package tools.
 [8](#source-8) [9](#source-9) [10](#source-10) [24](#source-24)
 
-[FACT] New Firecracker and Lima guests select official nerdctl-full 2.4.2.
-The nerdctl, containerd, ctr and BuildKit binaries in both selected archives
-report Go 1.26.10. The `buildg` debugger carries its own older Go 1.23.8 TLS
+[FACT] New Firecracker and Lima guests select official nerdctl-full 2.4.5.
+The nerdctl, containerd and ctr binaries in both selected archives report Go
+1.26.12, the BuildKit binaries Go 1.27.5. The `buildg` debugger carries its own
+older Go 1.23.8 TLS
 verifier and is omitted when using those pins. The containerd and BuildKit
 configurations name no registry CA. Go's root loader uses the first readable
 system bundle and also scans `/etc/ssl/certs`, skipping links within that
@@ -78,13 +79,13 @@ boxes change only through an explicit rebuild/recreate.
 8. <a id="source-8"></a> [Lima provisioning](../../assets/lima/yoloctl.yaml.tmpl#L98-L125) — minimum CA release, upgrade and failure.
 9. <a id="source-9"></a> [Provisioning tests](../../internal/lima/provision_test.go#L125) — `TestCACertificatesProvisioningUpgrade`.
 10. <a id="source-10"></a> [Lima templates](../../cmd/yoloctl/space.go#L691-L725) — create-time template; a missing instance is created at L775-L784.
-11. <a id="source-11"></a> [nerdctl v2.4.2 release](https://github.com/containerd/nerdctl/releases/tag/v2.4.2) — archive inventory and included tool versions; `go version -m` on the pinned binary members.
+11. <a id="source-11"></a> [nerdctl v2.4.5 release](https://github.com/containerd/nerdctl/releases/tag/v2.4.5) — archive inventory and included tool versions; `go version -m` on the pinned binary members.
 12. <a id="source-12"></a> [Guest containerd configuration](../../internal/firecracker/assemble_linux.go#L796).
 13. <a id="source-13"></a> [Guest BuildKit configuration](../../internal/vmguest/buildkit_linux.go#L24).
 14. <a id="source-14"></a> [Lima containerd selection](../../assets/lima/yoloctl.yaml.tmpl#L29-L31).
 15. <a id="source-15"></a> [Lima container stack](lima-stack.md) — archive pins and debugger exclusion.
-16. <a id="source-16"></a> [Go security release](https://groups.google.com/g/golang-announce/c/66pojueaQek) — Go 1.26.10/1.27.3, released 2026-10-19.
-17. <a id="source-17"></a> [Go 1.26.10 system roots](https://github.com/golang/go/blob/go1.26.10/src/crypto/x509/root_unix.go#L32-L104) — first bundle file, unique directory entries; paths are in `root_linux.go`.
+16. <a id="source-16"></a> [Go releases](https://go.dev/doc/devel/release) — Go 1.26.12 and 1.27.5, both released 2026-12-08 with security fixes.
+17. <a id="source-17"></a> [Go 1.26.12 system roots](https://github.com/golang/go/blob/go1.26.12/src/crypto/x509/root_unix.go#L32-L104) — first bundle file, unique directory entries; paths are in `root_linux.go`. Go 1.27.5 has the same steps in `root.go` L137-L220, `loadOnDiskRoots`.
 18. <a id="source-18"></a> [Historical OpenShell hashes](../../internal/container/container.go#L1) — the two retained v0.0.72 binary hashes in `legacy_openshell.go` L20–L21 (retirement delta); `assets/vm/firecracker/pins.json` no longer lists `openshell.tgz` (retirement tree `3cc5e841`).
 19. <a id="source-19"></a> [Base Dockerfile](../../assets/containers/agentbox/Dockerfile#L28-L33) — index refresh and `ca-certificates`.
 20. <a id="source-20"></a> [Composed identity](../../internal/agentboximage/composed.go#L79) — hash inputs; an existing tag is reused at L128-L133.

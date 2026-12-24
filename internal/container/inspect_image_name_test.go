@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// nerdctl 2.4.2 compares a name also with every image's name and with the start of
+// nerdctl 2.4.5 compares a name also with every image's name and with the start of
 // its digest, and an image then hides the container, unless it is told to look for
 // containers only.
 func TestInspectFindsAContainerBehindAnImage(t *testing.T) {

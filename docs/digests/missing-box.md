@@ -45,11 +45,11 @@ visible. An edit whose target disappeared keeps the edited file.
 4. <a id="source-4"></a> [Locked stop and result](../../cmd/yoloctl/box_stop_result.go#L94-L207).
 5. <a id="source-5"></a> [Stop beside another operation](../../cmd/yoloctl/box_stop_beside.go#L93-L152).
 6. <a id="source-6"></a> [Unfiltered quiet inventory](../../internal/container/container.go#L702-L721).
-7. <a id="source-7"></a> [nerdctl 2.4.2 name and ID prefix selection](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/idutil/containerwalker/containerwalker.go#L43-L54).
+7. <a id="source-7"></a> [nerdctl 2.4.5 name and ID prefix selection](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/idutil/containerwalker/containerwalker.go#L43-L54).
 8. <a id="source-8"></a> [Structured attach exit](../../cmd/yoloctl/box_use.go#L184-L215).
 9. <a id="source-9"></a> [File export client](../../cmd/yoloctl/agentbox_cp.go#L147-L171).
 10. <a id="source-10"></a> [Host edit draft retention](../../cmd/yoloctl/controller_client.go#L384-L392).
-11. <a id="source-11"></a> [nerdctl single-object inspection](https://github.com/containerd/nerdctl/blob/v2.4.2/cmd/nerdctl/inspect/inspect.go#L127-L162).
+11. <a id="source-11"></a> [nerdctl single-object inspection](https://github.com/containerd/nerdctl/blob/v2.4.5/cmd/nerdctl/inspect/inspect.go#L127-L162).
 12. <a id="source-12"></a> [Worker publishes the typed diagnostic](../../cmd/yoloctl/controller_internal.go#L723-L782).
 13. <a id="source-13"></a> [Client carries the diagnostic in the known exit](../../internal/controller/client.go#L470-L516).
 14. <a id="source-14"></a> [Stop and controller round-trip fixtures](../../cmd/yoloctl/box_missing_test.go#L279-L446).

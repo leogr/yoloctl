@@ -42,7 +42,7 @@ for controller in cpu memory pids; do
 done
 pressure="$(cat /proc/pressure/memory)"
 [[ "$pressure" == *"some avg10="* && "$pressure" == *"full avg10="* ]] || fail "memory pressure: $pressure"
-for pair in nerdctl:2.4.2 containerd:2.4.2 runc:1.5.2 buildctl:0.34.1 buildkitd:0.34.1; do
+for pair in nerdctl:2.4.5 containerd:2.4.4 runc:1.6.1 buildctl:0.35.2 buildkitd:0.35.2; do
     tool="${pair%%:*}" version="${pair#*:}"
     raw="$("$tool" --version)"
     grep -Eq "(^|[^0-9.])v?${version//./\\.}([^0-9.]|$)" <<<"$raw" || fail "$tool $raw, want $version"
@@ -60,8 +60,8 @@ import json, pathlib, sys
 release, controllers, cpus, *pressure = pathlib.Path(sys.argv[2]).read_text().split('\n')
 print(json.dumps({'kernel': release, 'landlock_abi': int(sys.argv[1]), 'controllers': controllers.split(),
                   'memory_pressure': '\n'.join(pressure), 'cpus': int(cpus),
-                  'container_tools': {'nerdctl': '2.4.2', 'containerd': '2.4.2', 'runc': '1.5.2',
-                                      'buildctl': '0.34.1', 'buildkitd': '0.34.1'},
+                  'container_tools': {'nerdctl': '2.4.5', 'containerd': '2.4.4', 'runc': '1.6.1',
+                                      'buildctl': '0.35.2', 'buildkitd': '0.35.2'},
                   'buildg_absent': True}, indent=2))
 PY
 

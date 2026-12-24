@@ -19,10 +19,10 @@ import time
 
 REPO = Path(__file__).resolve().parents[2]
 TEMP_ROOT = Path('/private/tmp')
-VERSIONS = {'nerdctl': '2.4.2', 'containerd': '2.4.2', 'runc': '1.5.2',
-            'buildctl': '0.34.1', 'buildkitd': '0.34.1'}
-PINS = {'x86_64': ('amd64', '1f12c1a5840744fdf7029483c55a69813d44aa2ec1ef879d52d81ff6a3049ecd'),
-        'aarch64': ('arm64', 'fe0ef0e9840ee8932640e6058f84b7fa98050f9726e44af44883a5b804ae830e')}
+VERSIONS = {'nerdctl': '2.4.5', 'containerd': '2.4.4', 'runc': '1.6.1',
+            'buildctl': '0.35.2', 'buildkitd': '0.35.2'}
+PINS = {'x86_64': ('amd64', 'b1469806059d46646877fe02981a943d41a35c99cf87d1fc18966ac893bcf9b1'),
+        'aarch64': ('arm64', 'e2636e401c24b35f5bd918bc233c5a018717c2531f72e4b323f8fe79ffae715e')}
 # Project only non-secret fields, never guest environment/account contents.
 LIMA_VIEW = ('{{""}}{"name":{{json .Name}},"status":{{json .Status}},"arch":{{json .Arch}},'
              '"containerd":{{json .Config.Containerd}},"mounts":{{json .Config.Mounts}},'
@@ -358,7 +358,7 @@ class Runner:
             arch, sha = PINS[info['arch']]
             archives = info['containerd']['archives']
             selected = next((a for a in archives if a.get('arch') in (None, info['arch'])), {})
-            expected = {'arch': info['arch'], 'location': 'https://github.com/containerd/nerdctl/releases/download/v2.4.2/nerdctl-full-2.4.2-linux-' + arch + '.tar.gz', 'digest': 'sha256:' + sha}
+            expected = {'arch': info['arch'], 'location': 'https://github.com/containerd/nerdctl/releases/download/v2.4.5/nerdctl-full-2.4.5-linux-' + arch + '.tar.gz', 'digest': 'sha256:' + sha}
             require(info['containerd']['system'] is True and info['containerd'].get('user', False) is False
                     and all(selected.get(k) == v for k, v in expected.items()), 'effective stack pin differs')
             if self.root:

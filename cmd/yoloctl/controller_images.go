@@ -354,7 +354,7 @@ func (s *imageWarmState) consume(ctx context.Context, p agentboximage.PreparedCo
 			return agentboximage.RuntimeImage{}, true, err
 		}
 	}
-	// nerdctl v2.4.2 resolves a bare OCI target digest through its image
+	// nerdctl v2.4.5 resolves a bare OCI target digest through its image
 	// walker. A name@digest needs a separate alias, deliberately not exported.
 	return agentboximage.RuntimeImage{Reference: entry.pin.Digest, Models: entry.pin.Models, ModelError: entry.pin.ModelError}, true, nil
 }

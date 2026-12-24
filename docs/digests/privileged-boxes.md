@@ -32,7 +32,7 @@ use this recipe; composed policy is unchanged and staged for a confined
 recreate. [2](#source-2) [3](#source-3) [22](#source-22) [31](#source-31)
 
 [FACT] A privileged create runs `nerdctl run --privileged` (all capabilities,
-host devices and new privileges in nerdctl 2.4.2) with the same namespaces,
+host devices and new privileges in nerdctl 2.4.5) with the same namespaces,
 resources, binds and child environment. PID 1 is the shim plus
 `/opt/yoloctl/bin/yoloctl box-endpoint-internal` from a read-only directory
 bind; preflight requires a root-owned chain and a static executable for the VM
@@ -169,7 +169,7 @@ were not run. [28](#source-28)
 3. <a id="source-3"></a> [internal/features/privileged.go](../../internal/features/privileged.go#L5-L61) — internal installer and its identity note.
 4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L508-L577) — privileged launch; creation check at L279.
 5. <a id="source-5"></a> [internal/container/container.go](../../internal/container/container.go#L138-L178) — run option; inspected record at L753-L757.
-6. <a id="source-6"></a> [nerdctl v2.4.2 run_security_linux.go](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/cmd/container/run_security_linux.go#L43-L48) — spec options; `dockercompat.go#L690` and `create.go#L999` record it and reserve its label.
+6. <a id="source-6"></a> [nerdctl v2.4.5 run_security_linux.go](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/cmd/container/run_security_linux.go#L43-L48) — spec options; `dockercompat.go#L690` and `create.go#L999` record it and reserve its label.
 7. <a id="source-7"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L138-L189) — binary verification.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2423-L2429) — runtime preflight.
 9. <a id="source-9"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L38-L49) — early dispatch.
@@ -199,4 +199,4 @@ were not run. [28](#source-28)
 
 33. <a id="source-33"></a> [internal/boxendpoint/main_session_linux_test.go](../../internal/boxendpoint/main_session_linux_test.go#L1-L227) — real serving/stop path with unprivileged isolated process groups; output/status, holder loss, probe, unmarked and failed-start controls.
 34. <a id="source-34"></a> [Container launch](../../internal/container/container.go#L174) — `createOrRun` inherits the private entry and discards stderr for that launch.
-35. <a id="source-35"></a> [nerdctl 2.4.2 environment resolution](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/flagutil/flagutil.go) — `MergeEnvFileAndOSEnv`, `withOSEnv`.
+35. <a id="source-35"></a> [nerdctl 2.4.5 environment resolution](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/flagutil/flagutil.go) — `MergeEnvFileAndOSEnv`, `withOSEnv`.

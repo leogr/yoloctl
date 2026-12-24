@@ -53,7 +53,7 @@ installation is retired. [22](#source-22)
 [23](#source-23) [26](#source-26) Script tests simulate package/network commands
 and failures, not real VM boots or performance. [24](#source-24) [25](#source-25)
 
-[FACT] Lima also selects SHA256-pinned nerdctl-full 2.4.2 for both guest
+[FACT] Lima also selects SHA256-pinned nerdctl-full 2.4.5 for both guest
 architectures. The stack digest records empty-archive drift, overrides and
 mixed-stack privilege-evidence limits. [27](#source-27)
 

@@ -142,7 +142,7 @@ func TestNativeOperatorProjectionAcceptsExplicitBindAndOriginalUppercaseIncarnat
 func TestNativeOperatorProjectionAcceptsRecursiveReadOnlyBind(t *testing.T) {
 	entry := operatorProjectionFixture()
 	mount := entry["Spec"].(map[string]any)["mounts"].([]any)[0].(map[string]any)
-	// Linux nerdctl 2.4.2 stores these options for -v src:dst:ro.
+	// Linux nerdctl 2.4.5 stores these options for -v src:dst:ro.
 	want := []string{"rro", "rprivate", "rbind"}
 	mount["options"] = want
 	client, log := nativeMountCommandFixture(t, map[string]any{"inspects": []string{operatorProjectionJSON(t, entry)}})

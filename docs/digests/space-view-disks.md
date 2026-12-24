@@ -97,7 +97,7 @@ hover and popups with fixtures. No live VM measurement is established by them.
 19. <a id="source-19"></a> [space_storage_test.go](../../cmd/yoloctl/space_storage_test.go#L1) — partition, unavailable parts, operator refusal, `diskUsage`.
 20. <a id="source-20"></a> [disks_test.go](../../internal/tui/spaceview/disks_test.go#L1) — band, thresholds, toasts, hover and popups.
 21. <a id="source-21"></a> [workdir.go](../../internal/agentbox/workdir.go#L35-L47) — `Config.WorkdirSource`; `AgentboxDirHost` in `internal/sandbox/sandbox.go` at L84-L86.
-22. <a id="source-22"></a> [nerdctl v2.4.2 container list](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/cmd/container/list.go) — `ListItem.ID` truncated to 12 characters unless `--no-trunc`.
+22. <a id="source-22"></a> [nerdctl v2.4.5 container list](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/cmd/container/list.go) — `ListItem.ID` truncated to 12 characters unless `--no-trunc`.
 23. <a id="source-23"></a> [space_storage_budget_test.go](../../cmd/yoloctl/space_storage_budget_test.go#L1) — starvation, slow key, shared key and actual view-delivery controls.
 24. <a id="source-24"></a> [runSpaceStorageView](../../cmd/yoloctl/space_storage.go#L393) — partial reply and cancellation.
 25. <a id="source-25"></a> [Toasts in turn](../../internal/tui/spaceview/model.go#L368-L405) — `sayEvents`, `sayEvent`, `later` popped on expiry in `Update`; `TestOneFrameEventsToastInTurn`, `TestToastsInTurnFollowSeverityAndTheNewestFrame` and the rendered `TestOneFrameDiskWarningsReachTheFooter` (80, 120, 200 columns) in sample_error_test.go.

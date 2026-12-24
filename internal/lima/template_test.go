@@ -44,8 +44,8 @@ func TestTemplatePinsFullContainerStackForBothGuestArchitectures(t *testing.T) {
 			t.Fatalf("format=%t: expected system containerd with two full archives: %+v", format, tmpl.Containerd)
 		}
 		arches := map[string]struct{ arch, sha string }{
-			"x86_64":  {"amd64", "1f12c1a5840744fdf7029483c55a69813d44aa2ec1ef879d52d81ff6a3049ecd"},
-			"aarch64": {"arm64", "fe0ef0e9840ee8932640e6058f84b7fa98050f9726e44af44883a5b804ae830e"},
+			"x86_64":  {"amd64", "b1469806059d46646877fe02981a943d41a35c99cf87d1fc18966ac893bcf9b1"},
+			"aarch64": {"arm64", "e2636e401c24b35f5bd918bc233c5a018717c2531f72e4b323f8fe79ffae715e"},
 		}
 		for _, archive := range tmpl.Containerd.Archives {
 			want, ok := arches[archive.Arch]
@@ -53,7 +53,7 @@ func TestTemplatePinsFullContainerStackForBothGuestArchitectures(t *testing.T) {
 				t.Fatalf("unexpected or duplicate guest architecture %q", archive.Arch)
 			}
 			delete(arches, archive.Arch)
-			url := "https://github.com/containerd/nerdctl/releases/download/v2.4.2/nerdctl-full-2.4.2-linux-" + want.arch + ".tar.gz"
+			url := "https://github.com/containerd/nerdctl/releases/download/v2.4.5/nerdctl-full-2.4.5-linux-" + want.arch + ".tar.gz"
 			if archive.Location != url || archive.Digest != "sha256:"+want.sha {
 				t.Fatalf("unexpected full stack pin: %+v", archive)
 			}

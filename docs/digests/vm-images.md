@@ -127,7 +127,7 @@ not establish runtime results on 7.3.6.
 [18](#source-18) [19](#source-19) [20](#source-20) [21](#source-21) [22](#source-22) [23](#source-23)
 
 [FACT] The Firecracker userspace selects the official amd64 nerdctl-full
-2.4.2 archive (containerd 2.4.2). Assembly omits its `buildg` debugger. The
+2.4.5 archive (containerd 2.4.4). Assembly omits its `buildg` debugger. The
 kernel provenance and archive pins change the default recipe identity, so
 older default media is not selected for new preparations. Existing spaces
 adopt the new media through explicit image replacement.

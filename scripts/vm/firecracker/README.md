@@ -82,7 +82,7 @@ init companion can still use an explicit prepared image.
 ## Linux 7 recipe and qualification
 
 `linux7.py` builds checksum-pinned upstream Linux 7.3.6. The image uses Ubuntu
-24.04 userspace, the pinned Firecracker VMM and nerdctl-full 2.4.2 with the
+24.04 userspace, the pinned Firecracker VMM and nerdctl-full 2.4.5 with the
 `buildg` debugger omitted. The kernel recipe adapts the pinned 6.18
 configuration using `olddefconfig`, saves `config.diff`, and checks required
 confinement, filesystem, networking and resource-control options before compiling.

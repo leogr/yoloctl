@@ -7,18 +7,18 @@ Container stack pins and provisioning verified on `fcd4a112bc26c8316d9ecf9c0e216
 and accompanying changes.
 
 [FACT] New/recreated Lima VMs use system containerd, disable user containerd,
-and select nerdctl-full 2.4.2 by **guest** architecture. No Go build-architecture,
+and select nerdctl-full 2.4.5 by **guest** architecture. No Go build-architecture,
 VM backend or mount-transport override is added. The decoded regression covers
 fresh/preserved data-disk rendering and equality with Firecracker's amd64 pin.
 [1](#source-1) [2](#source-2)
 
 | Lima architecture | Full archive | SHA256 |
 |---|---|---|
-| x86_64 | nerdctl-full-2.4.2-linux-amd64.tar.gz | 1f12c1a5840744fdf7029483c55a69813d44aa2ec1ef879d52d81ff6a3049ecd |
-| aarch64 | nerdctl-full-2.4.2-linux-arm64.tar.gz | fe0ef0e9840ee8932640e6058f84b7fa98050f9726e44af44883a5b804ae830e |
+| x86_64 | nerdctl-full-2.4.5-linux-amd64.tar.gz | b1469806059d46646877fe02981a943d41a35c99cf87d1fc18966ac893bcf9b1 |
+| aarch64 | nerdctl-full-2.4.5-linux-arm64.tar.gz | e2636e401c24b35f5bd918bc233c5a018717c2531f72e4b323f8fe79ffae715e |
 
-[FACT] The full release bundles containerd 2.4.2, runc 1.5.2, CNI 1.9.1 and
-BuildKit 0.34.1. When `buildg` is present after Lima installs the selected
+[FACT] The full release bundles containerd 2.4.4, runc 1.6.1, CNI 1.10.0 and
+BuildKit 0.35.2. When `buildg` is present after Lima installs the selected
 archive, provisioning finds it beside the guest-agent executable recorded in
 Lima's systemd service and hashes the selected archive at
 `/mnt/lima-cidata/nerdctl-full.tgz`. Lima 2.2.1 and 2.3.0 use that path for
@@ -32,7 +32,7 @@ requires a working engine. Existing instances keep their saved provisioning
 script until recreate.
 [3](#source-3) [6](#source-6) [11](#source-11) [24](#source-24) [25](#source-25) [26](#source-26) [31](#source-31) [32](#source-32) [33](#source-33) [34](#source-34) [35](#source-35)
 
-[FACT] On Lima and Firecracker, nerdctl 2.4.2 makes a read-only box bind
+[FACT] On Lima and Firecracker, nerdctl 2.4.5 makes a read-only box bind
 recursively read-only when the guest kernel and OCI runtime support it. This
 also makes mounts below the source read-only inside the box. The native
 operator projection accepts one `ro` or `rro` option with the bind flag and
@@ -68,7 +68,7 @@ Explicit native export requires stopped consumers or `--stop` and omits
 disposable container state. Upgrading the space hosting a team stops its
 workloads too. [9](#source-9) [19](#source-19)
 
-[FACT] nerdctl 2.4.2 derives its privilege boolean from a label older creators
+[FACT] nerdctl 2.4.5 derives its privilege boolean from a label older creators
 did not record, allowing false for old privileged containers. The boolean alone
 is insufficient: yoloctl requires agreeing launch, label and bind evidence;
 missing/conflicting evidence stays UNKNOWN. The mixed-stack regression is
@@ -122,7 +122,7 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 
 1. <a id="source-1"></a> [Template](../../assets/lima/yoloctl.yaml.tmpl#L31) — system modes, architecture archives.
 2. <a id="source-2"></a> [Decoded renders](../../internal/lima/template_test.go#L14) — `TestTemplatePinsFullContainerStackForBothGuestArchitectures`.
-3. <a id="source-3"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/releases/tag/v2.4.2) — bundle versions/checksums.
+3. <a id="source-3"></a> [nerdctl v2.4.5](https://github.com/containerd/nerdctl/releases/tag/v2.4.5) — bundle versions/checksums.
 4. <a id="source-4"></a> [Lima v2.2.1 defaults](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/limayaml/defaults.go#L572) — precedence/fallback.
 5. <a id="source-5"></a> [Lima v2.2.1 installer](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.TEMPLATE.d/boot.Linux/40-install-containerd.sh#L18) — mtime comparison.
 6. <a id="source-6"></a> [Reuse](../../internal/lima/lima.go#L69) — `Ensure`, mount updates.
@@ -133,7 +133,7 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 11. <a id="source-11"></a> [Adapter](../../internal/vm/lima.go#L23-L28) — current template.
 12. <a id="source-12"></a> [Preservation regression](../../cmd/yoloctl/space_recreate_test.go#L94) — `TestSpaceRecreatePreservesAccountDiskAndManifests`.
 13. <a id="source-13"></a> [nerdctl v2.2.2 creation](https://github.com/containerd/nerdctl/blob/v2.2.2/pkg/cmd/container/create.go) — no privileged-label write.
-14. <a id="source-14"></a> [nerdctl v2.4.2 inspection](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L690) — label-derived boolean.
+14. <a id="source-14"></a> [nerdctl v2.4.5 inspection](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/inspecttypes/dockercompat/dockercompat.go#L690) — label-derived boolean.
 15. <a id="source-15"></a> [Classifier](../../internal/agentbox/privileged.go#L109) — `ClassifyRuntime` agreement.
 16. <a id="source-16"></a> [Agreement regression](../../internal/agentbox/privileged_test.go#L286) — `TestClassifyRuntimeRequiresAgreeingEvidence`.
 17. <a id="source-17"></a> [Parsing regression](../../internal/container/runtime_state_test.go#L9) — `TestInspectDoesNotInferUnreportedPrivilege`.
@@ -148,8 +148,8 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 24. <a id="source-24"></a> [Lima boot order](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.TEMPLATE.d/boot.sh#L64-L180) — distribution boot files run before system provisioning.
 25. <a id="source-25"></a> [Archive qualification](../../assets/lima/yoloctl.yaml.tmpl#L141) — selected archive digest, verified removal and per-boot readiness result.
 26. <a id="source-26"></a> [Lima cidata](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.go#L126) — `templateArgs` gives the selected archive a generic name.
-27. <a id="source-27"></a> [nerdctl mount options](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/mountutil/mountutil_linux.go#L120-L140) — `readOnlyMountOptions` selects recursive read-only or falls back to plain read-only.
-28. <a id="source-28"></a> [nerdctl recursive read-only support](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/ociruntimeutil/rro_linux.go#L48-L70) — kernel and OCI runtime checks.
+27. <a id="source-27"></a> [nerdctl mount options](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/mountutil/mountutil_linux.go#L120-L140) — `readOnlyMountOptions` selects recursive read-only or falls back to plain read-only.
+28. <a id="source-28"></a> [nerdctl recursive read-only support](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/ociruntimeutil/rro_linux.go#L48-L70) — kernel and OCI runtime checks.
 29. <a id="source-29"></a> [Native operator projection](../../internal/container/operator_projection.go#L137) — `parseNativeOperatorProjection` checks read-only and bind options on the recorded OCI mount.
 30. <a id="source-30"></a> [Projection reads](../../internal/container/operator_projection.go#L55-L85) — `NativeOperatorProjection` bounds each read and requires matching observations.
 31. <a id="source-31"></a> [Lima v2.3.0 cidata](https://github.com/lima-vm/lima/blob/v2.3.0/pkg/cidata/cidata.go#L133) — generic archive name.

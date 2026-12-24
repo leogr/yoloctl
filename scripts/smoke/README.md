@@ -196,8 +196,8 @@ observations; read-only `--check` does not run this preflight or download Go.
 
 The script builds once into the fixture, retaining matching companion hashes
 and bundle ID. It creates a synthetic-account space, asserts the effective
-architecture-specific nerdctl-full 2.4.2 archive and guest nerdctl 2.4.2,
-containerd 2.4.2, runc 1.5.2 and buildctl/buildkitd 0.34.1. It checks that
+architecture-specific nerdctl-full 2.4.5 archive and guest nerdctl 2.4.5,
+containerd 2.4.4, runc 1.6.1 and buildctl/buildkitd 0.35.2. It checks that
 `buildg` is absent and that the services and controller are active. It runs
 `controller-operator.sh` with preserve-space
 ownership, rechecks the pins/versions and native disk identity after that

@@ -322,7 +322,7 @@ func TestSpaceUpgradeAsksAboutTheVMBeforeTheControllerUpdate(t *testing.T) {
 			// The real template (its OpenShell provisioning passes the deploy
 			// check), with one container-stack pin changed.
 			template := string(vmhost.TemplateWithAccountDisk(nil, "", false))
-			pin := "sha256:1f12c1a5840744fdf7029483c55a69813d44aa2ec1ef879d52d81ff6a3049ecd"
+			pin := "sha256:b1469806059d46646877fe02981a943d41a35c99cf87d1fc18966ac893bcf9b1"
 			if !strings.Contains(template, pin) {
 				t.Fatal("template pin not found; update this fixture")
 			}

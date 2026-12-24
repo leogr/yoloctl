@@ -217,7 +217,7 @@ func TestContainerStackRespectsLimaArchiveOverride(t *testing.T) {
 	const qualifiedArchive = "pinned archive bytes"
 	const qualifiedDebugger = "archive buildg bytes"
 	pins := strings.NewReplacer(
-		"1f12c1a5840744fdf7029483c55a69813d44aa2ec1ef879d52d81ff6a3049ecd", fmt.Sprintf("%x", sha256.Sum256([]byte(qualifiedArchive))),
+		"b1469806059d46646877fe02981a943d41a35c99cf87d1fc18966ac893bcf9b1", fmt.Sprintf("%x", sha256.Sum256([]byte(qualifiedArchive))),
 		"81d5e8ba34d5c923196d69834dbf142affbb6b2ce5ec2ff1d4c96dc65672cc18", fmt.Sprintf("%x", sha256.Sum256([]byte(qualifiedDebugger))),
 	)
 	provision = pins.Replace(provision)

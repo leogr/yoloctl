@@ -221,7 +221,7 @@ physical power loss.
 22. <a id="source-22"></a> [Inspector regressions](../../internal/agentbox/live_inspect_test.go#L21) — convergence, drift and refusal.
 23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L739-L870) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
-24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
+24. <a id="source-24"></a> [nerdctl v2.4.5](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L99) — `ReconcileForStart`, `CheckStart`, shared planning.
 26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L939-L944) — running start.
     [detached session tail](../../cmd/yoloctl/agentbox.go#L336-L350) and [holder reuse](../../cmd/yoloctl/session_client.go#L468-L504).
@@ -229,7 +229,7 @@ physical power loss.
 27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L29) — early/late drift refusal and teardown ordering.
 
 28. <a id="source-28"></a> [Interrupted-outcome recovery](controller-recovery.md) — durable proofs, interrupted closing without holds and deferred records.
-29. <a id="source-29"></a> [nerdctl v2.4.2 container walker](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/idutil/containerwalker/containerwalker.go#L47-L74) — `Walk` matches the name label or an ID prefix; `container inspect` returns every match.
+29. <a id="source-29"></a> [nerdctl v2.4.5 container walker](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/idutil/containerwalker/containerwalker.go#L47-L74) — `Walk` matches the name label or an ID prefix; `container inspect` returns every match.
 30. <a id="source-30"></a> [Runtime target](../../internal/container/target.go#L1) — `ValidateContainerID`, `ResolveContainerID`; `Client.Start/Stop/Remove` in container.go; collision/refusal/fixed-ID/error controls in target_test.go; named SSH with retained CID in sandbox/stop.go `StopContainerID`.
 31. <a id="source-31"></a> [Maintenance](../../cmd/yoloctl/autoupdate.go#L124) — npm/version helpers; native install in agent_distribution.go and process probe in agent.go; container_target_test.go covers target argv and refusals.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
@@ -265,4 +265,4 @@ physical power loss.
 56. <a id="source-56"></a> [Forward inventory](../../internal/agentbox/openshell_start_inventory.go#L21-L65) — `nativeStartForwardInventory`, `preflightDeclaredForwards`, `noNativeForwardConflict`.
 57. <a id="source-57"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards`, plus the same `preflightForwardCLI` check from `PreflightRecreate`; `TestReplacementChecksNativeForwardProgramBeforeImageWork`.
 58. <a id="source-58"></a> [Agent allocation finish](../../cmd/yoloctl/agentbox_reconcile.go#L206-L216) — reports a successful policy restart for agent boxes without starting another agent.
-59. <a id="source-59"></a> [nerdctl v2.4.2 inspect](https://github.com/containerd/nerdctl/blob/v2.4.2/cmd/nerdctl/inspect/inspect.go#L156-L164) — an image wins over a container; `inspect_image_name_test.go`.
+59. <a id="source-59"></a> [nerdctl v2.4.5 inspect](https://github.com/containerd/nerdctl/blob/v2.4.5/cmd/nerdctl/inspect/inspect.go#L156-L164) — an image wins over a container; `inspect_image_name_test.go`.

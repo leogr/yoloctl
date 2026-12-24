@@ -115,7 +115,7 @@ do not prove live selection or noise rates.
 
 21. <a id="source-21"></a> [Upstream startup qualification](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/main.rs#L117) — `qualify_runtime`, socket reads L664/882, `probe_child_self_protection` L1209–1244; `run_boundary` L1794; both modes retained.
 
-22. <a id="source-22"></a> [Packaged runc](https://github.com/containerd/nerdctl/blob/v2.4.2/Dockerfile#L21) — runc 1.5.2 pin.
+22. <a id="source-22"></a> [Packaged runc](https://github.com/containerd/nerdctl/blob/v2.4.5/Dockerfile#L21) — runc 1.6.1 pin.
 23. <a id="source-23"></a> [runc init](https://github.com/opencontainers/runc/blob/29dd3dc2b13b4123162e5fe132504bb4b15569f1/libcontainer/nsenter/nsexec.c#L862) — stage names, namespace setup.
 
 24. <a id="source-24"></a> [Container extraction](https://github.com/falcosecurity/plugins/blob/plugins/container/v0.7.6/plugins/container/src/caps/extract/extract.cpp#L538-L624) — native metadata lookup; label extraction L769–776, separate from yolo snapshot.
