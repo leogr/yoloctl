@@ -409,17 +409,12 @@ func splitAtBreaks(dl DisplayLine, ls LineSource, breaks []int, mapped bool) ([]
 // commentLine is a line of a comment block: hidden, unless it is the last
 // line and text follows its "-->", which is shown literally (no inline
 // Markdown, no tags). The hidden comment is a unit before that text.
-func commentLine(wm ansi.Method, line string, first, last bool, at int, theme spaceview.Theme, srcs *[]LineSource) DisplayLine {
+func commentLine(wm ansi.Method, line string, last bool, at int, theme spaceview.Theme, srcs *[]LineSource) DisplayLine {
 	suffix, from := "", len(line)
 	if last {
-		// The block closes at the first "-->" after its opener: on the
-		// opening line after its "<!--", on a later line from its start.
-		start := 0
-		if first {
-			_, text := indentCols(line)
-			start = text + len("<!--")
-		}
-		from = start + strings.Index(line[start:], "-->") + 3
+		// The block closes at the line's first "-->". In "<!-->" and "<!--->"
+		// that is the opener's own dashes.
+		from = strings.Index(line, "-->") + 3
 		for from < len(line) && (line[from] == ' ' || line[from] == '\t') {
 			from++ // whitespace after the comment is not shown
 		}

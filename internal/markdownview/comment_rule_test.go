@@ -26,3 +26,30 @@ func TestCommentEndsAtTheFirstCloser(t *testing.T) {
 		})
 	}
 }
+
+// The dashes of the shortest comments are both opener and closer: CommonMark
+// 0.31.2 ends the block on that line, so the comment is hidden and only text
+// after it shows.
+func TestShortestCommentsAreHidden(t *testing.T) {
+	for text, want := range map[string][]string{
+		"<!-->":           {""},
+		"<!--->":          {""},
+		"  <!-->":         {""},
+		"<!-->x":          {"x"},
+		"<!--->x":         {"x"},
+		"<!--> x -->":     {"x -->"},
+		"a\n\n<!-->\n\nb": {"a", "", "", "", "b"},
+		"> <!-->":         {""},
+		"- <!-->":         {"•", ""},
+	} {
+		mapped(t, text, func(_ ansi.Method, doc Document) {
+			var got []string
+			for _, dl := range doc.Lines {
+				got = append(got, dl.Text)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("%q: rows %q, want %q", text, got, want)
+			}
+		})
+	}
+}

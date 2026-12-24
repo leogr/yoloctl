@@ -1410,7 +1410,7 @@ func (w *gmWalker) html(n *ast.HTMLBlock) {
 			}, w.src[cs:afterMarker]) + w.src[afterMarker:w.lineEnd(k)]
 		}
 		if comment {
-			dl := commentLine(w.wm, line, k == first, k == last, cs, w.theme, w.srcs)
+			dl := commentLine(w.wm, line, k == last, cs, w.theme, w.srcs)
 			dl.Quote, dl.QuoteDepth = depth > 0, depth
 			if w.srcs != nil {
 				ls := &(*w.srcs)[len(*w.srcs)-1]
