@@ -34,6 +34,10 @@ func TestMain(m *testing.M) {
 	if scenario := os.Getenv(standaloneSetupEnv); scenario != "" && len(os.Args) > 1 {
 		os.Exit(standaloneSetup(scenario, os.Args[1] == "box"))
 	}
+	if os.Getenv(quitViewEnv) != "" && len(os.Args) > 1 && (os.Args[1] == "pane" || os.Args[1] == "box") {
+		quitViewProgram(os.Args[1])
+		os.Exit(0)
+	}
 	// Ordinary tests and their re-exec children use host routing by default.
 	// Tests that exercise operator routing install their own client.
 	loadOperatorClient = func() (*controller.OperatorClient, error) { return nil, nil }
