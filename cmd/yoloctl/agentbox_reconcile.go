@@ -255,6 +255,10 @@ func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer,
 		agentboximage.Options{Force: true, Notice: cliNoticeSink(errw), FeaturePlan: plan}); err != nil {
 		return result, fmt.Errorf("rebuild composed image: %w", err)
 	}
+	// The preflight ran before the build, which can take minutes.
+	if err := requireWorkdirInPlace(cfg); err != nil {
+		return result, err
+	}
 	actual, err := inspector.Inspect(ctx, cfg)
 	if err != nil {
 		return result, fmt.Errorf("inspect actual state: %w", err)

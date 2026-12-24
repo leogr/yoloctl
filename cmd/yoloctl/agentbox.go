@@ -2518,6 +2518,9 @@ func validateAgentboxRuntime(ctx context.Context, c *container.Client, cfg *agen
 	if err != nil {
 		return runtimePreparation{}, err
 	}
+	if err := requireWorkdirInPlace(cfg); err != nil {
+		return runtimePreparation{}, err
+	}
 	// Grant-authority guard BEFORE the liveness probes: an ordinary bind may
 	// never intersect the managed account-state root.
 	if err := rejectAccountRootBinds(cfg); err != nil {

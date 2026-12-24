@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 
@@ -174,6 +177,41 @@ func canonicalizeUserMountSources(cfg *agentbox.Config) (bool, error) {
 		}
 	}
 	return changed, nil
+}
+
+// requireWorkdirInPlace refuses a host workdir whose saved path now leads
+// elsewhere. Unlike a mount source, it is refused inside a grant too: the
+// workdir names the box's place under /workdir, so another folder is the
+// person's choice.
+func requireWorkdirInPlace(cfg *agentbox.Config) error {
+	source := cfg.Workdir.MountSource()
+	if source == "" {
+		return nil
+	}
+	source = filepath.Clean(source)
+	target, exists, err := agentbox.CanonicalizeWorkdir(source)
+	if err != nil {
+		return fmt.Errorf("canonicalize workdir %s: %w", source, err)
+	}
+	if target == source && !exists {
+		// A link to a missing folder resolves to itself, also one above the workdir.
+		for path := source; path != filepath.Dir(path); path = filepath.Dir(path) {
+			if st, err := os.Lstat(path); err == nil {
+				if st.Mode()&fs.ModeSymlink != 0 {
+					target = "a folder this space does not have"
+				}
+				break
+			}
+		}
+	}
+	if target == source {
+		return nil
+	}
+	return asUserError(fmt.Errorf(
+		"box %s: its workdir %s now leads to %s through a link, which yoloctl does not follow. Put the folder back in place of the link, then retry.\n"+
+			"  If you moved the folder on purpose, set workdir.source to its new place and remove workdir.canonical if present:\n"+
+			"    yoloctl box edit %s --space %s",
+		cfg.Name, source, target, cfg.Name, cfg.Space))
 }
 
 // hostMount is a host path an agentbox needs Lima to share into its space VM,

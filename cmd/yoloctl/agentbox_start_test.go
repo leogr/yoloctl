@@ -108,7 +108,7 @@ func setupExistingStartFixtureFor(t *testing.T, drift, agent, accountName string
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("LIMA_HOME", t.TempDir())
-	workdir := t.TempDir()
+	workdir := canonicalTempDir(t)
 	saveSpaceForTest(t, "default", workdir)
 	cfg := &agentbox.Config{
 		Name: "coder", Space: "default", Agent: agent, Account: accountName, Image: "img:desired",

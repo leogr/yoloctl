@@ -104,6 +104,16 @@ The check of a new folder against yoloctl's own compares both spellings; a
 saved grant is compared by its text, so it can start and be removed.
 [14](#source-14)
 
+[FACT] Before each create, start, restart, recreate and apply the controller
+resolves these binds again in the VM. A mount source is replaced by its target,
+which needs a grant. A workdir that now leads elsewhere through a link is
+refused, also inside a grant. The message names the way back: the folder in
+place of the link, or for a folder moved on purpose `box edit`, with
+`workdir.source` set and `workdir.canonical` removed, so that the edit resolves
+the source again.
+`box rebuild` checks the workdir once more after its image build.
+[50](#source-50)
+
 [FACT] `canonical` decides which folder a box gets. When an edit changes the
 workdir and leaves `canonical` out or as it was, `box edit` resolves `source`
 again before the preview and every check: on the host for a host caller, whose
@@ -255,3 +265,4 @@ Model-request fields verified on `e8308768` and accompanying changes.
 47. <a id="source-47"></a> [Launch policy](../../cmd/yoloctl/session_identity.go#L58-L90) — `trackingForLaunch`, `untrackedArgv` in cmd/yoloctl/session_client.go and profile keys in internal/agentprofile/profile.go L153–184. Verified at `b2a4c8191` and accompanying changes.
 48. <a id="source-48"></a> [Edited binds](../../cmd/yoloctl/box_edit_binds.go#L1) — `resolveEditedWorkdir` (called by `editThroughController`), `settleEditedBinds` (called by `runControllerDocument` and `runEdit`); `Workdir.Unresolved` in internal/agentbox/workdir.go; `ValidateBindTarget` in internal/agentbox/mount.go, called also by `buildAgentboxConfig` and `applySetOptions`; `generatedStateMount` knows the folder of the removed Gemini agent; box_edit_binds_test.go, bind_at_state_folder_test.go. Verified at `4870cc3db` and accompanying changes.
 49. <a id="source-49"></a> [Box ports](../../internal/agentbox/port_binding.go#L1) — `CheckPortBindings`; `checkEditedPorts` (agentbox_reconcile.go), `buildTemplatePreview` (box_template.go), `warnSkippedDevcontainerPorts` (agentbox.go) and `Parse` in internal/devcontainer; tests in port_binding_test.go and cmd/yoloctl/agentbox_ports_test.go.
+50. <a id="source-50"></a> [Binds resolved again](../../cmd/yoloctl/agentstate.go#L162) — `canonicalizeUserMountSources`, `requireWorkdirInPlace`, both called by `validateAgentboxRuntime` in agentbox.go; the second check in `runRebuild` (agentbox_reconcile.go); workdir_link_test.go.

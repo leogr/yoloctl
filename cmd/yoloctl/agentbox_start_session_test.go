@@ -313,7 +313,7 @@ func TestMaybeAutoAttachOrStartSession(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			workdir := t.TempDir()
+			workdir := canonicalTempDir(t)
 			saveSpaceForTest(t, "staging", workdir)
 			accountName := "none"
 			if tc.agent != "none" {
@@ -387,7 +387,7 @@ func TestRecreateOfferLeavesSessionToItsRequest(t *testing.T) {
 	for _, follows := range []bool{true, false} {
 		t.Run(fmt.Sprintf("session-follows=%v", follows), func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			workdir := t.TempDir()
+			workdir := canonicalTempDir(t)
 			saveSpaceForTest(t, "staging", workdir)
 			cfg := &agentbox.Config{Name: "coder", Space: "staging", Agent: "codex", Account: "work", Image: "img:desired",
 				Workdir: agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: workdir, Canonical: workdir}}
