@@ -49,7 +49,7 @@ jobs:
       # against its receipt, and make build/dist still runs the full native qualify on every
       # runner. The toolchain script pins zig and cargo-zigbuild, so it is part of the key.
       - name: Restore or save the OpenShell build
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: bin/openshell/${{ steps.openshell-key.outputs.key }}
           key: openshell-${{ runner.os }}-${{ runner.arch }}-${{ steps.openshell-key.outputs.key }}-${{ hashFiles('scripts/ci-openshell-toolchain.sh') }}
