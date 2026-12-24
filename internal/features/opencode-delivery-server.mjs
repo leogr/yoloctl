@@ -287,7 +287,17 @@ async function setup(ctx) {
     }).catch(() => {});
     for (;;) {
       job.signal.throwIfAborted();
-      const { stdout } = await run("airc", [...aircArgs, "status", "space"], { signal: job.signal });
+      let stdout;
+      try {
+        ({ stdout } = await run("airc", [...aircArgs, "status", "space"], { signal: job.signal }));
+      } catch (error) {
+        job.signal.throwIfAborted();
+        if (/^! session space is stopped;/m.test(`${error.stdout}\n${error.stderr}`)) throw error;
+        // The client can miss its own short limit on a busy machine. The
+        // subscriber runs, and its own end ends this wait.
+        await sleep(1000, undefined, { signal: job.signal });
+        continue;
+      }
       if (stdout.startsWith("stopped;")) throw Object.assign(new Error("The AIRC client space is stopped."), { stopped: true });
       const consumer = /^delivery consumer: (.+)$/m.exec(stdout)?.[1];
       if (!consumer) throw new Error("Check that the box is enrolled and that airc status space works.");

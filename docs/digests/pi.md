@@ -137,7 +137,9 @@ client no longer lists the old subscriber. Another switch during that wait
 passes the same PID on. After a switch, an unreadable status before or after
 the new subscriber starts is read again every second, without a notice, until
 the answer is readable, the conversation ends or the box no longer has the
-membership, and so the store, that this listener started with. A conversation that did not listen
+membership, and so the store, that this listener started with. Without a switch,
+the listener does so only once its subscriber runs, and only when the status
+command itself failed. A conversation that did not listen
 starts nothing. [40](#source-40)
 
 [FACT] Pi refuses an extension's prompt during a manual compaction, during a
@@ -209,11 +211,11 @@ discovery of personal and project prompt sources. [37](#source-37)
 33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L424-L470) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
 35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L363-L405) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1318-L1343) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
-36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L292-L335) — `listen` and `registerCommand` use the launch default or the exact requested mode.
+36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L294-L337) — `listen` and `registerCommand` use the launch default or the exact requested mode.
 37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69, `trackedLaunch.launch` (cmd/yoloctl/session_identity.go L364-L412) and `resolveSessionArgvWithPiBinding` (cmd/yoloctl/session_client.go L1031-L1074). Verified at `821c3af0d2fa`.
 38. <a id="source-38"></a> [Pi instruction extension](../../assets/instructions-v1/hooks/pi.mjs#L21-L42) — stable append and prompt reminder.
 39. <a id="source-39"></a> [Pi v1.10.0 extension runner](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/extensions/runner.ts#L1357-L1403) — per-run append options.
-40. <a id="source-40"></a> [Pi listener admission](../../internal/features/pi-airc-listener.mjs#L15-L106) — `parseAIRCStatus`, `deliveryPending`, `consumerRow`, `registrationTime`; `start` (L218-L288) checks before spawn and polls for the registration; `promptable` and `accept` (L138-L185) hold a batch; `session_start` and `session_shutdown` (L195-L216) carry the listener over.
+40. <a id="source-40"></a> [Pi listener admission](../../internal/features/pi-airc-listener.mjs#L15-L106) — `parseAIRCStatus`, `deliveryPending`, `consumerRow`, `registrationTime`; `start` (L218-L290) checks before spawn and polls for the registration; `promptable` and `accept` (L138-L185) hold a batch; `session_start` and `session_shutdown` (L195-L216) carry the listener over.
 41. <a id="source-41"></a> [Installed listener](../../internal/features/airc_runtime.go#L47-L81) — `selectedPiListener` literal substitutions.
 42. <a id="source-42"></a> [AIRC rc.10 subscriber skip](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1755) — a plain subscriber registers with a pending batch and first delivers its skip notice.
 43. <a id="source-43"></a> [Pi launch selection](../../cmd/yoloctl/session_model.go#L27-L171) — `resolveLaunchModel` and `piModelArguments`, verified at `b2a4c8191` with these changes.

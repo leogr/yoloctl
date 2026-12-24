@@ -45,8 +45,12 @@ before the first client status read. The identity reads finish before
 the final screen and peer check for typing, the draft check for Enter,
 and the panel check for keys. Unavailable runtime or an unreadable holder
 leaves the lookup unconfirmed. A different observed holder proves a change
-even when the launch record fails verification.
-[18](#source-18) [26](#source-26) [27](#source-27) [28](#source-28) [29](#source-29)
+even when the launch record fails verification. Nobody repeats an automatic
+run, so it reads an unusable client status again every second within the
+current wait, at most two minutes without a caller's deadline. Then, or at once
+in a run by hand, it ends with the reason that names `airc status`. A listener
+that such an answer showed counts as seen: once it is gone, no Enter follows.
+[18](#source-18) [23](#source-23) [26](#source-26) [27](#source-27) [28](#source-28) [29](#source-29)
 
 [FACT] The box's metadata comes from the read-only `box.inventory` reply:
 `${box.name}`, `space`, `agent` (`none` for an agentless box), `adapter` (the
@@ -148,12 +152,12 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole`.
 21. <a id="source-21"></a> [Built-in arming inputs](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L5) — `wake` falls back to `mentions`.
 22. <a id="source-22"></a> [Built-in recipe adapter data](../../internal/agentprofile/recipe.go#L16-L30).
-23. <a id="source-23"></a> [Listener selection and verification](../../internal/recipe/arm_chat_listener.go#L56-L236).
+23. <a id="source-23"></a> [Listener selection and verification](../../internal/recipe/arm_chat_listener.go#L60-L262).
 24. <a id="source-24"></a> [Managed identity precheck](../../cmd/yoloctl/recipe_run.go#L269-L328) — also called for the observation-only arming branch.
 25. <a id="source-25"></a> [Acknowledged submit](../../internal/recipe/terminal.go#L763-L782) — listener requests and status queries use separate state.
 26. <a id="source-26"></a> [Captured room and member check](../../cmd/yoloctl/recipe_new_session.go#L246-L267) — checks the bound member before calling `airc status`.
 27. <a id="source-27"></a> [Holder recheck](../../cmd/yoloctl/recipe_new_session.go#L313-L325) — ends the listener evidence read before text or Enter.
-28. <a id="source-28"></a> [Final screen checks](../../internal/recipe/arm_chat_listener.go#L238-L326) — `checkArmInput` and `refreshArmPanel`, including the final classification.
+28. <a id="source-28"></a> [Final screen checks](../../internal/recipe/arm_chat_listener.go#L264-L352) — `checkArmInput` and `refreshArmPanel`, including the final classification.
 29. <a id="source-29"></a> [Listener launch evidence](../../cmd/yoloctl/trigger_client.go#L46-L61) — compares the observed holder and verified launch to the original target.
 
 30. <a id="source-30"></a> [Conversation proof](../../internal/recipe/conversation.go#L34-L98) — same root and directory, matched manual start/completion.

@@ -53,6 +53,10 @@ func (p *armListenerProof) lostRegistration(e NewSessionEvidence) bool {
 	return p.seenRegistration && !e.Waiter && !e.Consumer.valid()
 }
 
+func (p *armListenerProof) rememberRegistration(e NewSessionEvidence) {
+	p.seenRegistration = p.seenRegistration || e.ListenerSeen || e.Waiter && !e.WaiterUnknown || e.Consumer.valid()
+}
+
 func (run *Run) readArmListener(ctx context.Context, s *Step, verify bool) {
 	ctx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
 	defer cancel()
@@ -188,10 +192,32 @@ func (run *Run) armListenerEvidence(ctx context.Context, s *Step, foreground str
 		run.armStop(s, OutcomeNeedsHuman, "Use client=space for this agent.")
 		return NewSessionEvidence{}, false
 	}
-	e, err := run.Box.NewSession(ctx, foreground)
 	p := run.armListener
+	e, err := run.Box.NewSession(ctx, foreground)
+	// A client on a busy machine can miss its own short limit. Nobody repeats
+	// an automatic run, so it asks again until this wait ends.
+	for err == nil && run.Box.CheckListenerTarget != nil && e.clientSilent() {
+		// Its last check can fail after it showed a listener.
+		p.rememberRegistration(e)
+		if waitErr := run.waitListenerEvidence(ctx, s); waitErr != nil {
+			if ctx.Err() == nil {
+				run.sessionError(ctx, s, waitErr)
+				return NewSessionEvidence{}, false
+			}
+			break
+		}
+		if run.stopped {
+			return NewSessionEvidence{}, false
+		}
+		next, nextErr := run.Box.NewSession(ctx, foreground)
+		if nextErr != nil && errors.Is(context.Cause(ctx), errScreenWaitFailSafe) {
+			break // The wait ended inside this read, so the last answer counts.
+		}
+		e, err = next, nextErr
+	}
+	silent := err == nil && e.clientSilent() && errors.Is(context.Cause(ctx), errScreenWaitFailSafe)
 	switch {
-	case ctx.Err() != nil:
+	case ctx.Err() != nil && !silent:
 		run.armListenerUnconfirmed(s)
 	case errors.Is(err, ErrListenerTargetChanged) || err == nil && p.enrollment != "" && e.Enrollment != p.enrollment:
 		run.armStop(s, OutcomeUnconfirmed, armTargetChanged)
@@ -201,7 +227,7 @@ func (run *Run) armListenerEvidence(ctx context.Context, s *Step, foreground str
 		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("No matching bound enrollment for %s. Inspect its membership with yoloctl chat status --space %s.", run.Box.Fields["name"], run.Box.Fields["space"]))
 	case e.Stopped:
 		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("%s is stopped. Run yoloctl chat connect %s --client %s --space %s.", client, run.Box.Fields["name"], client, run.Box.Fields["space"]))
-	case !e.StatusRead || !e.Connected || e.WaiterUnknown || e.ReadAt.IsZero():
+	case e.clientSilent() || e.ReadAt.IsZero():
 		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("Could not read %s's connection or listener registration. Inspect airc status %s in %s.", client, client, run.Box.Fields["name"]))
 	// A new subscriber on the enrolled client skips the pending batch and
 	// delivers a notice, so a pending ID alone never blocks it. The adapter
@@ -221,7 +247,7 @@ func (run *Run) armListenerEvidence(ctx context.Context, s *Step, foreground str
 		run.armStop(s, OutcomeUnconfirmed, armTargetChanged)
 	default:
 		p.enrollment = e.Enrollment
-		p.seenRegistration = p.seenRegistration || e.ListenerSeen || e.Waiter || e.Consumer.valid()
+		p.rememberRegistration(e)
 		p.home = p.home || !e.AwaitingForeground && e.Home && e.Foreground.ID == ""
 		if adapter == agentprofile.RecipeRoutedRoot && e.routedForegroundReady() && !e.AwaitingForeground {
 			p.routeAt, p.foreground = e.ForegroundAt, e.Foreground

@@ -211,7 +211,7 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24) [27](#source-27)
 19. <a id="source-19"></a> [Screen matching](../../internal/recipe/screen.go#L143-L217) — raw lines and `cursor_row` predicate.
 20. <a id="source-20"></a> [Observation frames](../../internal/recipe/frames.go#L15-L55) — live and saved full frames.
 21. <a id="source-21"></a> [Startup replay and prompt tests](../../internal/recipe/cursor_hint_test.go#L14) — raw reads, qualified suggestions and echo proof.
-22. <a id="source-22"></a> [Listener guards](../../internal/recipe/arm_chat_listener.go#L180-L305) — `armListenerEvidence` and `checkArmInput`: status and native activity at capture and both input boundaries.
+22. <a id="source-22"></a> [Listener guards](../../internal/recipe/arm_chat_listener.go#L184-L331) — `armListenerEvidence` and `checkArmInput`: status and native activity at capture and both input boundaries.
 23. <a id="source-23"></a> [Panels](../../internal/recipe/builtin_terminal.go#L86-L109) — an existing panel stays with its owner.
 24. <a id="source-24"></a> [Listener evidence rechecks](../../internal/recipe/new_session.go#L340-L362) — `waitListenerEvidence`.
 25. <a id="source-25"></a> [One-input status](../../internal/recipe/terminal.go#L647-L730) — `submitStatus`, `prepareTyping`; `partialOn` and `followPending` at L279-L319; `OneInputStatus`, `StatusSubmitter` and `oneInputStatusPair` in builtin_terminal.go#L17-L42; dispatch in run.go#L284.

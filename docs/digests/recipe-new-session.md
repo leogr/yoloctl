@@ -136,7 +136,7 @@ replacement open and requests at most one restart and one kickoff.
 5. <a id="source-5"></a> [Runner](../../internal/recipe/new_session.go#L40-L118) — guarded restart and arming, partial results and restart effect reporting.
 6. <a id="source-6"></a> [Confined process proof](../../helpers/agent-observe/src/new_session.rs#L102-L168) — managed Claude, Codex and agy AIRC process checks.
 7. <a id="source-7"></a> [OpenCode subscriber](../../internal/features/opencode-delivery-server.mjs#L254) — registration evidence after Listen.
-8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L108-L336) — `piAIRCListener`: delivery (`accept`, `message_start`), session shutdown and the explicit native command.
+8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L108-L338) — `piAIRCListener`: delivery (`accept`, `message_start`), session shutdown and the explicit native command.
 9. <a id="source-9"></a> [Native holder withdrawal](../../cmd/yoloctl/agentbox_destroy_holder.go#L41) — `new-session` rechecks the selected holder between inventory and the stop acknowledgement.
 10. <a id="source-10"></a> [Idle proof](../../cmd/yoloctl/recipe_new_session_restart.go#L273) — `buildNewSessionStopCheck` compares the last input, screen and current native activity where used.
 11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L76) — passes the session ID into the packaged monitor's argv.
@@ -152,7 +152,7 @@ replacement open and requests at most one restart and one kickoff.
 20. <a id="source-20"></a> [Busy draft remedy](../../internal/recipe/stop_remedy.go#L104) — `setBusyStatusDraftRemedy` requires the proven unsent draft.
 21. <a id="source-21"></a> [Native foreground](../../cmd/yoloctl/recipe_new_session.go#L334-L344) — `recipeNativeWaitForeground` reads agy's activity on the current launch generation.
 22. <a id="source-22"></a> [Wake capture and handoff](../../internal/recipe/new_session.go#L250-L338) — selection, verified replacement and mismatch.
-23. <a id="source-23"></a> [Replacement consumer proof](../../internal/recipe/new_session_proof.go#L120-L135) — same client, foreground, PID, registration time, kind and wake.
+23. <a id="source-23"></a> [Replacement consumer proof](../../internal/recipe/new_session_proof.go#L125-L140) — same client, foreground, PID, registration time, kind and wake.
 24. <a id="source-24"></a> [Pi width stop](../../internal/recipe/terminal.go#L711-L723) — listener request would wrap or width is unknown.
 25. <a id="source-25"></a> [Claude declaration](../../internal/recipe/builtin/screens/claude.yaml#L1-L13) — composer hint and draft patterns.
 26. <a id="source-26"></a> [Restart check](../../cmd/yoloctl/recipe_new_session_test.go#L722-L743) — `TestNewSessionStopCheckRechecksCursorRendition`.

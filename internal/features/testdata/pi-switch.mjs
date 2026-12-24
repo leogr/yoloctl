@@ -149,6 +149,32 @@ try {
   assert.equal(await calls("subscribe-calls"), subscribers + 1, "the same subscriber after the unusable answers");
   await live.close("quit");
 
+  // Without a switch, a status that only failed does not end /airc-listen
+  // once its subscriber runs.
+  subscribers = await calls("subscribe-calls");
+  await rm(at("paused-row-published"));
+  await writeFile(at("pause-row-published"), "");
+  live = await open("startup", "original");
+  const asked = live.listen("messages");
+  while (!(await readFile(at("paused-row-published"), "utf8").then(() => true, () => false))) await poll(20);
+  await writeFile(at("mode"), "fail");
+  await asksAgain();
+  await usable();
+  await rm(at("pause-row-published"));
+  await asked;
+  assert.equal(await listening(), "messages");
+  assert.equal(await calls("subscribe-calls"), subscribers + 1, "one subscriber for /airc-listen");
+  await live.close("quit");
+
+  // Before its subscriber runs, it reports an unusable answer at once.
+  await unusable();
+  live = await open("startup", "original");
+  await live.listen("messages");
+  assert.deepEqual(live.notices.map(text => text.startsWith("AIRC listener could not start: the client returned invalid listener status")), [true], `${live.notices}`);
+  assert.equal(await calls("subscribe-calls"), subscribers + 1, "a subscriber after an unusable answer");
+  await usable();
+  await live.close("quit");
+
   // A withdrawn membership ends the asking. So does a usable answer from a
   // stopped or occupied client, and no subscriber starts.
   const ends = async (reason, act, store = at("store")) => {

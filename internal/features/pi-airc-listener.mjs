@@ -226,20 +226,22 @@ export function piAIRCListener(pi, report) {
         signal.throwIfAborted();
         // A client with no saved state prints this reply on stdout and exits 1.
         const stopped = String(error.stdout ?? "").startsWith("! session space is stopped;");
-        return { state: stopped ? "stopped" : "invalid" };
+        return { state: stopped ? "stopped" : "invalid", failed: true };
       }
     };
-    // The client can give no usable answer for a while, for example while its
-    // worker restarts. Nobody arms the listener again after a switch, so it asks
-    // again while the box still has the membership it started with.
+    // The client can give no usable answer for a while, for example on a busy
+    // machine or while its worker restarts. Nobody arms the listener again after
+    // a switch, so it asks again while the box still has the membership it
+    // started with. /airc-listen reports it, but once its subscriber runs, a
+    // status that only failed does not end it.
     const enrolled = () => access(process.env.YOLOCTL_CHAT_CONFIG).then(() => true, () => false);
-    const unanswered = async answer => active.switched && answer.state === "invalid" && await enrolled();
+    const unanswered = async answer => answer.state === "invalid" && await enrolled();
     let before = await status();
     for (;;) {
       // The client can list the subscriber that this one replaces for a moment
       // after its process ended.
       if (before.consumer && before.consumer.pid === active.replaces) await sleep(100, undefined, { signal });
-      else if (await unanswered(before)) await sleep(1000, undefined, { signal });
+      else if (active.switched && await unanswered(before)) await sleep(1000, undefined, { signal });
       else break;
       before = await status();
     }
@@ -270,7 +272,7 @@ export function piAIRCListener(pi, report) {
       signal.throwIfAborted();
       // The subscriber's first batch can already be in flight here.
       const now = await status();
-      if (await unanswered(now)) {
+      if ((active.switched || now.failed) && await unanswered(now)) {
         await sleep(1000, undefined, { signal });
         continue;
       }

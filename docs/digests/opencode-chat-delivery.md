@@ -33,7 +33,10 @@ conversation restore nothing. Restore uses the current launch's wake setting.
 A failed restore shows one toast; a later bind or a matching Stop drops it. A
 stopped client, by AIRC's `! session space is
 stopped` diagnostic or by a status starting `stopped;` after an explicit
-disconnect, gives the same connect line as the tools. Every read, compare, write
+disconnect, gives the same connect line as the tools. Until its subscriber has
+registered, a bind repeats a status command that failed for another reason every
+second, for example when a busy machine misses AIRC's own deadline; the
+subscriber's end ends that wait. Every read, compare, write
 and removal of the file holds one exclusive `flock` on a lock file beside it,
 held by a util-linux `flock` process for all workers in the box. Stop deletes
 the file only when it names the stopping conversation and directory, also with
@@ -77,10 +80,10 @@ server. [10](#source-10) [12](#source-12)
 
 1. <a id="source-1"></a> [OpenCode delivery files](../../internal/features/opencode_delivery.go#L13-L65) — plugin folder and root-owned image install.
 2. <a id="source-2"></a> [Launch profile and shared config composer](../../cmd/yoloctl/opencode_launch.go#L30-L88) — `agentLaunchArgv` and `agentLaunchProfile`.
-3. <a id="source-3"></a> [Server part](../../internal/features/opencode-delivery-server.mjs#L179-L312) — `verify`, `dispatch`, `accept`, `close` and `start` with its consumer arguments.
+3. <a id="source-3"></a> [Server part](../../internal/features/opencode-delivery-server.mjs#L179-L322) — `verify`, `dispatch`, `accept`, `close` and `start` with its consumer arguments.
 4. <a id="source-4"></a> [Local sink](../../internal/features/opencode-delivery-sink.mjs#L1-L19) — batch transport and exit status.
 5. <a id="source-5"></a> [Plugin folders](https://github.com/anomalyco/opencode/blob/bd15a6c20e7fc1af357e209f5627f184e644c40c/services/site/src/docs/content/build/plugins/index.mdx#L83-L86) — one entry loads every part.
-6. <a id="source-6"></a> [Registered tools](../../internal/features/opencode-delivery-server.mjs#L399-L434) — screen RPC, `airc_listen_here` and `airc_stop_listening`.
+6. <a id="source-6"></a> [Registered tools](../../internal/features/opencode-delivery-server.mjs#L409-L444) — screen RPC, `airc_listen_here` and `airc_stop_listening`.
 7. <a id="source-7"></a> [AIRC rc.10 delivery contract](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1009-L1035) — sink and acceptance.
 8. <a id="source-8"></a> [Shared AIRC image recipe](../../internal/features/airc.go#L145-L193) — install entry point.
 9. <a id="source-9"></a> [Untracked agent launch](../../cmd/yoloctl/session_client.go#L1035-L1069).
@@ -91,11 +94,11 @@ server. [10](#source-10) [12](#source-12)
 14. <a id="source-14"></a> [Saved choice](../../internal/features/opencode-delivery-server.mjs#L55-L170) — `savedChoice`, `explain`, `withChoiceLock`, `loadChoice`, `saveChoice`, `forgetChoice`.
 15. <a id="source-15"></a> [Resume root for the plugin](../../cmd/yoloctl/opencode_launch.go#L17-L20) — `openCodeResumeEnv`.
 16. <a id="source-16"></a> [Plugin fixture](../../internal/features/testdata/opencode-delivery.mjs#L1) — confirmations, changed conversations, readable failures, Stop, disposal and the restore cases.
-17. <a id="source-17"></a> [Restore and Stop](../../internal/features/opencode-delivery-server.mjs#L349-L397) — `foreground` and `stop`.
+17. <a id="source-17"></a> [Restore and Stop](../../internal/features/opencode-delivery-server.mjs#L359-L407) — `foreground` and `stop`.
 18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L389-L398) — the resumed root passed to the managed launcher.
 19. <a id="source-19"></a> [Cache folder](../../internal/features/opencode_delivery.go#L15-L53) — `OpenCodeDeliveryChoiceDir` and the packaged placeholder.
 20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole`.
 21. <a id="source-21"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L166-L193) — `sessionListenerStart`.
 22. <a id="source-22"></a> [OpenCode listener recipe](../../internal/recipe/builtin/arm-chat-listener.yaml#L35-L42) — free foreground, then one native request.
-23. <a id="source-23"></a> [Matching registration](../../internal/recipe/arm_chat_listener.go#L56-L119) — `readArmListener`.
+23. <a id="source-23"></a> [Matching registration](../../internal/recipe/arm_chat_listener.go#L60-L123) — `readArmListener`.
 24. <a id="source-24"></a> [Listener report](../../internal/agentsession/observe/opencode_airc.go#L20-L83) — `ReadOpenCodeAIRC` and `ReadLaunchOpenCodeAIRC`.

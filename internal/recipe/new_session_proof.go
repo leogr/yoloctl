@@ -63,6 +63,11 @@ func (e NewSessionEvidence) ownsConsumer() bool {
 		e.Binding.PID == e.Consumer.PID && e.Binding.Since.Equal(e.Consumer.Since)
 }
 
+// clientSilent means the enrolled client gave no usable status.
+func (e NewSessionEvidence) clientSilent() bool {
+	return e.Enrollment != "" && !e.Stopped && (!e.StatusRead || !e.Connected || e.WaiterUnknown)
+}
+
 func (e NewSessionEvidence) canHandOffListener() bool {
 	return !e.Waiter && (e.Consumer == (NewSessionConsumer{}) || e.Consumer.Kind == e.Kind && e.ownsConsumer())
 }

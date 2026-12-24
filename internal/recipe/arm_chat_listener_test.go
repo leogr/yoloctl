@@ -27,6 +27,7 @@ func agyArmingFrame(prompt string, extra ...string) Frame {
 type listenerTestTerminal struct {
 	*scripted
 	ticks int
+	slow  bool // a wait takes its whole interval
 }
 
 func (term *listenerTestTerminal) Key(ctx context.Context, name string) error {
@@ -41,6 +42,12 @@ func (term *listenerTestTerminal) Wait(ctx context.Context, since uint64, interv
 		return term.fakeAgent.Wait(ctx, since, interval)
 	}
 	term.ticks++
+	if term.slow {
+		select {
+		case <-ctx.Done():
+		case <-time.After(interval):
+		}
+	}
 	return term.frame, ctx.Err()
 }
 
@@ -53,14 +60,19 @@ func newListenerTestTerminal(t *testing.T, frame Frame) *listenerTestTerminal {
 
 func listenerTestRun(t *testing.T, agent, client, wake string, term Terminal, read func(context.Context, string) (NewSessionEvidence, error)) Result {
 	t.Helper()
+	run := listenerTestRecipe(t, agent, client, wake, term, read)
+	return execute(t, &run, 250*time.Millisecond)
+}
+
+func listenerTestRecipe(t *testing.T, agent, client, wake string, term Terminal, read func(context.Context, string) (NewSessionEvidence, error)) Run {
+	t.Helper()
 	r := builtinRecipe(t, "arm-chat-listener")
 	in, err := r.ResolveInputs(map[string]string{"client": client, "wake": wake})
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := Run{Recipe: r, Name: "arm-chat-listener", Source: SourceBuiltin, Inputs: in,
+	return Run{Recipe: r, Name: "arm-chat-listener", Source: SourceBuiltin, Inputs: in,
 		Box: Box{Fields: map[string]string{"name": "writer", "space": "dev", "agent": agent, "adapter": agent}, Terminal: term, NewSession: read}}
-	return execute(t, &run, 250*time.Millisecond)
 }
 
 func listenerTestEvidence(kind string, at time.Time) NewSessionEvidence {
@@ -334,6 +346,151 @@ func TestArmChatListenerWaitsForStartupBeforeSendingInput(t *testing.T) {
 				}
 				if !slices.Equal(term.events, wantKeys) || got.Outcome != wantOutcome || got.Outputs["listener"] != wantListener {
 					t.Fatalf("result = %+v, keys = %v", got, term.events)
+				}
+			})
+		}
+	}
+}
+
+// Nobody repeats an automatic run, so a client that misses its own short
+// limit on a busy machine is asked again, wherever the run reads it.
+func TestAutomaticArmingAsksASilentClientAgain(t *testing.T) {
+	now := time.Now()
+	const silentReason = "Could not read space's connection or listener registration. Inspect airc status space in writer."
+	for _, agent := range []string{"claude", "opencode", "pi"} {
+		for _, test := range []struct {
+			name        string
+			byHand      bool
+			failSafe    time.Duration
+			takes       time.Duration // how long a silent read takes
+			from, count int           // the silent reads: the first one and how many
+			outcome     string
+			reason      string
+			keys        int
+		}{
+			{name: "at the start", from: 1, count: 3, outcome: OutcomeOK, keys: 2},
+			{name: "before typing", from: 2, count: 3, outcome: OutcomeOK, keys: 2},
+			{name: "before Enter", from: 3, count: 3, outcome: OutcomeOK, keys: 2},
+			{name: "after Enter", from: 4, count: 3, outcome: OutcomeOK, keys: 2},
+			{name: "for the whole wait", from: 1, count: 1 << 30, failSafe: 2 * time.Minute, outcome: OutcomeNeedsHuman, reason: silentReason},
+			{name: "until the wait ends inside a read", from: 1, count: 1 << 30, takes: 5 * time.Second, failSafe: time.Minute + 3*time.Second, outcome: OutcomeNeedsHuman, reason: silentReason},
+			{name: "by hand", byHand: true, from: 1, count: 3, outcome: OutcomeNeedsHuman, reason: silentReason},
+		} {
+			t.Run(agent+"/"+test.name, func(t *testing.T) {
+				frame, field := piComposerFrame(false, false, ""), "/airc-listen mentions"
+				if agent == "opencode" {
+					frame, field = openCodeMeasuredFrames(t)[7], "Call airc_listen_here once."
+				}
+				term := newListenerTestTerminal(t, frame)
+				term.slow = true
+				reads, cut := 0, false
+				read := func(ctx context.Context, _ string) (NewSessionEvidence, error) {
+					reads++
+					e := listenerTestEvidence("subscribe", now)
+					if agent == "opencode" {
+						e.Foreground.Directory, e.ForegroundAt = "/work", now
+					}
+					if agent == "claude" || len(term.events) == 2 {
+						bindTestConsumer(&e, "mentions", now.Add(time.Second))
+					}
+					if reads >= test.from && reads < test.from+test.count {
+						e.StatusRead, e.Connected = false, false
+						e.Consumer, e.Binding = NewSessionConsumer{}, NewSessionBinding{}
+						if test.takes != 0 {
+							select {
+							case <-ctx.Done():
+								cut = true
+								return e, ctx.Err()
+							case <-time.After(test.takes):
+							}
+						}
+					}
+					return e, nil
+				}
+				r := builtinRecipe(t, "arm-chat-listener")
+				in, err := r.ResolveInputs(map[string]string{"client": "space", "wake": "mentions"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				run := Run{Recipe: r, Name: "arm-chat-listener", Source: SourceBuiltin, Inputs: in, ScreenWaitFailSafe: test.failSafe,
+					Box: Box{Fields: map[string]string{"name": "writer", "space": "dev", "agent": agent, "adapter": agent}, NewSession: read}}
+				if agent != "claude" {
+					run.Box.Terminal = term
+				}
+				if !test.byHand {
+					run.Box.CheckListenerTarget = func(context.Context) error { return nil }
+				}
+				limit := time.Minute
+				if test.failSafe != 0 {
+					limit = 0
+				}
+				got := execute(t, &run, limit)
+				var keys []string
+				if test.keys != 0 && agent != "claude" {
+					keys = []string{"text " + field, "key enter"}
+				}
+				if got.Outcome != test.outcome || got.Reason != test.reason || !slices.Equal(term.events, keys) {
+					t.Fatalf("after %d reads: result = %+v, keys = %q, want %s and %q", reads, got, term.events, test.outcome, keys)
+				}
+				if cut != (test.takes != 0) {
+					t.Fatalf("the wait ended inside a read: %v", cut)
+				}
+				if test.byHand && reads != 1 {
+					t.Fatalf("a run by hand read a silent client %d times", reads)
+				}
+			})
+		}
+	}
+}
+
+// An answer that fails halfway can still show a listener. If the next answer
+// shows none, that listener has ended: no Enter may ask for a second one.
+func TestAutomaticArmingRemembersAListenerFromAFailedAnswer(t *testing.T) {
+	now := time.Now()
+	for _, seen := range []struct {
+		name    string
+		edit    func(e *NewSessionEvidence)
+		counted bool
+	}{
+		{"the second status fails", func(e *NewSessionEvidence) {
+			bindTestConsumer(e, "mentions", now)
+			e.Binding, e.StatusRead = NewSessionBinding{}, false
+		}, true},
+		{"the second status is unusable", func(e *NewSessionEvidence) { e.ListenerSeen, e.StatusRead = true, false }, true},
+		{"the waiter is unknown", func(e *NewSessionEvidence) { e.Waiter, e.WaiterUnknown = true, true }, false},
+	} {
+		for _, at := range []struct {
+			name    string
+			read    int
+			keys    int
+			outcome string
+		}{
+			{"before typing", 2, 0, OutcomeUnconfirmed},
+			{"before Enter", 3, 1, OutcomePartial},
+		} {
+			t.Run(seen.name+"/"+at.name, func(t *testing.T) {
+				term := newListenerTestTerminal(t, agyArmingFrame(">"))
+				term.slow = true
+				reads := 0
+				run := listenerTestRecipe(t, "agy", "space", "mentions", term, func(context.Context, string) (NewSessionEvidence, error) {
+					reads++
+					e := listenerTestEvidence("wait", now)
+					if len(term.events) == 2 {
+						bindTestConsumer(&e, "mentions", now.Add(time.Second))
+					}
+					if reads == at.read {
+						seen.edit(&e)
+					}
+					return e, nil
+				})
+				run.Box.CheckListenerTarget = func(context.Context) error { return nil }
+				got := execute(t, &run, time.Minute)
+				outcome, keys := at.outcome, at.keys
+				if !seen.counted {
+					outcome, keys = OutcomeOK, 2
+				}
+				if got.Outcome != outcome || len(term.events) != keys {
+					t.Fatalf("after %d reads: result = %+v, keys = %q, want %s and %d keys", reads, got, term.events, outcome, keys)
 				}
 			})
 		}
