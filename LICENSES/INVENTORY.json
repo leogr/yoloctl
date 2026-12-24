@@ -1835,7 +1835,7 @@
     },
     {
       "module": "github.com/moby/sys/mountinfo",
-      "version": "v0.7.3",
+      "version": "v0.8.0",
       "files": [
         {
           "path": "LICENSE",
@@ -1847,8 +1847,8 @@
           "copyright_statements": []
         }
       ],
-      "source": "https://proxy.golang.org/github.com/moby/sys/mountinfo/@v/v0.7.3.zip",
-      "archive_sha256": "866764d99fc6fba1bb81e72db7884d1b996b406cea9a5aec052a47e48b7c3691",
+      "source": "https://proxy.golang.org/github.com/moby/sys/mountinfo/@v/v0.8.0.zip",
+      "archive_sha256": "cf7fa83ff75c5ad0c4b615afe62d933bd83f83d0cba1836aaa20901d5b042601",
       "source_spdx": [],
       "notice_files": []
     },
