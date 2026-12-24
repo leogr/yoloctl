@@ -7,7 +7,7 @@ Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying change
 it to `GraphemeWidth`; other modes and values do nothing. Repeated accepted
 reports are idempotent and ignored reports never revert it. This mirrors the
 existing TUI predicate; Bubble Tea owns terminal negotiation, with no second
-query/set loop in chat. The pins are Bubble Tea v2.0.10 and x/ansi v0.11.9.
+query/set loop in chat. The pins are Bubble Tea v2.0.10 and x/ansi v0.12.1.
 [1](#source-1) [2](#source-2)
 
 [FACT] Pure geometry helpers receive the method explicitly. Row painting,
@@ -21,7 +21,7 @@ no package-wide width setting.
 [3](#source-3) [4](#source-4) [5](#source-5)
 
 [FACT] Local ANSI-aware truncation decodes with the selected method. It avoids
-x/ansi v0.11.9's grapheme-only early-return check in `Method.Truncate`, which
+x/ansi v0.12.1's grapheme-only early-return check in `Method.Truncate`, which
 can leave a long ZWJ string wider than a wcwidth budget. Left clipping replaces
 the uncovered part of a crossing wide cluster with spaces. The decoder uses
 the renderer's ASCII-plus-combining correction and preserves style controls.

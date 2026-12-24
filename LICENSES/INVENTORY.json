@@ -88,7 +88,7 @@
     },
     {
       "module": "github.com/charmbracelet/x/ansi",
-      "version": "v0.11.9",
+      "version": "v0.12.1",
       "files": [
         {
           "path": "LICENSE",
@@ -102,8 +102,8 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/github.com/charmbracelet/x/ansi/@v/v0.11.9.zip",
-      "archive_sha256": "9815535699efc21636755cc84dbc92250182246e876e4ea83e87464d871cbf82",
+      "source": "https://proxy.golang.org/github.com/charmbracelet/x/ansi/@v/v0.12.1.zip",
+      "archive_sha256": "f64b4e8ec39b365b869ab07023479076f64efb58ca509072ac1f9bfc9a6a2628",
       "source_spdx": [],
       "notice_files": []
     },

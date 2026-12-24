@@ -12,7 +12,7 @@ require (
 	charm.land/bubbletea/v2 v2.0.10
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1
-	github.com/charmbracelet/x/ansi v0.11.9
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/clipperhouse/displaywidth v0.11.0
 	github.com/containerd/containerd/v2 v2.4.3
 	github.com/containerd/errdefs v1.0.0
