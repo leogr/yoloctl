@@ -781,9 +781,9 @@
     },
     {
       "module": "golang.org/x/term",
-      "version": "v0.48.0",
-      "source": "https://proxy.golang.org/golang.org/x/term/@v/v0.48.0.zip",
-      "archive_sha256": "3f6dfe1b6031005d556ad54027c191636299aa4496fd631d1b1dcd23ada8bec7",
+      "version": "v0.49.0",
+      "source": "https://proxy.golang.org/golang.org/x/term/@v/v0.49.0.zip",
+      "archive_sha256": "e0fc940cf8fa0aeceb8badbdc36631aa16d62abe5f9f84de31b795236321dfa6",
       "source_spdx": [],
       "files": [
         {
