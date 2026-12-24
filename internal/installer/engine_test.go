@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -203,6 +204,79 @@ func TestPublishRetainsCompleteSelectionsAcrossFailures(t *testing.T) {
 				t.Fatal("failure changed prior selection")
 			}
 		})
+	}
+}
+
+// Going back from a later release, whose manifest this build cannot read, asks
+// like any unknown build and leaves that release's bundle as it was.
+func TestPublishOverLaterReleaseAsksAndKeepsIt(t *testing.T) {
+	later := fixtureBundle(t, "v2.0.0", strings.Repeat("a", 32))
+	source := fixtureBundle(t, "v1.0.0", strings.Repeat("b", 32))
+	m, err := releasebundle.Verify(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := physicalTemp(t)
+	o := Options{Source: source, Store: filepath.Join(root, "store"), BinDir: filepath.Join(root, "bin")}
+	kept := filepath.Join(o.Store, "bundles", m.Key())
+	for _, dir := range []string{filepath.Dir(kept), o.BinDir} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(later, kept); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(o.BinDir, "yoloctl")
+	if err := os.Symlink(filepath.Join(kept, "yoloctl"), link); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(kept, "MANIFEST.json")
+	known, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(raw string) {
+		t.Helper()
+		if err := os.WriteFile(manifest, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Damage stays damage: a known schema with a wrong checksum, a cut-off file.
+	sum := m.Files["LICENSE"]
+	for _, raw := range []string{strings.Replace(string(known), sum, strings.Repeat("0", len(sum)), 1), `{"schema": 3,`} {
+		write(raw)
+		if _, err := Inspect(o.BinDir, o.Store); err == nil || !strings.Contains(err.Error(), "corrupt") {
+			t.Fatalf("damaged manifest: %v", err)
+		}
+	}
+
+	write(strings.Replace(string(known), `"schema": 2,`, `"schema": 3, "later": true,`, 1))
+	if err := os.WriteFile(filepath.Join(kept, "yoloctl-later"), []byte("later"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := pathTreeSnapshot(t, kept)
+	o.Expected, err = Inspect(o.BinDir, o.Store)
+	if err != nil || !o.Expected.Unknown || o.Expected.Manifest != nil {
+		t.Fatalf("inspect later release: %+v, %v", o.Expected, err)
+	}
+	if _, err := Publish(t.Context(), o); err == nil || !strings.Contains(err.Error(), "explicit terminal confirmation") {
+		t.Fatalf("replaced a later release without asking: %v", err)
+	}
+	if target, err := os.Readlink(link); err != nil || target != filepath.Join(kept, "yoloctl") {
+		t.Fatalf("refused install moved the link: %s, %v", target, err)
+	}
+	o.AllowUnknown = true
+	result, err := Publish(t.Context(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(link); err != nil || target != result.Executable {
+		t.Fatalf("selected %s, %v", target, err)
+	}
+	if !maps.Equal(before, pathTreeSnapshot(t, kept)) {
+		t.Fatal("the later release's bundle changed")
 	}
 }
 

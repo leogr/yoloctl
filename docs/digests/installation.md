@@ -57,7 +57,9 @@ symlinks, missing files and linked identity/hash mismatches. Schema 2
 requires `NOTICES` for new archives and install sources. The archive check
 matches its bytes against the assembled source texts on every platform.
 Verification of an existing schema 1 installation keeps its historical file
-set. [5](#source-5) [6](#source-6) [8](#source-8)
+set. An installed bundle with a higher schema comes from a later release that
+this build cannot verify: install treats it as an unknown build and keeps its
+bundle directory. [5](#source-5) [6](#source-6) [8](#source-8)
 
 [FACT] Both helper families ship. The controller selects Rust for a new ordinary
 allocation when the declaration omits its helper. The selector-aware
@@ -160,7 +162,7 @@ ends the remaining advice walk. [9](#source-9)
    [sentinel regression](../../scripts/test_vm_smoke.py#L101-L130);
    [Lima gate](../../scripts/smoke/lima_stack.py#L390), `identity`, `setup`, `check`;
    [gate regressions](../../scripts/test_lima_stack.py#L1).
-5. <a id="source-5"></a> [Manifest](../../internal/releasebundle/manifest.go#L27-L184), `Payload`, `Validate`, `Verify`, `VerifyCurrent`, `VerifyLinked`;
+5. <a id="source-5"></a> [Manifest](../../internal/releasebundle/manifest.go#L28-L196), `Payload`, `Validate`, `Verify`, `VerifyCurrent`, `VerifyLinked`;
    [packager](../../scripts/dist.go#L27-L152), `run`;
    [notice assembler](../../internal/releasebundle/notices.go#L15-L122), `BuildNotices`, `goToolchainRoot`;
    [native preparation](../../Makefile#L52-L127), `native-embed` and `browser-embed`;
@@ -175,11 +177,11 @@ ends the remaining advice walk. [9](#source-9)
    [archive checks](../../scripts/check-dist.go#L30-L185), `run`, `extract`.
 7. <a id="source-7"></a> [CLI](../../cmd/yoloctl/install.go#L1-L282), `newInstallCmd`, `installDecision`, `installPathHint`, `plainPathRune`; `installContainerSignal` in install_host_linux.go;
    [output](../../cmd/yoloctl/install_output.go#L1-L107), `installOut`, `installCommand`.
-8. <a id="source-8"></a> [Publication engine](../../internal/installer/engine.go#L1-L496), `Inspect`, `Publish`, `lock`, `publishDirectory`
+8. <a id="source-8"></a> [Publication engine](../../internal/installer/engine.go#L1-L499), `Inspect`, `Publish`, `lock`, `publishDirectory`
    (platform `renameNoReplace`/`noReplaceUnsupported` in rename_linux.go and rename_darwin.go);
    [no-replace fallback regressions](../../internal/installer/publish_fallback_test.go#L1);
    [destination boundary](../../internal/installer/paths.go#L1-L87), `ValidatePaths`;
-   [publication regressions](../../internal/installer/engine_test.go#L95-L372), `TestPublishNoticesOverLegacySelection` and fault/concurrency tests;
+   [publication regressions](../../internal/installer/engine_test.go#L96-L446), `TestPublishNoticesOverLegacySelection` and fault/concurrency tests;
    `TestLockRetriesOnlySpuriousENOENT` in lock_retry_test.go;
    [overlap regressions](../../internal/installer/paths_test.go#L1-L193).
 9. <a id="source-9"></a> [Space advice](../../cmd/yoloctl/install_migration.go#L1-L341), `installSpaceAdvice`, `printSpaceAdvice`, `installLimaAdvice`, `firecrackerImageState`, `readLimaStackState` (shared with `space upgrade`);

@@ -9,6 +9,7 @@ import (
 	"debug/buildinfo"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,6 +26,10 @@ const (
 	CurrentSchema = 2
 	NoticesFile   = "NOTICES"
 )
+
+// ErrNewerSchema reports a bundle of a later release, whose files this build
+// cannot verify. It does not mean that the bundle is damaged.
+var ErrNewerSchema = errors.New("unsupported release manifest schema")
 
 type Manifest struct {
 	Schema  int               `json:"schema" yaml:"schema"`
@@ -99,6 +104,13 @@ func verify(dir string, current bool) (Manifest, error) {
 	}
 	if !json.Valid(raw) {
 		return m, fmt.Errorf("invalid JSON manifest")
+	}
+	// Read the schema alone first: a later one may have fields unknown here.
+	var format struct {
+		Schema int `json:"schema"`
+	}
+	if err := json.Unmarshal(raw, &format); err == nil && format.Schema > CurrentSchema {
+		return m, fmt.Errorf("%w %d", ErrNewerSchema, format.Schema)
 	}
 	if err := strictyaml.Decode(raw, &m); err != nil {
 		return m, err

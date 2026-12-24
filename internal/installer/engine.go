@@ -29,7 +29,8 @@ type Existing struct {
 }
 
 // Inspect never executes the existing file. A managed link must resolve to a
-// verified bundle immediately beneath store/bundles; other files are unknown.
+// verified bundle immediately beneath store/bundles; other files are unknown,
+// and so is a bundle of a later release, whose manifest this build cannot read.
 func Inspect(bin, store string) (Existing, error) {
 	// Compare against the resolved store, like the resolved link target below.
 	if canonical, err := CanonicalPath(store); err == nil {
@@ -61,13 +62,15 @@ func Inspect(bin, store string) (Existing, error) {
 		bundles := filepath.Join(store, "bundles")
 		if filepath.Dir(filepath.Dir(target)) == bundles && filepath.Base(target) == "yoloctl" {
 			m, err := releasebundle.Verify(filepath.Dir(target))
-			if err != nil {
+			if err != nil && !errors.Is(err, releasebundle.ErrNewerSchema) {
 				return e, fmt.Errorf("existing managed install is corrupt: %w", err)
 			}
-			if filepath.Base(filepath.Dir(target)) != m.Key() {
-				return e, errors.New("managed install path differs from manifest")
+			if err == nil {
+				if filepath.Base(filepath.Dir(target)) != m.Key() {
+					return e, errors.New("managed install path differs from manifest")
+				}
+				e.Manifest = &m
 			}
-			e.Manifest = &m
 		}
 	} else if !info.Mode().IsRegular() {
 		return e, errors.New("existing yoloctl is neither a regular file nor a valid symlink")

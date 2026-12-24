@@ -112,7 +112,7 @@ func TestManifestIdentityAndPlatformContract(t *testing.T) {
 }
 
 func TestManifestRejectsAmbiguousAndUnknownJSON(t *testing.T) {
-	for _, raw := range []string{`{"schema":1,"schema":2}`, `{"unknown":1}`, `{} {}`, `{"schema":1}`} {
+	for _, raw := range []string{`{"schema":1,"schema":2}`, `{"unknown":1}`, `{} {}`, `{"schema":1}`, `{"schema":3,"later":1}`} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "MANIFEST.json"), []byte(raw), 0600); err != nil {
 			t.Fatal(err)
