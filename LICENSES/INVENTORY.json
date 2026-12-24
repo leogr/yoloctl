@@ -1420,7 +1420,7 @@
     },
     {
       "module": "github.com/gofrs/flock",
-      "version": "v0.13.1",
+      "version": "v0.13.2",
       "files": [
         {
           "path": "LICENSE",
@@ -1435,8 +1435,8 @@
           ]
         }
       ],
-      "source": "https://proxy.golang.org/github.com/gofrs/flock/@v/v0.13.1.zip",
-      "archive_sha256": "2d8bab9666100e0b92ff6dfa9054be287feb295fababc4eb2daeef94cb7c033c",
+      "source": "https://proxy.golang.org/github.com/gofrs/flock/@v/v0.13.2.zip",
+      "archive_sha256": "63f0ea744f8ee1a6a1ab41f10f4a6fb69a9944b65c325baae7fe3434b1493e4e",
       "source_spdx": [],
       "notice_files": []
     },
