@@ -3,15 +3,15 @@
 # Rendered at runtime via text/template. The sandbox policy Rego is
 # substituted from a sibling file in this directory.
 
-# Official release images, verified against Canonical's release-20261001
+# Official release images, verified against Canonical's release-20261211
 # SHA256SUMS. No moving fallback: comparisons must use the same image bytes.
 images:
-- location: https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261001/ubuntu-24.04-minimal-cloudimg-amd64.img
+- location: https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261211/ubuntu-24.04-minimal-cloudimg-amd64.img
   arch: x86_64
-  digest: sha256:a8eb6570f87a941f3de2e000c046b9367f8ab1423756a94830d454fae8ad80ff
-- location: https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261001/ubuntu-24.04-minimal-cloudimg-arm64.img
+  digest: sha256:998917f30f02a11770923b651ee0b8526b54096b375981b4b3d1fbf232e59b60
+- location: https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261211/ubuntu-24.04-minimal-cloudimg-arm64.img
   arch: aarch64
-  digest: sha256:fbf6b15c50c474dc6dee5b3c74da212bb687a2625e877227828e6492d88dc151
+  digest: sha256:7796da5675bf13d2a9b7308b51b655433c4d405b5740994c75bab60ecb72b200
 
 cpus: {{.CPUs}}
 memory: {{printf "%q" .Memory}}
@@ -95,8 +95,8 @@ provision:
     # Lima runs system provisioning again on restart. Query dpkg on each boot
     # so a missing or incompletely installed package is repaired, without
     # repeating apt/network work when all runtime dependencies are installed.
-    # The pinned image ships an older CA package. An apt upgrade lets its
-    # package scripts regenerate /etc/ssl/certs, keeping local CAs and
+    # An older CA package is upgraded through apt, so that its package
+    # scripts regenerate /etc/ssl/certs, keeping local CAs and
     # deselections; this release distrusts emSign Root CA - G1
     # (LP: #2174409).
     ca_minimum=20261130ubuntu0.24.04.1

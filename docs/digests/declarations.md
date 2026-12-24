@@ -43,7 +43,7 @@ bootstrap persists the selected backend and optional `vm.lima_home`;
 Firecracker; other platforms and empty legacy records select Lima. [2](#source-2)
 [4](#source-4) [5](#source-5) [20](#source-20) [21](#source-21)
 
-[FACT] The Lima template pins official Ubuntu Minimal 24.04 release-20261001 images
+[FACT] The Lima template pins official Ubuntu Minimal 24.04 release-20261211 images
 and SHA256 digests for x86_64/aarch64. Provisioning runs apt only when a required
 package lacks dpkg's installed status or `ca-certificates` predates Ubuntu's
 trust fix ([CA trust stores](trust-stores.md)). It no longer downloads or
@@ -240,7 +240,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 23. <a id="source-23"></a> [assets/embed.go](../../assets/embed.go#L37-L40) — `SandboxVersion` v0.1.10; executable/Rego bytes come from the compiled qualification and embedded artifacts, not a VM-side download.
 24. <a id="source-24"></a> [internal/lima/template_test.go](../../internal/lima/template_test.go#L67) — `TestTemplatePinsMinimalImagesForBothGuestArchitectures`.
 25. <a id="source-25"></a> [internal/lima/provision_test.go](../../internal/lima/provision_test.go#L55) — `TestVMRuntimePackageProvisioning`, `TestCACertificatesProvisioningUpgrade` at L125 and `TestTemplateDoesNotProvisionRetiredOpenShell`, package reuse, CA upgrade, corruption and retry coverage.
-26. <a id="source-26"></a> [Canonical release checksums](https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261001/SHA256SUMS) — pinned amd64/arm64 Minimal images.
+26. <a id="source-26"></a> [Canonical release checksums](https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261211/SHA256SUMS) — pinned amd64/arm64 Minimal images.
 27. <a id="source-27"></a> [Lima stack](lima-stack.md) — archive selection and privilege evidence.
 28. <a id="source-28"></a> [internal/strictyaml/marshal.go](../../internal/strictyaml/marshal.go#L1) — `Marshal`; marshal_test.go and agentbox session_command_test.go `TestSaveLoadsBackMultilineStrings`.
 29. <a id="source-29"></a> [Box declaration](../../internal/agentbox/agentbox.go#L154) — `Config.SecretInjection` and `Save`.
