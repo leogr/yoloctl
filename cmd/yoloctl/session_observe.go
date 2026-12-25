@@ -142,13 +142,29 @@ func observationReadContext(ctx context.Context) (context.Context, context.Cance
 // does. A fast-path attach without it changes nothing; views still show the
 // reports read-only.
 func foldLiveLaunch(ctx context.Context, space, name string) {
-	foldLaunchReports(ctx, space, name, false)
+	foldLaunchReports(ctx, space, name, foldJoin)
 }
 
-// foldLaunchReports also accepts ended and interrupted launches during the
-// drained space shutdown. The record's own generation still scopes the
-// read, and a reservation that has never been dispatched has no reports.
-func foldLaunchReports(ctx context.Context, space, name string, stoppingSpace bool) {
+// foldOccasion says who applies a launch's reports.
+type foldOccasion int
+
+const (
+	// foldJoin is a command that joins or starts the box's session.
+	foldJoin foldOccasion = iota
+	// foldStop is the drained space shutdown. It also accepts ended and
+	// interrupted launches.
+	foldStop
+	// foldPass is the controller's report pass. It asks the container
+	// nothing: the installed list that agy's effort needs is read at the next
+	// start or join.
+	foldPass
+)
+
+// foldLaunchReports applies one launch's new reports. The record's own
+// generation scopes the read, and a reservation that has never been
+// dispatched has no reports.
+func foldLaunchReports(ctx context.Context, space, name string, occasion foldOccasion) {
+	stoppingSpace := occasion == foldStop
 	if !spaceOperationHeld(ctx) {
 		return
 	}
@@ -189,7 +205,7 @@ func foldLaunchReports(ctx context.Context, space, name string, stoppingSpace bo
 		return
 	}
 	changed := current.Apply(res, agentsession.FoldFor(profile))
-	if agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelAgy {
+	if occasion != foldPass && agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelAgy {
 		if cfg, err := agentbox.Load(space, name); err == nil && cfg.ID == current.BoxID {
 			cfg.Agent, cfg.Account = current.Provider, current.Account
 			changed = current.ResolveListEffort(ctx, cfg, profile) || changed

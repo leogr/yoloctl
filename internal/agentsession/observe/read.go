@@ -266,8 +266,12 @@ func Read(dir string, gen uint64, cur Cursor, uid int, readAt time.Time) (Result
 	return ReadWithin(context.Background(), dir, gen, cur, uid, readAt)
 }
 
-// readEventsFile is replaceable so tests can model a slow filesystem.
-var readEventsFile = safepath.ReadFileInfo
+// listEventNames and readEventsFile are replaceable so tests can model a slow
+// filesystem and a rotation in the middle of a read.
+var (
+	listEventNames = readNames
+	readEventsFile = safepath.ReadFileInfo
+)
 
 // ReadWithin is Read with a cooperative deadline. The context is checked
 // before and after every step (the root, the listing, each file, every 256
@@ -277,7 +281,21 @@ var readEventsFile = safepath.ReadFileInfo
 // step: on the local tmpfs a no-follow open, stat or listing, or one read of
 // at most FileBytes+1 (regular files only, opened O_NONBLOCK). A kernel call
 // that hangs is not bounded; nothing here cancels a syscall.
+//
+// The writer can remove its oldest file in the middle of a read. That is no
+// damage: the read starts over once from the same cursor. If that one meets a
+// removal too, the result is ErrUnavailable, so that nothing gets saved.
 func ReadWithin(ctx context.Context, dir string, gen uint64, cur Cursor, uid int, readAt time.Time) (Result, error) {
+	res, err := readOnce(ctx, dir, gen, cur, uid, readAt)
+	if errors.Is(err, errFileRemoved) {
+		res, err = readOnce(ctx, dir, gen, cur, uid, readAt)
+	}
+	return res, err
+}
+
+var errFileRemoved = fmt.Errorf("%w: a listed events file was removed during the read", ErrUnavailable)
+
+func readOnce(ctx context.Context, dir string, gen uint64, cur Cursor, uid int, readAt time.Time) (Result, error) {
 	if cur.Generation != gen {
 		cur = Cursor{Generation: gen}
 	}
@@ -316,12 +334,15 @@ func ReadWithin(ctx context.Context, dir string, gen uint64, cur Cursor, uid int
 		res.Health = HealthInvalid
 		return res, nil
 	}
-	files, ignored, ok := listEvents(gd)
+	files, ignored, err := listEvents(gd)
 	if err := stopped(); err != nil {
 		return Result{Cursor: cur}, err
 	}
+	if errors.Is(err, errFileRemoved) {
+		return Result{Cursor: cur}, err
+	}
 	res.Ignored = ignored
-	if !ok {
+	if err != nil {
 		res.Health = HealthInvalid
 		return res, nil
 	}
@@ -355,6 +376,9 @@ func ReadWithin(ctx context.Context, dir string, gen uint64, cur Cursor, uid int
 		data, info, err := readEventsFile(dir, rel, FileBytes)
 		if stop := stopped(); stop != nil {
 			return Result{Cursor: cur}, stop
+		}
+		if errors.Is(err, unix.ENOENT) || err == nil && removed(info, uid) {
+			return Result{Cursor: cur}, errFileRemoved
 		}
 		if err != nil || !singleOwned(info, uid) {
 			res.Health = HealthInvalid
@@ -401,28 +425,34 @@ func ReadWithin(ctx context.Context, dir string, gen uint64, cur Cursor, uid int
 func eventsName(k uint64) string { return "events." + strconv.FormatUint(k, 10) + ".jsonl" }
 
 // listEvents returns the sorted events file indices. Any entry that is not a
-// regular file, including the lock, makes the generation invalid.
-func listEvents(gd int) (files []uint64, ignored int, ok bool) {
-	names, err := readNames(gd, RootInodes)
+// regular file, including the lock, makes the generation invalid. An events
+// file that is gone again is errFileRemoved.
+func listEvents(gd int) (files []uint64, ignored int, err error) {
+	names, err := listEventNames(gd, RootInodes)
 	if err != nil {
-		return nil, 0, false
+		return nil, 0, err
 	}
 	for _, name := range names {
 		if name == openCodeAIRCFile || strings.HasPrefix(name, openCodeAIRCFile+".") {
 			continue
 		}
+		k, isEvents := parseEventsName(name)
 		var st unix.Stat_t
-		if unix.Fstatat(gd, name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
-			return nil, 0, false
+		err := unix.Fstatat(gd, name, &st, unix.AT_SYMLINK_NOFOLLOW)
+		if isEvents && errors.Is(err, unix.ENOENT) {
+			return nil, 0, errFileRemoved
 		}
-		if k, isEvents := parseEventsName(name); isEvents {
+		if err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
+			return nil, 0, errors.New("not a regular file")
+		}
+		if isEvents {
 			files = append(files, k)
 		} else if name != "events.lock" {
 			ignored++
 		}
 	}
 	slices.Sort(files)
-	return files, ignored, true
+	return files, ignored, nil
 }
 
 func parseEventsName(name string) (uint64, bool) {
@@ -443,6 +473,12 @@ func parseEventsName(name string) (uint64, bool) {
 func singleOwned(info interface{ Sys() any }, uid int) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)
 	return ok && st.Nlink == 1 && st.Uid == uint32(uid)
+}
+
+// removed reports a file that lost its only name while it was open.
+func removed(info interface{ Sys() any }, uid int) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Nlink == 0 && st.Uid == uint32(uid)
 }
 
 // lineStart is the start of the line ending at end.

@@ -184,7 +184,7 @@ enqueue:
 // a box that was already stopped: the VM's observation tmpfs disappears on
 // shutdown. A failed optional fold cannot fail the stop.
 func saveLastReports(ctx context.Context, space string, box boxstate.Box, ended bool) {
-	foldLaunchReports(ctx, space, box.Name, true)
+	foldLaunchReports(ctx, space, box.Name, foldStop)
 	freezeSpaceReports(ctx, box.Config, ended)
 }
 

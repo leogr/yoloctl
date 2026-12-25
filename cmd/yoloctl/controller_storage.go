@@ -101,7 +101,8 @@ func waitStorageGCProcess(ctx context.Context, cmd *exec.Cmd) error {
 }
 func waitStorageGCProcessStarted(ctx context.Context, cmd *exec.Cmd, started func()) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	// Only disposable cache operations run here. Stop the whole group promptly
+	// Only work that is safe to cancel and repeat runs here: disposable cache
+	// operations and controller reads and folds. Stop the whole group promptly
 	// when a foreground mutation needs the lock, including nerdctl/buildctl.
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = 2 * time.Second

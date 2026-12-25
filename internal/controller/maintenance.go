@@ -4,8 +4,9 @@ import "context"
 
 // RunMaintenance admits only an idle controller with certain durable state.
 // It participates in draining, yields to new mutations, and never blocks reads.
-// Its callback may remove only disposable storage using a fresh inventory;
-// user operations retain the normal receipt/recovery contract.
+// Its callback may remove only disposable storage using a fresh inventory, or
+// do work that is safe to cancel and repeat; user operations retain the normal
+// receipt/recovery contract.
 func (s *Server) RunMaintenance(ctx context.Context, run func(context.Context) error) (bool, error) {
 	s.mu.Lock()
 	if s.active != 0 || s.withholdsBackground() {

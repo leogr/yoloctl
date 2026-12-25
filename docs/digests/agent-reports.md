@@ -34,6 +34,19 @@ A report or save failure leaves the stop's outcome independent. Successful
 folds retain the latest evidence on the native disk before the VM tmpfs
 is lost. [14](#source-14)
 
+[FACT] A reporter keeps its two newest files. So that the saved reading position
+isn't in one that is removed, the controller applies and saves the new reports of
+every launched session every five minutes. It takes the space lock for each box
+anew, without waiting: a busy space leaves the box to the next pass. The pass
+asks the container engine nothing, so agy's listed effort waits for the next
+start or join. It is maintenance: an admitted operation cancels it, a drain
+waits for its end, and a refused or canceled pass is due again after five
+seconds. If the reporter removes a file in the middle of a read, the read starts
+over once from the same position; meeting that again, it saves nothing. No pass
+starts while an operation runs. One that runs longer than a
+file lasts, beside a box that works hard, can still leave a `gap`; it ends with
+the box's next launch. [26](#source-26)
+
 [FACT] `Record.Apply` takes only the current launch's generation.
 
 - Subagent lines never touch the ID, outcome, model, effort, context or state.
@@ -186,3 +199,4 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 23. <a id="source-23"></a> [OpenCode snapshot](../../internal/agentsession/opencode_runtime.go#L76-L156) — `foldOpenCodeRuntime`, `publishOpenCodeRuntime`; regression in internal/agentsession/opencode_selection_test.go — `TestOpenCodePickerIsOnePair`, `TestOpenCodeComparesOnlyWhatIsKnown`, `TestOpenCodeStoppedReportIsSaved`.
 24. <a id="source-24"></a> [OpenCode request and conversation](../../internal/agentsession/opencode_runtime.go#L164-L201) — `learnOpenCodeOrigin`, `dropReplacedOrigin`, `confirmedOrigin`; regression in internal/agentsession/opencode_selection_test.go.
 25. <a id="source-25"></a> [Compaction fold](../../internal/agentsession/apply.go#L294-L312) — `applyCompaction`; `TestOpenCodeCompactionKeepsItsStart`.
+26. <a id="source-26"></a> [Report pass](../../cmd/yoloctl/controller_report_fold.go#L19-L111) — `scheduleReportFold`, `foldSpaceReports`; `foldPass` in cmd/yoloctl/session_observe.go; `RunMaintenance` in internal/controller/maintenance.go; `ReadWithin` in internal/agentsession/observe/read.go; `append` in helpers/agent-observe/src/writer.rs. Regressions in cmd/yoloctl/controller_report_fold_test.go, and saved_position_test.go and rotation_test.go in internal/agentsession/observe.

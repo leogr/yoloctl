@@ -349,6 +349,8 @@ func runControllerInternal(ctx context.Context, args []string) error {
 		return collectControllerStorage(ctx)
 	case "observe-codex":
 		return collectCodexObservation(ctx)
+	case "fold-reports":
+		return foldControllerReports(ctx)
 	default:
 		return errors.New("unknown controller infrastructure action")
 	}
@@ -584,6 +586,8 @@ func serveController(ctx context.Context) (result error) {
 	defer stopStorageGC()
 	stopCodexObserve := startControllerCodexObserve(ctx, server)
 	defer stopCodexObserve()
+	stopReportFold := startControllerReportFold(ctx, server)
+	defer stopReportFold()
 	stopAgyCapture := startControllerAgyCapture(ctx, server, meta)
 	defer stopAgyCapture()
 	operatorDone := make(chan error, 1)
