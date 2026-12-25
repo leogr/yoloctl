@@ -196,14 +196,17 @@ func (c *Cursor) UnmarshalText(text []byte) error {
 type Observation struct {
 	Generation uint64
 	// K and Offset place the end of the line: a per-generation sequence.
-	K              uint64
-	Offset         int64
-	PID            int
-	Event          string
-	SessionID      string
-	Source         string
-	Model          string
-	ModelName      string // what a status line calls Model for people
+	K         uint64
+	Offset    int64
+	PID       int
+	Event     string
+	SessionID string
+	Source    string
+	Model     string
+	ModelName string // what a status line calls Model for people
+	// RequestedModel is the name a PostModelSwitch was asked for. Its Source
+	// is who asked.
+	RequestedModel string
 	Effort         string
 	ModelProvider  string
 	TurnModel      string
@@ -496,6 +499,7 @@ type wireEvent struct {
 	Source        string   `json:"source"`
 	Model         string   `json:"model"`
 	ModelName     string   `json:"model_name"`
+	Requested     string   `json:"requested_model"`
 	Effort        string   `json:"effort"`
 	ModelProvider string   `json:"model_provider"`
 	TurnModel     string   `json:"turn_model"`
@@ -640,7 +644,11 @@ func parseLineScoped(line []byte, gen, k uint64, end int64, readAt time.Time, un
 		return Observation{}, false
 	case w.PiFresh && (w.Event != "SessionStart" || w.Source != "startup" || w.SessionID == "" || untracked):
 		return Observation{}, false
-	case w.Source != "" && (w.Event != "SessionStart" || !slices.Contains(sources, w.Source)):
+	case w.Event == "PostModelSwitch" && !printable(w.Source, 32):
+		return Observation{}, false
+	case w.Source != "" && w.Event != "PostModelSwitch" && (w.Event != "SessionStart" || !slices.Contains(sources, w.Source)):
+		return Observation{}, false
+	case w.Requested != "" && (w.Event != "PostModelSwitch" || !printable(w.Requested, 128)):
 		return Observation{}, false
 	case w.Effort != "" && !ValidEffortResult(w.Effort, w.EffortKind):
 		return Observation{}, false
@@ -693,7 +701,7 @@ func parseLineScoped(line []byte, gen, k uint64, end int64, readAt time.Time, un
 	}
 	return Observation{
 		Generation: gen, K: k, Offset: end, Event: w.Event, SessionID: w.SessionID, Source: w.Source,
-		Model: w.Model, ModelName: w.ModelName, Effort: w.Effort, ModelProvider: w.ModelProvider, TurnModel: w.TurnModel, TurnProvider: w.TurnProvider, EffortKind: w.EffortKind, SelectionRead: w.SelectionRead, PiFresh: w.PiFresh, Version: w.Version, Context: ctx, State: w.State, Plan: plan, Session: session,
+		Model: w.Model, ModelName: w.ModelName, RequestedModel: w.Requested, Effort: w.Effort, ModelProvider: w.ModelProvider, TurnModel: w.TurnModel, TurnProvider: w.TurnProvider, EffortKind: w.EffortKind, SelectionRead: w.SelectionRead, PiFresh: w.PiFresh, Version: w.Version, Context: ctx, State: w.State, Plan: plan, Session: session,
 		PromptID: w.PromptID, ErrorCode: w.ErrorCode,
 		Subagent: w.Subagent || w.Event == "SubagentStop" || w.Event == "SubagentStart", AgentTS: ts, ReadAt: readAt,
 	}, true

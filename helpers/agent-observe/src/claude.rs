@@ -109,6 +109,17 @@ pub fn record(p: &Payload, ts: &str, pid: i64) -> Option<Line> {
     if let Some(model) = printable(model.as_ref(), 128) {
         out.insert("model".into(), model.into());
     }
+    if event == "PostModelSwitch" {
+        // What the switch says about itself: which model the asked name stands for.
+        for (key, value, limit) in [
+            ("requested_model", p.get("requested_model"), 128),
+            ("source", p.get("source"), 32),
+        ] {
+            if let Some(value) = printable(value.as_ref(), limit) {
+                out.insert(key.into(), value.into());
+            }
+        }
+    }
     if let Some(effort) = effort(p.field("effort", "level")) {
         out.insert("effort".into(), effort.into());
     }
@@ -414,6 +425,28 @@ mod tests {
         assert!(sub["subagent"] == true && !sub.contains_key("state"));
         assert!(rec(r#"{"hook_event_name":"PermissionRequest"}"#).is_none());
         assert!(rec(r#"{"hook_event_name":"PostModelRequest","status":"completed"}"#).is_none());
+    }
+
+    #[test]
+    fn model_switch() {
+        let line = |more: &str| {
+            let raw = format!(r#"{{"hook_event_name":"PostModelSwitch","session_id":"{S}","from_model":"a","to_model":"b"{more}}}"#);
+            rec(&raw).unwrap()
+        };
+        let whole = line(r#","requested_model":"opus","source":"command""#);
+        assert_eq!(whole["model"], "b");
+        assert!(!whole.contains_key("from_model"));
+        assert_eq!(whole["requested_model"], "opus");
+        assert_eq!(whole["source"], "command");
+        let long = "x".repeat(129);
+        for key in ["requested_model", "source"] {
+            for value in ["null", "7", r#""""#, r#""a\nb""#, r#""é""#, &format!(r#""{long}""#)] {
+                let got = line(&format!(r#","{key}":{value}"#));
+                assert!(!got.contains_key(key) && got["model"] == "b", "{key} {value}");
+            }
+        }
+        let other = rec(r#"{"hook_event_name":"Stop","requested_model":"b","source":"command"}"#).unwrap();
+        assert!(["requested_model", "source"].iter().all(|k| !other.contains_key(*k)));
     }
 
     #[test]

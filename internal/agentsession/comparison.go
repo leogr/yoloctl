@@ -191,6 +191,15 @@ func openCodeRequest(r modelcatalog.Resolution) modelcatalog.Resolution {
 	return r
 }
 
+// claudeRequest gives a request for the name that started the conversation the
+// ID that name means. Another saved name says nothing about its model.
+func (o *ObservedView) claudeRequest(r modelcatalog.Resolution) modelcatalog.Resolution {
+	if r.Key == "" && r.Model == o.requested {
+		r.Key = o.meaning
+	}
+	return r
+}
+
 func (s *Status) finishComparison(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, origin *modelcatalog.Resolution, live bool) {
 	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
 	s.Saved = requestInputs(modelcatalog.Resolution{Model: cfg.Model, Effort: cfg.Effort}, adapter)
@@ -219,6 +228,13 @@ func (s *Status) finishComparison(ctx context.Context, cfg *agentbox.Config, pro
 		if catalog.Table != nil {
 			catalog.Saved = openCodeRequest(catalog.Saved)
 		}
+	}
+	if adapter == agentprofile.ModelClaude {
+		if origin != nil {
+			request := o.claudeRequest(*origin)
+			origin = &request
+		}
+		catalog.Saved = o.claudeRequest(catalog.Saved)
 	}
 	at := o.Model.At.UTC().Format(time.RFC3339)
 	add := func(code, current, historical string) {

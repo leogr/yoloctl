@@ -23,7 +23,7 @@ func TestAPositionSavedBetweenRotationsLosesNoReport(t *testing.T) {
 		between bool
 		health  observe.Health
 		lines   int
-	}{{"saved between", true, observe.HealthOK, 8}, {"saved once", false, observe.HealthGap, 5}} {
+	}{{"saved between", true, observe.HealthOK, 8}, {"saved once", false, observe.HealthGap, 6}} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, err := agentprofile.Lookup("claude")
 			if err != nil {
@@ -81,7 +81,7 @@ func TestAPositionSavedBetweenRotationsLosesNoReport(t *testing.T) {
 					t.Errorf("the line at %s was applied %d times", place, n)
 				}
 			}
-			if rec.Observed.Health != string(tc.health) || tc.between && len(seen) != tc.lines {
+			if rec.Observed.Health != string(tc.health) || len(seen) != tc.lines {
 				t.Fatalf("health %s after %d lines, want %s and %d", rec.Observed.Health, len(seen), tc.health, tc.lines)
 			}
 		})

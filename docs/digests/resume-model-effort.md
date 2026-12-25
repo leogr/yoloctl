@@ -1,6 +1,6 @@
 # Model and effort on resume
 
-Verification: `b2a4c819146b9df1831c0e59d74c99d5244df899` with the accompanying changes.
+Verification: `b2a4c819146b9df1831c0e59d74c99d5244df899` with the accompanying changes; Claude's model names on `25695bfaf95b` and accompanying changes.
 
 [FACT] The saved model and effort are independent requests. Changing either
 alone updates the declaration. Set and edit describe the next use from
@@ -96,6 +96,17 @@ The status compares such a request by the submitted `provider/model`, which is
 also the form OpenCode reports. When no list can be read, the saved model is not
 compared, because it may be a family name. [32](#source-32) [44](#source-44)
 
+[FACT] No list says which model a Claude name such as `sonnet` is; Claude's own
+reports do. In a conversation that yoloctl started with a model, the `startup`
+line's model is what the name means. A switch that asks for the same name
+teaches it again, unless Claude made it itself (`auto`). Both teach only an ID
+that contains the name, taken without an ending such as `[1m]`.
+The status compares the model only while the reported one is the last switch's
+target, in a running box, and only with a request or a saved setting of that
+same name. So `opusplan`, which stands for two models, never gets a model
+mark. A resume keeps the meaning and the target; a new conversation
+starts without them. [45](#source-45)
+
 [FACT] The shared status compares each comparable field of a complete report independently with the original positively associated request and the current saved settings. The origin remains frozen across a proven continuation. `model_differs` and `model_drift` are view reasons only; a stopped sample carries dated UTC comparisons. A confirmed list level retains its source and version with the report, and historical views do not fill its missing level from a later catalog. The drained shutdown helper reads the existing published agy catalog for a locked fold on demand. [35](#source-35) [32](#source-32) [33](#source-33) [34](#source-34)
 
 [FACT] The human report labels a current selection separately from
@@ -113,7 +124,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 6. <a id="source-6"></a> [session_model.go](../../cmd/yoloctl/session_model.go#L34-L137) — `resolveLaunchModel`, `openCodeComparable` and `modelNotice`.
 7. <a id="source-7"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1035-L1074) — `untrackedArgv`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats`.
-9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L198-L233) — `buildInspectModelResolution`, `inspectModelObservation`, `buildInspectReport` (cmd/yoloctl/agentbox_inspect.go L538-L558) and `LiveLaunch` (internal/agentsession/status.go L279, holder proof L628-L667). Verified at `821c3af0d2fa`.
+9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L198-L233) — `buildInspectModelResolution`, `inspectModelObservation`, `buildInspectReport` (cmd/yoloctl/agentbox_inspect.go L538-L558) and `LiveLaunch` (internal/agentsession/status.go L282, holder proof L631-L671). Verified at `821c3af0d2fa`.
 10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L275-L415) — `trackedLaunch.launch` and `verifiedAgyCarry` at L525.
 11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L284-L291) — the holder stores the same stats-session digest that it reports through its socket.
 12. <a id="source-12"></a> [Real holder test](../../internal/session/stats_test.go#L410) — `TestModelSelectionMatchesRealHolderStats` compares the published marker and socket response.
@@ -137,13 +148,13 @@ the image and account catalogs when their versions are known. [36](#source-36)
 30. <a id="source-30"></a> [Offline Pi capture](../../internal/modelcatalog/pi.go#L49-L190) — `PiFiles`, `NormalizePi`, `CapturePi` and `Registry.Pi`.
 31. <a id="source-31"></a> [Pi maintenance](../../cmd/yoloctl/pi_catalog.go#L15-L96) — `installedPiModels` and `installPiWithCatalog`.
 
-32. <a id="source-32"></a> [Comparison](../../internal/agentsession/comparison.go#L118-L237) — `finishComparison`, `reportedSelection`. Re-read on `b2a4c8191` and accompanying changes.
-33. <a id="source-33"></a> [Origin association](../../internal/agentsession/apply.go#L220-L292) — `apply`. Re-read on `b2a4c8191` and accompanying changes.
+32. <a id="source-32"></a> [Comparison](../../internal/agentsession/comparison.go#L118-L253) — `finishComparison`, `reportedSelection`. Re-read on `b2a4c8191` and accompanying changes.
+33. <a id="source-33"></a> [Origin association](../../internal/agentsession/apply.go#L280-L352) — `apply`. Re-read on `b2a4c8191` and accompanying changes.
 34. <a id="source-34"></a> [Retention](../../internal/agentsession/last_launch.go#L302-L351) — `saveLastLaunchSample`. Re-read on `b2a4c8191` and accompanying changes.
 
 35. <a id="source-35"></a> [Shutdown catalog](../../cmd/yoloctl/stop_workloads.go#L58-L103) — `stopWorkloadsRequest.run` and `stop`, `withShutdownCatalog`; `readAgySelection` in cmd/yoloctl/agy_models.go L24–41. Verified on `cf93a9f69e97` with these changes.
-36. <a id="source-36"></a> [Selection and provenance](../../internal/agentsession/comparison.go#L340-L425) — `ObservedView.ReportLines` and `writeInspectHuman` in cmd/yoloctl/agentbox_inspect.go L895. Verified with the changes on tree `175ecfa98aec`.
-37. <a id="source-37"></a> [Selection on resume](../../internal/agentsession/apply.go#L341-L550) — `applySelection` and `applyLine`, exercised by `TestCarryAfterModelSwitch` in internal/agentsession/carry_test.go. Checked on tree `c963d21bda6d` with these changes.
+36. <a id="source-36"></a> [Selection and provenance](../../internal/agentsession/comparison.go#L356-L441) — `ObservedView.ReportLines` and `writeInspectHuman` in cmd/yoloctl/agentbox_inspect.go L895. Verified with the changes on tree `175ecfa98aec`.
+37. <a id="source-37"></a> [Selection on resume](../../internal/agentsession/apply.go#L401-L614) — `applySelection` and `applyLine`, exercised by `TestCarryAfterModelSwitch` in internal/agentsession/carry_test.go. Checked on tree `c963d21bda6d` with these changes.
 38. <a id="source-38"></a> [OpenCode model schema](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/schema/src/config/model.ts#L8-L39) — the object form, the short form and the excluded `#`.
 39. <a id="source-39"></a> [OpenCode new-conversation model](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/tui/src/context/local.tsx#L190-L236) — the agent's own valid model before the configured default, and that before recent choices.
 40. <a id="source-40"></a> [OpenCode inline configuration](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/config.ts#L349-L360) — `OPENCODE_CONFIG_CONTENT` passes through variable substitution before parsing.
@@ -151,3 +162,4 @@ the image and account catalogs when their versions are known. [36](#source-36)
 42. <a id="source-42"></a> [Stored values](../../cmd/yoloctl/space_upgrade_declarations_test.go#L497-L532) — `TestUpgradeKeepsAnOpenCodeModelWithAHash` for the upgrade and the import with a catalog; `TestImportRemapsGrantsAndCreatesIndependentIdentity` in space_archive_test.go for the other import.
 43. <a id="source-43"></a> [Variant regression](../../cmd/yoloctl/opencode_runtime_test.go#L119-L203) — `TestOpenCodeSavedVariantIsNoLevel`, from the launch through the saved record to the comparison.
 44. <a id="source-44"></a> [Unlisted OpenCode models](../../internal/agentsession/opencode_selection_test.go#L337-L384) — `TestOpenCodeComparesNamesTheListLacks`, with and without a list; `openCodeRequest` in comparison.go.
+45. <a id="source-45"></a> [Claude's model names](../../internal/agentsession/apply.go#L108-L168) — `BeginObservation`, `learnMeaning` and `switchedFrom`; `claudeRequest` in comparison.go; tests in meaning_test.go.

@@ -1,0 +1,110 @@
+[
+  {
+    "name": "start",
+    "evidence": "Claude Code 2.1.357 in a terminal, --model sonnet",
+    "payload": {
+      "session_id": "04255c19-bd66-4b0b-afeb-30636678c393",
+      "hook_event_name": "SessionStart",
+      "source": "startup",
+      "model": "claude-sonnet-5-6"
+    }
+  },
+  {
+    "name": "typed",
+    "evidence": "Claude Code 2.1.357: /model haiku typed",
+    "payload": {
+      "session_id": "04255c19-bd66-4b0b-afeb-30636678c393",
+      "hook_event_name": "PostModelSwitch",
+      "from_model": "claude-sonnet-5-6",
+      "to_model": "claude-haiku-5-5",
+      "requested_model": "haiku",
+      "source": "command",
+      "context_tokens": 2,
+      "prompt_cache_warm": true,
+      "cache_ttl": "5m",
+      "estimated_cache_write_usd": 0,
+      "pricing": "catalog"
+    }
+  },
+  {
+    "name": "typed-back",
+    "evidence": "Claude Code 2.1.357: /model sonnet typed",
+    "payload": {
+      "session_id": "04255c19-bd66-4b0b-afeb-30636678c393",
+      "hook_event_name": "PostModelSwitch",
+      "from_model": "claude-haiku-5-5",
+      "to_model": "claude-sonnet-5-6",
+      "requested_model": "sonnet",
+      "source": "command",
+      "context_tokens": 2,
+      "prompt_cache_warm": true,
+      "cache_ttl": "5m",
+      "estimated_cache_write_usd": 0,
+      "pricing": "catalog"
+    }
+  },
+  {
+    "name": "list",
+    "evidence": "Claude Code 2.1.357: Haiku chosen from the list",
+    "payload": {
+      "session_id": "04255c19-bd66-4b0b-afeb-30636678c393",
+      "hook_event_name": "PostModelSwitch",
+      "from_model": "claude-sonnet-5-6",
+      "to_model": "claude-haiku-5-5",
+      "requested_model": "haiku",
+      "source": "picker",
+      "context_tokens": 2,
+      "prompt_cache_warm": true,
+      "cache_ttl": "5m",
+      "estimated_cache_write_usd": 0,
+      "pricing": "catalog"
+    }
+  },
+  {
+    "name": "list-default",
+    "evidence": "Claude Code 2.1.357: Default chosen from the list",
+    "payload": {
+      "session_id": "04255c19-bd66-4b0b-afeb-30636678c393",
+      "hook_event_name": "PostModelSwitch",
+      "from_model": "claude-sonnet-5-6",
+      "to_model": "claude-opus-5-6",
+      "requested_model": null,
+      "source": "picker",
+      "context_tokens": 2,
+      "prompt_cache_warm": true,
+      "cache_ttl": "5m",
+      "estimated_cache_write_usd": 0,
+      "pricing": "catalog"
+    }
+  },
+  {
+    "name": "sdk",
+    "evidence": "Claude Code 2.1.356 without a terminal: set_model haiku",
+    "payload": {
+      "session_id": "04255c19-bd66-4b0b-afeb-30636678c393",
+      "hook_event_name": "PostModelSwitch",
+      "from_model": "claude-sonnet-5-6",
+      "to_model": "claude-haiku-5-5",
+      "requested_model": "haiku",
+      "source": "sdk",
+      "context_tokens": 0,
+      "prompt_cache_warm": false,
+      "cache_ttl": "5m",
+      "estimated_cache_write_usd": 0,
+      "pricing": "catalog"
+    }
+  },
+  {
+    "name": "resume",
+    "evidence": "Claude Code 2.1.357: --resume, no --model",
+    "payload": {
+      "session_id": "04255c19-bd66-4b0b-afeb-30636678c393",
+      "hook_event_name": "SessionStart",
+      "source": "resume",
+      "seconds_since_last_response": 159,
+      "context_tokens": 2,
+      "prompt_cache_likely_expired": false,
+      "estimated_cache_write_usd": 0
+    }
+  }
+]

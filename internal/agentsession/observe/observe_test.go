@@ -1090,6 +1090,38 @@ func TestReadKeepsAContextWithoutUsedTokens(t *testing.T) {
 	}
 }
 
+// Only a model switch says which name was asked and who asked. A word for who asked that we don't know yet refuses no line.
+func TestReadModelSwitch(t *testing.T) {
+	f := preparedGen(t, 1)
+	writeEvents(t, f, 1, 0,
+		event("PostModelSwitch", `,"model":"b","requested_model":"opus","source":"command"`),
+		event("PostModelSwitch", `,"model":"b","source":"a new word"`),
+		event("PostModelSwitch", `,"model":"b"`))
+	res := read(t, f, 1, Cursor{})
+	if res.Health != HealthOK || res.Rejected != 0 || len(res.Observations) != 3 {
+		t.Fatalf("%+v", res)
+	}
+	if ob := res.Observations[0]; ob.Model != "b" || ob.RequestedModel != "opus" || ob.Source != "command" {
+		t.Fatalf("switch: %+v", ob)
+	}
+	long := strings.Repeat("x", 129)
+	for name, bad := range map[string]string{
+		"a field we don't read":     event("PostModelSwitch", `,"from_model":"a"`),
+		"requested_model elsewhere": event("SessionStart", `,"requested_model":"a"`),
+		"source elsewhere":          event("Stop", `,"source":"command"`),
+		"a switch's word on start":  event("SessionStart", `,"source":"command"`),
+		"long requested_model":      event("PostModelSwitch", `,"requested_model":"`+long+`"`),
+		"long source":               event("PostModelSwitch", `,"source":"`+long[:33]+`"`),
+		"unprintable source":        event("PostModelSwitch", `,"source":"a\nb"`),
+	} {
+		g := preparedGen(t, 1)
+		writeEvents(t, g, 1, 0, bad)
+		if res := read(t, g, 1, Cursor{}); res.Rejected != 1 || res.Health != HealthInvalid {
+			t.Errorf("%s accepted: %+v", name, res)
+		}
+	}
+}
+
 // A state is one of six words on the events that may carry it, never on a
 // subagent line; Notification and PermissionRequest carry a state and
 // nothing the agent said; used tokens alone are a context of unknown size.

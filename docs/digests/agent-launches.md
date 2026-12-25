@@ -92,7 +92,7 @@ no new publication. Only a selected reminder supplies
 16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L30-L49.
 17. <a id="source-17"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L331-L415) — `trackedLaunch.launch`.
 18. <a id="source-18"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1035-L1074) — `untrackedArgv`.
-19. <a id="source-19"></a> [record.go](../../internal/agentsession/record.go#L684-L716) — `Load`.
+19. <a id="source-19"></a> [record.go](../../internal/agentsession/record.go#L691-L723) — `Load`.
 20. <a id="source-20"></a> [Detached result](../../cmd/yoloctl/agentbox.go#L385-L430) — `startDetachedAgent`, with the tracked decision in cmd/yoloctl/session_identity.go L425–445 and the untracked decision in cmd/yoloctl/session_client.go L877–904.
-21. <a id="source-21"></a> [Startup sample](../../internal/agentsession/apply.go#L173-L218) — `StartupObservation` and `trackedLaunch.startupObservation` in cmd/yoloctl/session_observe.go L332–354. Verified with the changes on tree `175ecfa98aec`.
+21. <a id="source-21"></a> [Startup sample](../../internal/agentsession/apply.go#L233-L278) — `StartupObservation` and `trackedLaunch.startupObservation` in cmd/yoloctl/session_observe.go L332–354. Verified with the changes on tree `175ecfa98aec`.
 22. <a id="source-22"></a> [First launch identity](../../cmd/yoloctl/session_identity.go#L613-L627) — `trackedLaunch.publishLaunch`, reservation at L324–334, untracked publication and `ensureLaunchIdentity` in cmd/yoloctl/session_client.go L892–904 and L1489–1510. Verified on tree `c963d21bda6d` with these changes.

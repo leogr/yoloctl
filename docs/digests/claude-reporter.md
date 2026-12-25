@@ -36,7 +36,7 @@ interpreter. [3](#source-3) [13](#source-13) [15](#source-15)
 [FACT] Fields each line keeps; the writer drops anything else:
 
 - Hooks: event, session ID, start source, model, effort level, subagent flag,
-  state, parent PID, UTC time and `dur_ms`. Notification keeps only state
+  the asked name and the source of a model switch, state, parent PID, UTC time and `dur_ms`. Notification keeps only state
   and its envelope (event, session ID, PID, time and duration).
 - Status lines: event `statusline`, `wrapped`, an optional `handover` reason,
   session ID, the full selection read of `model.id` and the presence and value of `effort.level`, `model.display_name` beside a kept ID, `version` and `dur_ms`. A model-only hook cannot fill the selection; a switch waits for the next full status line. Context is
@@ -122,8 +122,16 @@ and the wrapper cannot apply that trust decision. [4](#source-4) [6](#source-6)
 - `-p` sessions run no status line and recorded no async Stop.
 - `memfd_create` and `/dev/shm` `O_TMPFILE` are refused in the confined box;
   `/tmp` `O_TMPFILE` works.
-- PostModelSwitch needs `/model` and was not captured; its `to_model` is taken
-  from the official hooks reference.
+
+[FACT] opus3's capture of Claude Code 2.1.357 in a terminal, without an account
+and with a stand-in for its API (one case, `sdk`, from 2.1.356):
+
+- A new start names the full ID it runs on, also for `sonnet`, `haiku` and
+  `opus`. For `sonnet[1m]` and `opusplan` it names `claude-sonnet-5-6`.
+- PostModelSwitch carries `to_model`, the asked name as `requested_model` (null
+  for the list's Default) and a `source`: `command` for a typed `/model`,
+  `picker` for the list, `sdk` for a program. The hooks reference also has
+  `auto`, Claude's own change, which was not captured. [16](#source-16)
 
 The captured payloads are repository fixtures: the reporter's test reads
 its lines for them as the reader reads `expected.jsonl`, and the Go reader
@@ -136,16 +144,17 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L230-L300) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L699-L740; `requires_features` and `session.observe` in builtin/claude.yaml L53–L76.
 2. <a id="source-2"></a> [Requirement regressions](../../cmd/yoloctl/session_observe_test.go#L494-L522) — `TestEveryClaudeBoxRequiresItsReporter`; profile cases in internal/agentprofile/profile_test.go (`session-observe-*`); the older container's recreate note in `TestLaunchCarriesTheGenerationOnlyWhenObservable`.
 3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L18-L171) — `teamFactsHook`, `agentObserveEvents`, `agentObserveQuestionEnd`, `agentObserveSettingsJSON`, `agentObserveLinks`, `agentObserveInstallDockerfile`; the finished file in agent_observe_test.go `TestAgentObserveSettingsAreTheFinishedFile`, links in `TestAgentObserveInstall`.
-4. <a id="source-4"></a> [Reporter fields](../../helpers/agent-observe/src/claude.rs#L19-L139) — `EVENTS`, `EFFORTS`, `notification_state`, `record`; `statusline_record` L259, `used_tokens` L325; `write` and `locked` in src/writer.rs L83-L119, `user_command` in src/statusline.rs L68, `stage` L119, `pipe` L140, `run` L33, `hand_over` L165; the C `main` in src/main.rs.
-5. <a id="source-5"></a> [Field regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L304) — `TestAgentObserveFixtures`: the reporter's lines for the fixture payloads, read by the reader's own line check, give the observations of their expected lines; unit tests in src/claude.rs.
-6. <a id="source-6"></a> [Hand-over regressions](../../helpers/agent-observe/reporter_linux_test.go#L332-L448) — `TestAgentObserveStatusLine`: record then exec, same bytes, environment and directory, the command's output and status, the marker, input over 1 MiB, no generation, a line that cannot be written, input that is not JSON, pipe staging and refused staging; settings lookup in `TestAgentObserveSettingsLookup`; the short pipe in src/statusline.rs `a_short_pipe_is_unavailable_without_waiting`.
+4. <a id="source-4"></a> [Reporter fields](../../helpers/agent-observe/src/claude.rs#L19-L150) — `EVENTS`, `EFFORTS`, `notification_state`, `record`; `statusline_record` L270, `used_tokens` L336; `write` and `locked` in src/writer.rs L83-L119, `user_command` in src/statusline.rs L68, `stage` L119, `pipe` L140, `run` L33, `hand_over` L165; the C `main` in src/main.rs.
+5. <a id="source-5"></a> [Field regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L307) — `TestAgentObserveFixtures`: the reporter's lines for the fixture payloads, read by the reader's own line check, give the observations of their expected lines; unit tests in src/claude.rs.
+6. <a id="source-6"></a> [Hand-over regressions](../../helpers/agent-observe/reporter_linux_test.go#L335-L451) — `TestAgentObserveStatusLine`: record then exec, same bytes, environment and directory, the command's output and status, the marker, input over 1 MiB, no generation, a line that cannot be written, input that is not JSON, pipe staging and refused staging; settings lookup in `TestAgentObserveSettingsLookup`; the short pipe in src/statusline.rs `a_short_pipe_is_unavailable_without_waiting`.
 7. <a id="source-7"></a> [S0 vectors](../../internal/agentsession/observe/testdata/claude-2.1.311/expected.jsonl#L1-L6) — payloads beside it, copied from the S0 capture (`.yolo-team/tasks/feat-runtime-metadata/S0/runE-final/payloads`, devOpUs, 2026-10-27).
 8. <a id="source-8"></a> [Reader vector tests](../../internal/agentsession/observe/observe_test.go#L715-L880) — `TestReadAcceptsTheClaudeVectors`, `TestReadAcceptsTheClaudeStateVectors`; context-only case `TestReadKeepsAContextWithoutUsedTokens` at L1081.
 9. <a id="source-9"></a> [State fixtures](../../internal/agentsession/observe/testdata/claude-2.1.312-state/payloads.json#L1-L140) — per-case capture provenance and synthetic boundaries; helpers/agent-observe/reporter_linux_test.go `TestAgentObserveFixtures`; values the hook does not use in `TestAgentObserveSkipsUnusedValues`.
 10. <a id="source-10"></a> [Official hooks reference](https://code.claude.com/docs/en/hooks#notification) — Notification timing/types, `stop-input` arrays and `stopfailure-input`, checked 2026-10-28.
 
 11. <a id="source-11"></a> [Capture limits](../../internal/agentsession/observe/testdata/claude-2.1.312-state/SOURCE.txt#L1-L17) — raw hashes, normalization, exec scope and remaining synthetic cases.
-12. <a id="source-12"></a> [Plan and session groups](../../helpers/agent-observe/src/claude.rs#L341-L380) — `plan_session`; `SESSION_KEYS`, `PLAN_KEYS` and `encode` in src/writer.rs L23-L37 and L136; `used_percent`, `epoch` in src/plan.rs; drop order in writer.rs test `long_lines_lose_the_session_group_then_the_plan_group`.
+12. <a id="source-12"></a> [Plan and session groups](../../helpers/agent-observe/src/claude.rs#L352-L391) — `plan_session`; `SESSION_KEYS`, `PLAN_KEYS` and `encode` in src/writer.rs L23-L37 and L136; `used_percent`, `epoch` in src/plan.rs; drop order in writer.rs test `long_lines_lose_the_session_group_then_the_plan_group`.
 13. <a id="source-13"></a> [Program set](../../internal/browserbridge/pair.go#L38-L134) — `ObserveName`, `readPair`; `members` and `verifyPair` in install_linux.go L261-L400; built by helpers/browser-bridge/build.py.
-14. <a id="source-14"></a> [Claude hook](../../helpers/agent-observe/src/claude.rs#L141-L253) — `add_prompt`, `prompt_key`, `correlate`, `hook`; helpers/agent-observe/reporter_linux_test.go `TestAgentObserveQuestion`.
+14. <a id="source-14"></a> [Claude hook](../../helpers/agent-observe/src/claude.rs#L152-L264) — `add_prompt`, `prompt_key`, `correlate`, `hook`; helpers/agent-observe/reporter_linux_test.go `TestAgentObserveQuestion`.
 15. <a id="source-15"></a> [Mode by name](../../helpers/agent-observe/src/lib.rs#L65-L87) — `run` selects the mode by the name the program was called by.
+16. <a id="source-16"></a> [Model fixtures](../../internal/agentsession/observe/testdata/claude-2.1.357-model/SOURCE.txt#L1-L4) — payloads and expected lines beside it, read by `TestAgentObserveFixtures`; `model_switch` in src/claude.rs, `TestReadModelSwitch` in internal/agentsession/observe/observe_test.go.

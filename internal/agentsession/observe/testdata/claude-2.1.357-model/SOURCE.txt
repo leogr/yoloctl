@@ -1,0 +1,4 @@
+Claude Code 2.1.357 and 2.1.356 captures of SessionStart and PostModelSwitch, 2026-12-25 and 2026-12-22.
+A second Claude with a made-up configuration folder and key; its API was a stand-in on the same box.
+Sanitization: paths and prompt_id removed; session_id replaced with the shared fixture UUID.
+expected.jsonl is written by hand from the payloads. Not captured: source "auto", a real account.

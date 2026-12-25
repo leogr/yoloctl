@@ -235,11 +235,13 @@ func TestAgentObserveFixtures(t *testing.T) {
 		}
 		return out
 	}
-	var state []struct{ Payload json.RawMessage }
-	must(t, json.Unmarshal(fixture(t, "claude-2.1.312-state", "payloads.json"), &state))
-	var statePayloads [][]byte
-	for _, s := range state {
-		statePayloads = append(statePayloads, s.Payload)
+	listed := func(dir string) (out [][]byte) {
+		var cases []struct{ Payload json.RawMessage }
+		must(t, json.Unmarshal(fixture(t, dir, "payloads.json"), &cases))
+		for _, c := range cases {
+			out = append(out, c.Payload)
+		}
+		return out
 	}
 	type step struct {
 		mode  string
@@ -257,7 +259,8 @@ func TestAgentObserveFixtures(t *testing.T) {
 		{"claude-2.1.311", []step{
 			{"agent-observe", payloads("claude-2.1.311", "SessionStart-startup", "Stop", "SessionEnd", "SessionStart-clear", "SessionStart-resume")},
 			{"agent-statusline", payloads("claude-2.1.311", "statusline")}}, nil},
-		{"claude-2.1.312-state", []step{{"agent-observe", statePayloads}}, nil},
+		{"claude-2.1.312-state", []step{{"agent-observe", listed("claude-2.1.312-state")}}, nil},
+		{"claude-2.1.357-model", []step{{"agent-observe", listed("claude-2.1.357-model")}}, nil},
 		{"codex-0.164-synthetic", []step{{"agent-observe-codex", payloads("codex-0.164-synthetic", "SessionStart-startup", "Stop",
 			"SubagentStart", "SessionStart-resume", "SessionEnd", "UserPromptSubmit", "PostModelRequest", "PermissionRequest")}}, nil},
 		{"agy-docs-synthetic", []step{{"agent-statusline-agy",

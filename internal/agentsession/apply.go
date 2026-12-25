@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -35,8 +37,11 @@ type Fold struct {
 	// mismatch.
 	StatusLineIdentity bool
 	PiSavedIdentity    bool
-	Errors             *agentprofile.ErrorObservation
-	HolderFailure      *agentprofile.ErrorObservation
+	// ModelMeaning: the agent's reports say which model a requested name
+	// stands for (Claude; see learnMeaning).
+	ModelMeaning  bool
+	Errors        *agentprofile.ErrorObservation
+	HolderFailure *agentprofile.ErrorObservation
 }
 
 // FoldFor is profile's fold rule.
@@ -47,6 +52,7 @@ func FoldFor(profile *agentprofile.Profile) Fold {
 	rule := Fold{
 		StatusLineIdentity: profile.Session != nil && profile.Session.StatusLineIdentity(),
 		PiSavedIdentity:    agentprofile.BuiltinRecipeAdapter(profile.Adapter) == agentprofile.RecipeHolderExtension,
+		ModelMeaning:       agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelClaude,
 		HolderFailure:      profile.HolderFailure,
 	}
 	if profile.Session != nil && profile.Session.Observe != nil {
@@ -102,9 +108,63 @@ func (r *Record) foldForView(ctx context.Context, box string, rule Fold) viewFol
 // BeginObservation starts the record's observation of launch generation gen
 // with the health its preparation reached (no-report once the directory is
 // ready, unsupported or unavailable otherwise). Values of an earlier
-// generation are never carried into a new launch.
+// generation are never carried into a new launch, except what the requested
+// model name means and the last switch's target: a resume continues with
+// both, while a new conversation's Allocate already dropped them.
 func (r *Record) BeginObservation(gen uint64, health observe.Health, detail string) {
-	r.Observed = &Observed{Generation: gen, Health: string(health), Detail: detail}
+	next := &Observed{Generation: gen, Health: string(health), Detail: detail}
+	if o := r.Observed; o != nil {
+		next.RequestMeaning, next.SwitchedTo = o.RequestMeaning, o.SwitchedTo
+	}
+	r.Observed = next
+}
+
+// learnMeaning keeps the full ID that the requested model name stands for:
+// the model of the start that yoloctl requested, or the target of an accepted
+// switch that asked for that same name. The ID must contain the name, without
+// an ending such as "[1m]": opusplan stands for two models and learns none. A
+// switch the agent made by itself ("auto") is a target and teaches nothing.
+func (r *Record) learnMeaning(o *Observed, ob observe.Observation) bool {
+	if !observe.ValidModel(ob.Model) {
+		return false
+	}
+	meaning, target := o.RequestMeaning, o.SwitchedTo
+	name, id := "", ""
+	if r.Origin != nil {
+		name, id = r.Origin.Request.Model, r.Origin.ID
+	}
+	family := name
+	if i := strings.LastIndex(name, "["); i > 0 && strings.HasSuffix(name, "]") {
+		family = name[:i]
+	}
+	named := name != "" && strings.Contains(ob.Model, family)
+	switch {
+	case ob.Event == "SessionStart":
+		if ob.Source == "startup" && ob.SessionID == id && named {
+			meaning = ob.Model
+		}
+	case slices.Contains([]string{"command", "picker", "sdk", "auto"}, ob.Source):
+		target = ob.Model
+		if ob.Source != "auto" && ob.RequestedModel == name && named {
+			meaning = ob.Model
+		}
+	}
+	if meaning == o.RequestMeaning && target == o.SwitchedTo {
+		return false
+	}
+	o.RequestMeaning, o.SwitchedTo = meaning, target
+	return true
+}
+
+// switchedFrom gives the requested name and the model it means while the
+// reported model is the last switch's target. Only then does the report say
+// that the model was changed, and not just how the agent names it.
+func (r *Record) switchedFrom() (name, meaning string) {
+	o := r.Observed
+	if r.Origin == nil || o == nil || o.Model == nil || o.RequestMeaning == "" || o.Model.Value != o.SwitchedTo {
+		return "", ""
+	}
+	return r.Origin.Request.Model, o.RequestMeaning
 }
 
 // ObservationCursor is where the next read of generation gen starts.
@@ -490,7 +550,11 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 			foreground = session
 		}
 	}
-	if applySelection(o, ob, source, session, foreground, switched) {
+	accepted := applySelection(o, ob, source, session, foreground, switched)
+	if rule.ModelMeaning && (ob.Event == "SessionStart" || ob.Event == "PostModelSwitch" && accepted && session != "" && session == foreground) {
+		changed = r.learnMeaning(o, ob) || changed
+	}
+	if accepted {
 		// An accepted invalidation also rules out carrying the old pair
 		// into a resume of this conversation. An end alone leaves it intact.
 		if ob.Event != "SessionEnd" && !o.CompleteSelection() && r.Selection != nil && r.Selection.ID == foreground {

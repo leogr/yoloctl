@@ -229,4 +229,4 @@ discovery of personal and project prompt sources. [37](#source-37)
 50. <a id="source-50"></a> [Pi extension](../../internal/features/pi-recipe-observe.mjs#L68-L222) — Foreground selection and settled-turn evidence. Re-read on `b2a4c8191` and accompanying changes.
 51. <a id="source-51"></a> [Pi reporter](../../helpers/agent-observe/src/pi.rs#L9-L72) — `record`, `hook`. Re-read on `b2a4c8191` and accompanying changes.
 
-52. <a id="source-52"></a> [Pi saved-foreground fold](../../internal/agentsession/apply.go#L476-L492) — `applyLine` keeps the complete pair for the already reported foreground when the saved ID is learned. `TestPiSavingTheSelectedConversationKeepsTheSelection` in internal/agentsession/selection_test.go. Checked on tree `010bab544c0e` and accompanying changes.
+52. <a id="source-52"></a> [Pi saved-foreground fold](../../internal/agentsession/apply.go#L536-L552) — `applyLine` keeps the complete pair for the already reported foreground when the saved ID is learned. `TestPiSavingTheSelectedConversationKeepsTheSelection` in internal/agentsession/selection_test.go. Checked on tree `010bab544c0e` and accompanying changes.

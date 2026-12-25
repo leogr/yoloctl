@@ -134,8 +134,11 @@ type ObservedView struct {
 	// PendingOutcome is an outcome the latest reports would decide. It is
 	// agent-reported and pending the persisted fold at the next start.
 	PendingOutcome string `json:"pending_outcome,omitempty"`
-	// brought is set for a live launch only.
+	// brought, requested and meaning are set for a live launch only.
 	brought broughtGroups
+	// requested is the model name that started the conversation, meaning the
+	// ID it stands for (Record.switchedFrom).
+	requested, meaning string
 }
 
 // Current is what a view may show as the running launch's present values.
@@ -630,6 +633,7 @@ func DescribeLaunchContext(ctx context.Context, cfg *agentbox.Config, profile *a
 		st.Observed.Live, st.Observed.PendingOutcome = fold.live, fold.pendingOutcome
 		if live {
 			st.Observed.brought = rec.Observed.brought
+			st.Observed.requested, st.Observed.meaning = rec.switchedFrom()
 		}
 		if st.Observed.Diverged != nil {
 			st.Observed.Diverged.Pending = fold.pendingDivergence

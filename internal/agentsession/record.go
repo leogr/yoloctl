@@ -202,7 +202,11 @@ type Observed struct {
 	SelectionAt       time.Time      `yaml:"selection_at,omitempty"`
 	SelectionConflict bool           `yaml:"selection_conflict,omitempty"`
 	SelectionEndedAt  time.Time      `yaml:"selection_ended_at,omitempty"`
-	LastTurn          *ObservedValue `yaml:"last_turn,omitempty"`
+	// RequestMeaning is the full ID that the requested model name stands for,
+	// SwitchedTo the last switch's target (Claude; see learnMeaning).
+	RequestMeaning string         `yaml:"request_meaning,omitempty"`
+	SwitchedTo     string         `yaml:"switched_to,omitempty"`
+	LastTurn       *ObservedValue `yaml:"last_turn,omitempty"`
 	// Version is the agent CLI's: from status line reports, or a query of
 	// the agent's own server (applied only for its own thread).
 	Version *ObservedValue   `yaml:"version,omitempty"`
@@ -571,6 +575,9 @@ func (r *Record) validate(legacy bool) error {
 			o.Effort != nil && (o.Effort.Provider != "" || o.Effort.Name != "") || o.LastTurn != nil && (o.LastTurn.Name != "" || o.LastTurn.ListVersion != "" || o.LastTurn.ListSource != "" || !observe.ValidModel(o.LastTurn.Value) || o.LastTurn.Provider != "" && !observe.ValidModel(o.LastTurn.Provider) || !validSource(o.LastTurn.Source)) || o.Version != nil && (o.Version.Name != "" || o.Version.Kind != "" || o.Version.ListVersion != "" || o.Version.ListSource != "" || o.Version.Provider != "") ||
 			!o.SelectionAt.IsZero() && !observe.StorableTime(o.SelectionAt) || !o.SelectionEndedAt.IsZero() && !observe.StorableTime(o.SelectionEndedAt) || o.SelectionConflict && (o.Model != nil || o.Effort != nil) {
 			return errors.New("session record has invalid selection evidence")
+		}
+		if o.RequestMeaning != "" && !observe.ValidModel(o.RequestMeaning) || o.SwitchedTo != "" && !observe.ValidModel(o.SwitchedTo) {
+			return errors.New("session record has an invalid model switch")
 		}
 		for _, v := range []*ObservedValue{o.Model, o.Effort, o.Version} {
 			if v != nil && !validSource(v.Source) {
