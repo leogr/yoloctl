@@ -524,11 +524,17 @@ func inspectRetainedChatWriter(ctx context.Context, room *managedchat.Room, fact
 		media = state != "absent"
 	}
 	fact.Distribution = "predecessor"
+	var distribution vmguest.ChatProgramFeatures
 	if media {
-		distribution, err := installedChatFeatures(ctx, lima)
-		if err != nil {
+		var err error
+		distribution, err = installedChatFeatures(ctx, lima)
+		// An earlier Firecracker image has no chat programs either.
+		media = lima || !errors.Is(err, os.ErrNotExist)
+		if media && err != nil {
 			return err
 		}
+	}
+	if media {
 		fact.UploadIDs = distribution.UploadIDs
 		if distribution.Invites {
 			fact.Distribution = "invites"
