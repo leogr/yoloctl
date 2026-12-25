@@ -149,13 +149,27 @@ func openForwardSocketDirectory(name string) (*os.File, error) {
 	return os.NewFile(uintptr(fd), sandbox.SocketDirHost(name)), nil
 }
 
+var (
+	errForwardSocket = errors.New("forward endpoint is not the protected runtime SSH socket")
+	// The helper binds its socket first and sets the mode after that. Until
+	// then a start waits, and nothing connects.
+	errForwardSocketMode = fmt.Errorf("%w", errForwardSocket)
+)
+
 func verifyForwardSocket(directory *os.File) error {
 	var stat unix.Stat_t
 	if err := unix.Fstatat(int(directory.Fd()), "ssh.sock", &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
-	if stat.Mode&unix.S_IFMT != unix.S_IFSOCK || stat.Mode&0o7777 != 0o600 || stat.Uid != 0 || stat.Gid != 0 || stat.Nlink != 1 {
-		return errors.New("forward endpoint is not the protected runtime SSH socket")
+	return judgeForwardSocket(&stat)
+}
+
+func judgeForwardSocket(stat *unix.Stat_t) error {
+	if stat.Mode&unix.S_IFMT != unix.S_IFSOCK || stat.Uid != 0 || stat.Gid != 0 || stat.Nlink != 1 {
+		return errForwardSocket
+	}
+	if stat.Mode&0o7777 != 0o600 {
+		return errForwardSocketMode
 	}
 	return nil
 }

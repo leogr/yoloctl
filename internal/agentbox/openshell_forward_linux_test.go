@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/port"
+	"golang.org/x/sys/unix"
 )
 
 func nativeForwardFixture(t *testing.T) (OpenShellRuntime, port.Spec, port.ForwardBinding) {
@@ -46,6 +47,30 @@ func TestNativeForwardBindingDoesNotAdoptAnotherContainerOrGeneration(t *testing
 	}
 }
 
+// A start waits while the helper's socket lacks only its mode. Every other
+// difference makes it somebody else's.
+func TestForwardSocketIsRightNotYetOrWrong(t *testing.T) {
+	state := map[error]string{nil: "right", errForwardSocketMode: "not yet", errForwardSocket: "wrong"}
+	for name, c := range map[string]struct {
+		stat unix.Stat_t
+		want string
+	}{
+		"right":                      {unix.Stat_t{Mode: unix.S_IFSOCK | 0o600, Nlink: 1}, "right"},
+		"bound, no mode yet":         {unix.Stat_t{Mode: unix.S_IFSOCK | 0o755, Nlink: 1}, "not yet"},
+		"bound without a umask":      {unix.Stat_t{Mode: unix.S_IFSOCK | 0o777, Nlink: 1}, "not yet"},
+		"a file":                     {unix.Stat_t{Mode: unix.S_IFREG | 0o600, Nlink: 1}, "wrong"},
+		"a symlink":                  {unix.Stat_t{Mode: unix.S_IFLNK | 0o777, Nlink: 1}, "wrong"},
+		"another user":               {unix.Stat_t{Mode: unix.S_IFSOCK | 0o600, Nlink: 1, Uid: 1000}, "wrong"},
+		"another group":              {unix.Stat_t{Mode: unix.S_IFSOCK | 0o600, Nlink: 1, Gid: 1000}, "wrong"},
+		"a second link":              {unix.Stat_t{Mode: unix.S_IFSOCK | 0o600, Nlink: 2}, "wrong"},
+		"another user, no mode yet":  {unix.Stat_t{Mode: unix.S_IFSOCK | 0o755, Nlink: 1, Uid: 1000}, "wrong"},
+		"a second link, no mode yet": {unix.Stat_t{Mode: unix.S_IFSOCK | 0o755, Nlink: 2}, "wrong"},
+	} {
+		if got := state[judgeForwardSocket(&c.stat)]; got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
 func TestForwardStatusOnlyUpdatesItsOwnDescriptorAndRefusesForeignCleanup(t *testing.T) {
 	_, spec, binding := nativeForwardFixture(t)
 	directory := forwardStatusTestDirectory(t)

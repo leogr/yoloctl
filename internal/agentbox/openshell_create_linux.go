@@ -512,7 +512,7 @@ func waitNativeCreatedSSH(ctx context.Context, directory *os.File, authorizedKey
 				}
 				return verify(ctx)
 			}
-		} else if !errors.Is(err, unix.ENOENT) {
+		} else if !errors.Is(err, unix.ENOENT) && !errors.Is(err, errForwardSocketMode) {
 			return err
 		}
 		select {
