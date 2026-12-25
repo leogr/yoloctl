@@ -175,6 +175,9 @@ first 512 bytes and indicates empty or truncated output. Both checks send
 discarded stdout directly to the null device. After child exit, inherited
 stderr has a two-minute drain fail-safe. Caller cancellation ends the drain
 earlier. [32](#source-32)
+When SSH can't reach a Lima VM (exit 255), the error names `space stop` and
+`space start` instead of the check, or during an upgrade `space stop` and
+`space upgrade`. [32](#source-32)
 
 ## Sources
 
@@ -209,7 +212,7 @@ earlier. [32](#source-32)
 29. <a id="source-29"></a> [Init link](../../Makefile#L148-L153) — `build-vm-init` with `-buildid=`; `TestBoxOnlyAssetEditKeepsVMImageIdentity` in `internal/firecracker/init_identity_linux_test.go`.
 30. <a id="source-30"></a> [Lima hostname provisioning](../../assets/lima/yoloctl.yaml.tmpl#L49-L74) — `add_local_hostname`.
 31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L170-L201) — `SetInstanceMounts` preserves provisioning.
-32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L130) — both guest invocations, context errors and bounded stderr.
+32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L136) — both guest invocations, context errors and bounded stderr.
 33. <a id="source-33"></a> [VM pins](../../assets/vm/firecracker/pins.json#L10-L13) — `nerdctl.tgz` URL and digest.
 34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L732) — remaps the archive without `bin/buildg`.
 35. <a id="source-35"></a> [Image downloads](../../internal/firecracker/download_linux.go#L1) — `imageDownloadClient` used by `fetchImageInput` (assemble_linux.go) and the VM image release download (images_linux.go); `internal/callerhttp` `Shared`, `Dial`; tests `download_linux_test.go`, `download_sites_linux_test.go`, and `callerhttp/transport_test.go` for the one-request and shared transports.

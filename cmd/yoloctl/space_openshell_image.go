@@ -90,6 +90,12 @@ func checkRunningLimaNFT(ctx context.Context, boot *spaceconfig.Bootstrap) error
 	if errors.As(err, &exit) && exit.ExitCode() == 78 {
 		return asUserError(&spaceVMCompatibilityError{Space: boot.Name, Backend: "lima"})
 	}
+	if exit != nil && exit.ExitCode() == 255 { // SSH's own code: no command reaches the VM
+		if isSpaceUpgrade(ctx) {
+			return fmt.Errorf("The VM of space %[1]s doesn't answer. If it still doesn't in a minute and it's safe to stop all work in this space, run yoloctl space stop %[1]s && yoloctl space upgrade %[1]s", boot.Name) //nolint:staticcheck // shown to the person as written
+		}
+		return fmt.Errorf("The VM of space %[1]s doesn't answer. If it still doesn't in a minute, run yoloctl space stop %[1]s and then yoloctl space start %[1]s.", boot.Name) //nolint:staticcheck // shown to the person as written
+	}
 	if err != nil {
 		return fmt.Errorf("check Lima OpenShell nft support: %w", err)
 	}
