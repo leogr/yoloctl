@@ -23,7 +23,6 @@ import (
 )
 
 const upgradeDeclarationsMethod = "box.declarations.upgrade"
-const addTeamUpgradeFlag = "add-team"
 
 type upgradedDeclaration struct {
 	Name, ID        string
@@ -46,8 +45,7 @@ var writeUpgradedDeclaration = manifestio.Write
 // The host-only worker changes declarations; it never prepares a container,
 // enrolls a member or refreshes an installed prompt.
 func runControllerDeclarationUpgrade(ctx context.Context, req controller.Request, out, notice io.Writer) (result error) {
-	values := req.Flags[addTeamUpgradeFlag]
-	if !currentControllerPrincipal(ctx).Admin() || len(req.Args) != 0 || len(req.Flags) != 1 || len(values) != 1 || (values[0] != "true" && values[0] != "false") || len(req.Payload) != 0 || req.View || req.Terminal || req.Session != nil {
+	if !currentControllerPrincipal(ctx).Admin() || len(req.Args) != 0 || len(req.Flags) != 0 || len(req.Payload) != 0 || req.View || req.Terminal || req.Session != nil {
 		return errors.New("declaration upgrade requires the host space upgrade")
 	}
 	unlock, err := acquireUpgradeSpace(ctx, req.Space, true)
@@ -99,7 +97,7 @@ func runControllerDeclarationUpgrade(ctx context.Context, req controller.Request
 		if err != nil {
 			return err
 		}
-		row, err := upgradeOneDeclaration(ctx, req.Space, name, server, userFeatures, values[0] == "true", admit)
+		row, err := upgradeOneDeclaration(ctx, req.Space, name, server, userFeatures, admit)
 		lock.Release()
 		if err != nil {
 			return err
@@ -114,7 +112,7 @@ func runControllerDeclarationUpgrade(ctx context.Context, req controller.Request
 	return json.NewEncoder(out).Encode(reply)
 }
 
-func upgradeOneDeclaration(ctx context.Context, space, name string, server managedchat.Box, userFeatures map[string]features.Feature, addTeam bool, admit func() error) (upgradedDeclaration, error) {
+func upgradeOneDeclaration(ctx context.Context, space, name string, server managedchat.Box, userFeatures map[string]features.Feature, admit func() error) (upgradedDeclaration, error) {
 	row := upgradedDeclaration{Name: name}
 	path, err := layout.BoxPath(space, name)
 	if err != nil {
@@ -144,9 +142,9 @@ func upgradeOneDeclaration(ctx context.Context, space, name string, server manag
 		}
 		return fmt.Sprintf("Kept the declaration for box %s (%v). Run yoloctl box edit %s --space %s on the host. Set schema_version to 2, replace agent_session.resume with agent_session.default if present, map last to keep, never to new and manual to unmanaged, and correct the reported settings. Then run yoloctl space upgrade %s again.", name, cause, name, space, space)
 	}
-	projection, err := agentbox.ProjectUpgradeManifest(raw, userFeatures, addTeam)
+	projection, err := agentbox.ProjectUpgradeManifest(raw, userFeatures, true)
 	if err != nil {
-		row.Kept = repair(nil, err, addTeam && agentbox.DeclaredTeamUpgradeDue(raw))
+		row.Kept = repair(nil, err, agentbox.DeclaredTeamUpgradeDue(raw))
 		return row, nil
 	}
 	cfg := projection.Config

@@ -171,7 +171,7 @@ func upgradeLegacyPi(t *testing.T, space, name string) *agentbox.Config {
 	if err := manifestio.Write(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if row, err := upgradeOneDeclaration(t.Context(), space, name, managedchat.Box{}, nil, false, func() error { return nil }); err != nil || row.Kept != "" {
+	if row, err := upgradeOneDeclaration(t.Context(), space, name, managedchat.Box{}, nil, func() error { return nil }); err != nil || row.Kept != "" {
 		t.Fatal(row, err)
 	}
 	cfg, err := agentbox.Load(space, name)

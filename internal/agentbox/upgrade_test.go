@@ -65,7 +65,7 @@ func TestUpgradeProjectionFrozenInputs(t *testing.T) {
 	if !reflect.DeepEqual(c, strict) {
 		t.Fatal("strict round trip changed retained data")
 	}
-	twice, err := ProjectUpgradeManifest(rewritten, user, false)
+	twice, err := ProjectUpgradeManifest(rewritten, user, true)
 	if err != nil || twice.Changed || twice.AddedTeam || len(twice.DroppedFeatures) != 0 {
 		t.Fatalf("repeat = %+v %v", twice, err)
 	}
@@ -161,7 +161,14 @@ func TestUpgradeProjectionReleasedAndSourceEligibility(t *testing.T) {
 			}
 			q, err := ProjectUpgradeManifest(raw, user, false)
 			if err != nil || q.AddedTeam || slices.Contains(q.Config.Features, "yolo.team") {
-				t.Fatalf("capable source = %+v %v", q, err)
+				t.Fatalf("inventory = %+v %v", q, err)
+			}
+			if due := DeclaredTeamUpgradeDue(raw); due != tc.added {
+				t.Fatalf("the message of a kept box says due = %v", due)
+			}
+			raw = bytes.Replace(raw, []byte("schema_version: 1"), []byte("schema_version: 2"), 1)
+			if p, err := ProjectUpgradeManifest(raw, user, true); err != nil || p.AddedTeam || DeclaredTeamUpgradeDue(raw) {
+				t.Fatalf("schema 2 = %+v %v", p, err)
 			}
 		})
 	}

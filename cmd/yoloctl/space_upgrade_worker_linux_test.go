@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -68,38 +67,6 @@ func upgradeWorkerFixture(t *testing.T) bool {
 	return true
 }
 
-// Bind the actual source capability for each invocation. Once selected,
-// the installed companion has the marker even after a partial publication.
-func selectedDeclarationRequest(t *testing.T, marked bool) controller.Request {
-	t.Helper()
-	source := spaceconfig.Bootstrap{Name: "work", DiskID: "disk", DiskUUID: "uuid", Bundle: strings.Repeat("b", 32)}
-	raw := bytes.TrimSpace(upgradeFixtureBytes(t, "release/version.json"))
-	if marked {
-		raw = bytes.Replace(raw, []byte(source.Bundle), []byte("upgrade"), 1)
-		source.Bundle = "upgrade"
-		raw = append(raw[:len(raw)-1], []byte(`,"yolo_team":true}`)...)
-	}
-	readInstalledUpgradeVersion = func(context.Context, *spaceconfig.Bootstrap, io.Writer) ([]byte, error) { return raw, nil }
-	var reader retainedChatReader
-	ctx := context.WithValue(t.Context(), retainedChatInventoryKey{}, &reader)
-	target := source
-	target.Bundle = "upgrade"
-	if marked {
-		target.Bundle = "next"
-	}
-	if err := reader.observeSource(ctx, &source, target.Bundle, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	if err := bindUpgradeSelection(ctx, &target); err != nil {
-		t.Fatal(err)
-	}
-	add, err := upgradeTeamDecision(ctx, &target)
-	if err != nil || add == marked {
-		t.Fatalf("team decision %v: %v", add, err)
-	}
-	return controller.Request{Space: target.Name, Method: upgradeDeclarationsMethod, Flags: map[string][]string{addTeamUpgradeFlag: {strconv.FormatBool(add)}}}
-}
-
 // The rewrite drops the only record of another folder, so the upgrade names it.
 func TestUpgradeNamesAnIgnoredWorkdirSourceOnce(t *testing.T) {
 	if !upgradeWorkerFixture(t) {
@@ -124,7 +91,7 @@ func TestUpgradeNamesAnIgnoredWorkdirSourceOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	req := selectedDeclarationRequest(t, true)
+	req := controller.Request{Space: "work", Method: upgradeDeclarationsMethod}
 	run := func() string {
 		var result, notice bytes.Buffer
 		ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { return nil })
@@ -133,7 +100,7 @@ func TestUpgradeNamesAnIgnoredWorkdirSourceOnce(t *testing.T) {
 		}
 		return notice.String()
 	}
-	want := "Removed unknown settings from box box-a.\n" + ignoredSourceNotice("box-b", "/srv/elsewhere") + "\nRemoved unknown settings from box box-b.\n" + ignoredSourceNotice("box-c", "/srv/elsewhere") + "\n"
+	want := "Box box-a now declares yolo.team.\n" + ignoredSourceNotice("box-b", "/srv/elsewhere") + "\nBox box-b now declares yolo.team.\n" + ignoredSourceNotice("box-c", "/srv/elsewhere") + "\nBox box-c now declares yolo.team.\n"
 	if got := run(); got != want {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
@@ -155,7 +122,7 @@ func TestUpgradeSelectedDeclarationInterruption(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	req := selectedDeclarationRequest(t, false)
+	req := controller.Request{Space: "work", Method: upgradeDeclarationsMethod}
 	var result, notice bytes.Buffer
 	write := writeUpgradedDeclaration
 	var writes []string
@@ -188,12 +155,11 @@ func TestUpgradeSelectedDeclarationInterruption(t *testing.T) {
 		writes = append(writes, filepath.Base(path))
 		return write(path, data, mode)
 	}
-	req = selectedDeclarationRequest(t, true)
-	if err := run(); err != nil || notice.String() != "Removed unknown settings from box box-b.\n" || !slices.Equal(writes, []string{"box-a.yaml", "box-b.yaml"}) {
+	if err := run(); err != nil || notice.String() != "Box box-b now declares yolo.team.\n" || !slices.Equal(writes, []string{"box-a.yaml", "box-b.yaml"}) {
 		t.Fatalf("retry %v %v %q", err, writes, &notice)
 	}
 	b, err := agentbox.Load("work", "box-b")
-	if err != nil || !slices.Equal(b.Features, []string{"yolo.chat.skill"}) {
+	if err != nil || !slices.Equal(b.Features, a.Features) {
 		t.Fatalf("second box %+v %v", b, err)
 	}
 	if err := run(); err != nil || notice.Len() != 0 || len(writes) != 2 {
@@ -219,7 +185,7 @@ func TestUpgradeSelectedDeclarationNotices(t *testing.T) {
 	if err := manifestio.Write(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	req := selectedDeclarationRequest(t, false)
+	req := controller.Request{Space: "work", Method: upgradeDeclarationsMethod}
 	run := func(want string) {
 		t.Helper()
 		var result, notice bytes.Buffer
@@ -233,7 +199,6 @@ func TestUpgradeSelectedDeclarationNotices(t *testing.T) {
 	run("Box chat-only now declares yolo.team.\n" +
 		"Box opted-out now declares yolo.team.\nRemoved unknown feature yolo.team.skill from box opted-out.\n" +
 		"Box ordinary now declares yolo.team.\nBox released now declares yolo.team.\nRemoved unknown feature gone-feature from box released.\n")
-	req = selectedDeclarationRequest(t, true)
 	run("")
 	cfg, err := agentbox.Load("work", "released")
 	if err != nil || !slices.Equal(cfg.Features, []string{"yolo.chat.skill", "yolo.team"}) {
@@ -250,7 +215,7 @@ func TestUpgradeSelectedDeclarationNotices(t *testing.T) {
 	run("")
 	got, err := manifestio.Read(path)
 	if err != nil || !bytes.Equal(got, removed) {
-		t.Fatalf("marked upgrade reinserted team: %v", err)
+		t.Fatalf("a later upgrade added yolo.team again: %v", err)
 	}
 }
 
@@ -542,7 +507,7 @@ func TestUpgradeKeptInvalidDeclarationFinalStopAbsence(t *testing.T) {
 		t.Fatal("the kept declaration admitted a write")
 		return nil
 	})
-	if err := runControllerDeclarationUpgrade(ctx, selectedDeclarationRequest(t, false), &response, &notices); err != nil {
+	if err := runControllerDeclarationUpgrade(ctx, controller.Request{Space: "work", Method: upgradeDeclarationsMethod}, &response, &notices); err != nil {
 		t.Fatal(err)
 	}
 	var declarations declarationUpgradeResult

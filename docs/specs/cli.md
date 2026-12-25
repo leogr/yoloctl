@@ -233,9 +233,9 @@ named box. A verified build mismatch can offer replacement for a stopped
 box, which stays stopped after replacement. A stopped box with only saved
 edits keeps its follow-up command. The selected controller validates and writes
 upgraded declarations before chat and ordinary box review. A custom feature
-that cannot be used stops the upgrade before it changes anything. The
-previous build's capability determines the one-time explicit chat to team
-addition. At the end of the upgrade, each verified running box still needing recreation stops.
+that cannot be used stops the upgrade before it changes anything. A box
+file still in schema 1 that declares `yolo.chat.skill` gets `yolo.team` when it is
+rewritten. At the end of the upgrade, each verified running box still needing recreation stops.
 Its conversations stay; its running sessions and port forwards stop, and its
 tmpfs contents are lost. Completed replacements and
 boxes without recreation drift stay running. Explicit declines keep a

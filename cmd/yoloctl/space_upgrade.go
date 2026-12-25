@@ -119,12 +119,8 @@ func finishRepairedSpaceUpgrade(cmd *cobra.Command, space string) error {
 
 func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spaceUpgradeVMResult) error {
 	ctx := cmd.Context()
-	addTeam, err := upgradeTeamDecision(ctx, boot)
-	if err != nil {
-		return err
-	}
 	var declarations declarationUpgradeResult
-	declarationErr := controllerJSON(ctx, boot, upgradeDeclarationsMethod, nil, map[string][]string{addTeamUpgradeFlag: {fmt.Sprint(addTeam)}}, &declarations, cmd.ErrOrStderr())
+	declarationErr := controllerJSON(ctx, boot, upgradeDeclarationsMethod, nil, nil, &declarations, cmd.ErrOrStderr())
 	selected := &selectedUpgradeState{kept: declarations.kept()}
 	cmd.SetContext(context.WithValue(ctx, selectedUpgradeStateKey{}, selected))
 	defer cmd.SetContext(ctx)

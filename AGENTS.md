@@ -160,9 +160,9 @@ Upgrades add no compatibility path for declined boxes.
 Only during `space upgrade`, ignore unknown fields in stored box declarations
 and drop unknown feature names. Report each dropped name with its box.
 Write back only declarations that pass strict validation. Upgrades add no
-per-feature migration except when the previous build lacks `yolo.team`.
-Then add it once to each remaining box that declares `yolo.chat.skill`
-and report each change without asking. Moving the chat server needs no
+per-feature migration except one: a box declaration still in schema 1 that
+declares `yolo.chat.skill` gets `yolo.team` when the upgrade rewrites it.
+Report each change without asking. Moving the chat server needs no
 question and must not fail.
 A pre-native (old upstream runtime) box is never started or restarted, not
 even to apply a policy: a restart or policy apply stops its exact run through

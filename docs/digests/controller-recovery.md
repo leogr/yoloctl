@@ -110,4 +110,4 @@ establish native VM/power-loss qualification. [16](#source-16) [19](#source-19)
 
 20. <a id="source-20"></a> [internal/controller/image_backend.go](../../internal/controller/image_backend.go#L1) — strict earlier-format boot facts, alias candidates and post-GC reconciliation; controls in legacy_image_residual_test.go.
 
-21. <a id="source-21"></a> [Upgrade publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L48-L251) — per-box results and uncertain `publishUpgradedDeclaration`. source selection (`cmd/yoloctl/space_upgrade_declarations.go:L74-L127`).
+21. <a id="source-21"></a> [Upgrade publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L47-L249) — per-box results and uncertain `publishUpgradedDeclaration`. source selection (`cmd/yoloctl/space_upgrade_declarations.go:L51-L91`).

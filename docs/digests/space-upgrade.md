@@ -87,13 +87,10 @@ space without a VM skips the retained check. The original bundle and generation 
 selected on a decline, missing answer or failed read. [38](#source-38)
 [39](#source-39) [41](#source-41) [43](#source-43)
 
-[FACT] The first retained read checks the installed companion's `version --json`
-after its selected handshake. An absent `yolo_team` marker on a complete,
-bundle-matched response establishes the pre-team source. A matching invoking
-bundle or a true marker establishes no addition. A missing VM provides no
-old-build authority. The source selection is rechecked under the lifecycle
-lock, and the decision is carried only to this invocation's selected target
-on the same disk. [48](#source-48)
+[FACT] While the space runs another build, the first retained read asks the
+installed companion for its `version --json`. The answer only names the program
+in the refusal of a blocked member; without it the upgrade goes on. The source
+selection is rechecked under the lifecycle lock. [48](#source-48)
 
 [FACT] While the space runs another build, the retained member check reports an
 active member without any box of its name, or whose box uses the removed
@@ -106,9 +103,9 @@ build, an unreadable declaration and another box with the member's name.
 
 [FACT] Before chat migration, the selected controller projects stored box YAML
 into schema 2, dropping unknown settings and unknown explicit feature
-names after a successful catalog read. The first transition from a pre-team
-source appends `yolo.team` once to each remaining declaration containing
-explicit `yolo.chat.skill`, preserving the chat entry. The reserved server
+names after a successful catalog read. A declaration still in schema 1 that
+names `yolo.chat.skill` gets `yolo.team` in the same write, after any way to this
+build; one in schema 2 never does. The reserved server
 is left to its existing move. One locked, strictly validated write per
 changed box publishes the result and reports the box and changed feature names.
 Ordinary reads and imports remain strict. A failed validation retains the
@@ -351,7 +348,7 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 ## Sources
 
 1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L79) — `hostControllerLifecycle`.
-2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L240) — `readSpaceUpgradePlan`, `classifySpaceUpgradeBox` (declaration match checked before classifying drift), `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`. Tests in `space_upgrade_test.go` include `TestSpaceUpgradeGroupedRecreationConsent` and `TestSpaceUpgradeSkipsChatHandledBoxes`.
+2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L236) — `readSpaceUpgradePlan`, `classifySpaceUpgradeBox` (declaration match checked before classifying drift), `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`. Tests in `space_upgrade_test.go` include `TestSpaceUpgradeGroupedRecreationConsent` and `TestSpaceUpgradeSkipsChatHandledBoxes`.
 3. <a id="source-3"></a> [session_remedy.go](../../cmd/yoloctl/session_remedy.go#L167) — `collectBoxDriftView`.
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L96) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
 5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L124-L163) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
@@ -365,8 +362,8 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 13. <a id="source-13"></a> [helper_pins.go](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares source and dependency identity within the installed family.
 14. <a id="source-14"></a> [older_drain.go](../../internal/controller/older_drain.go#L10-L92) — `OlderProtocol`, `RefusedAsOlder`, `DrainOlder`; host use `drainBeforeDeployment` in cmd/yoloctl/controller_deploy.go, called by `startControllerSpaceImpl` through `drainControllerForDeployment`.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.
-16. <a id="source-16"></a> [Reserved server name](../../cmd/yoloctl/space_upgrade.go#L318-L338) — the room server branch of `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeLeavesTheChatServerNameAndRestartsWorkload`.
-17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L371) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
+16. <a id="source-16"></a> [Reserved server name](../../cmd/yoloctl/space_upgrade.go#L314-L334) — the room server branch of `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeLeavesTheChatServerNameAndRestartsWorkload`.
+17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L367) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
 18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L90-L368).
 19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L31-L65) — `runControllerChatDataUpgrade` holds the space lock.
     [`migrateOneChatDataBox`](../../cmd/yoloctl/controller_chat_data_upgrade.go#L258-L344) shares the expected run from allocation through the session start. `TestChatDataUpgradeStartsOnlyTheReplacementSession` covers running agents and workloads, ended workloads (refused when they end after consent), stopped and absent targets and a stop before startup.
@@ -384,7 +381,7 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 31. <a id="source-31"></a> [Request boundary](../../internal/controller/client.go#L176-L227) — `Call`.
 32. <a id="source-32"></a> [Same-disk observation](../../cmd/yoloctl/view_space_status.go#L63-L76) — `lookupSpaceStateOnDisk`.
 33. <a id="source-33"></a> [Receipt creation during admission](../../internal/controller/server.go#L273-L289).
-34. <a id="source-34"></a> [Agent review](../../cmd/yoloctl/space_upgrade.go#L712) — `spaceUpgradeSpecificEffects`; `reportSpaceUpgradeRow` and `confirmSpaceUpgrade` show it before approval.
+34. <a id="source-34"></a> [Agent review](../../cmd/yoloctl/space_upgrade.go#L708) — `spaceUpgradeSpecificEffects`; `reportSpaceUpgradeRow` and `confirmSpaceUpgrade` show it before approval.
 35. <a id="source-35"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L336-L417) — a known detached session failure returns its cause and typed result after the box action.
 36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L131-L147) — also sent without a previous holder.
     [`upgradeRecreateRequest`](../../cmd/yoloctl/space_upgrade_target.go#L103-L114) requests the report for running agent targets.
@@ -393,8 +390,8 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L15-L128) — `checkSpaceUpgradeChatRoom` (the move reason and applicable VM remedy), `keptSpaceUpgrade` and `chatUploadsVMSentence`.
 39. <a id="source-39"></a> [Chat room decision tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L42-L296) — predecessor, matched pair, failed read, exact VM remedies on decline, EOF, no terminal and comparison failure (cause visible once at normal, quiet and error levels), and `TestSpaceUpgradeRetainedRC5BoxReachesVMReplacement`.
 40. <a id="source-40"></a> [Folder preservation](../../internal/managedchat/participant_folders_move.go#L19) — `PreviewParticipantFolderMoves`, `CheckParticipantFolderMoves`, `PreserveParticipantFolders` and `VerifyLegacyFolderMoves`. `internal/boxdata/preserve_linux.go` moves to the approved sibling without replacing it. Verified against `e1b039dc` and accompanying changes.
-41. <a id="source-41"></a> [Retained chat reader](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L46-L186) — backend encoding and `Move`, selected handshake, private inspector and native inventory identity checks;
-    [`collectRetainedChatInventory`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L338-L474), `observeRetainedChatUnit`, [`inspectRetainedChatWriter`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L510-L579) and [`requireSettledRetainedChat`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L581-L586). `TestRC5LegacyRoomJourney` in chat_rc5_journey_test.go runs the real encoder and host selection for an AIRC rc.5 room on both adapters.
+41. <a id="source-41"></a> [Retained chat reader](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L46-L185) — backend encoding and `Move`, selected handshake, private inspector and native inventory identity checks;
+    [`collectRetainedChatInventory`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L337-L473), `observeRetainedChatUnit`, [`inspectRetainedChatWriter`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L509-L578) and [`requireSettledRetainedChat`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L580-L585). `TestRC5LegacyRoomJourney` in chat_rc5_journey_test.go runs the real encoder and host selection for an AIRC rc.5 room on both adapters.
 42. <a id="source-42"></a> [Verified access switch](../../cmd/yoloctl/chat_access_upgrade.go#L100) — `upgradeManagedChat`, `publishChatAccessUpgrade` and `advanceApproval`.
 43. <a id="source-43"></a> [Installed program probe](../../internal/vmguest/chat_invite_probe_linux.go#L16) — `InstalledChatFeatures`.
 44. <a id="source-44"></a> [Ledger transition](../../internal/managedchat/access_upgrade.go#L8) — `UpgradeInviteAccess`.
@@ -402,16 +399,16 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 46. <a id="source-46"></a> [Explicit restart](../../cmd/yoloctl/chat_restart.go#L105) — `restartManagedChatService` checks the upgrade requirement before the service preflight and retirement.
 47. <a id="source-47"></a> [Move result](../../cmd/yoloctl/chat_access_upgrade.go#L100-L172) — `upgradeManagedChat` returns `ServiceMoved` or `Reservation` from `migrateChatRoom`; `finishSpaceUpgrade` in space_upgrade.go prints the notices.
 
-48. <a id="source-48"></a> [Source capability and selection](../../cmd/yoloctl/space_upgrade_declarations.go#L40-L127) — `previousBuildNeedsTeam`, `observeSource`, `bindUpgradeSelection`, `upgradeTeamDecision`. installed handshake and private inspector in space_upgrade_chat_inventory.go (`cmd/yoloctl/space_upgrade_chat_inventory.go:L113-L166`).
-49. <a id="source-49"></a> [Typed upgrade projection](../../internal/agentbox/upgrade.go#L51-L154) — `ProjectUpgradeManifest`, `LoadUpgradeView`.
+48. <a id="source-48"></a> [Source selection](../../cmd/yoloctl/space_upgrade_declarations.go#L29-L91) — `observeSource`, `bindUpgradeSelection`; `TestSpaceUpgradeGoesOnWithoutTheEarlierProgramsAnswer`. installed handshake and private inspector in space_upgrade_chat_inventory.go (`cmd/yoloctl/space_upgrade_chat_inventory.go:L112-L165`).
+49. <a id="source-49"></a> [Typed upgrade projection](../../internal/agentbox/upgrade.go#L53-L156) — `ProjectUpgradeManifest`, `LoadUpgradeView`; `TestEveryWayToThisBuildEndsWithTheSameBoxes`.
     [Trigger action projection](../../internal/trigger/trigger.go#L283-L357) — `ProjectUpgradeManifestTriggers` through `projectUpgradeInputs`.
-50. <a id="source-50"></a> [Declaration worker and publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L48-L251) — `runControllerDeclarationUpgrade`, `upgradeOneDeclaration`, `publishUpgradedDeclaration`. corrective host editor (`cmd/yoloctl/controller_declarations_repair.go:L21`).
-51. <a id="source-51"></a> [Participant preview](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L321-L474) — `readRetainedChatSnapshot`, `collectRetainedChatInventoryWithRetirements`. kept-target check (`cmd/yoloctl/space_chat_data_upgrade.go:L102-L134`), proof and strict conversion (`cmd/yoloctl/controller_chat_data_upgrade.go:L59-L172, L227-L305`). `TestRetainedUpgradeFrozenCodexParticipants`.
-52. <a id="source-52"></a> [Final upgrade stops](../../cmd/yoloctl/space_upgrade_stop.go#L98-L367) — `runControllerUpgradeStop`, `boundUpgradeStop`, `finishUpgradeStops`. selected continuation and review (`cmd/yoloctl/space_upgrade.go:L120-L247`), `runSpaceUpgrade` (L454 onward). Bound stop steps in `cmd/yoloctl/box_stop_result.go:L115-L188`.
-53. <a id="source-53"></a> [Kept declarations](../../cmd/yoloctl/space_upgrade_declarations.go#L307-L412) — `runUpgradeReviewInventory` and `readUpgradeReviewInventory`. See runtime evidence and locked recheck in `cmd/yoloctl/space_upgrade_stop.go:L371-L409, L162-L187` and `TestUpgradeStopWorker`, `TestUpgradeKeptInvalidDeclarationFinalStopAbsence` in `cmd/yoloctl/space_upgrade_worker_linux_test.go`. Verified on `2c77ef47dfce1702bd9252861516443cf093f3c7` and accompanying changes.
+50. <a id="source-50"></a> [Declaration worker and publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L47-L249) — `runControllerDeclarationUpgrade`, `upgradeOneDeclaration`, `publishUpgradedDeclaration`. corrective host editor (`cmd/yoloctl/controller_declarations_repair.go:L21`).
+51. <a id="source-51"></a> [Participant preview](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L320-L473) — `readRetainedChatSnapshot`, `collectRetainedChatInventoryWithRetirements`. kept-target check (`cmd/yoloctl/space_chat_data_upgrade.go:L108-L140`), proof and strict conversion (`cmd/yoloctl/controller_chat_data_upgrade.go:L59-L173, L233-L311`). `TestRetainedUpgradeFrozenCodexParticipants`.
+52. <a id="source-52"></a> [Final upgrade stops](../../cmd/yoloctl/space_upgrade_stop.go#L98-L367) — `runControllerUpgradeStop`, `boundUpgradeStop`, `finishUpgradeStops`. selected continuation and review (`cmd/yoloctl/space_upgrade.go:L120-L243`), `runSpaceUpgrade` (L454 onward). Bound stop steps in `cmd/yoloctl/box_stop_result.go:L115-L188`.
+53. <a id="source-53"></a> [Kept declarations](../../cmd/yoloctl/space_upgrade_declarations.go#L269-L374) — `runUpgradeReviewInventory` and `readUpgradeReviewInventory`. See runtime evidence and locked recheck in `cmd/yoloctl/space_upgrade_stop.go:L371-L409, L162-L187` and `TestUpgradeStopWorker`, `TestUpgradeKeptInvalidDeclarationFinalStopAbsence` in `cmd/yoloctl/space_upgrade_worker_linux_test.go`. Verified on `2c77ef47dfce1702bd9252861516443cf093f3c7` and accompanying changes.
 54. <a id="source-54"></a> [Box conversion](../../internal/agentbox/session_schema.go#L69-L135) — `upgradeSchema` and `ParseUpgradeManifest`. See `internal/spacearchive/state.go:L311-L339`, `cmd/yoloctl/controller_sessions.go:L261-L324` and `recreationAdvice` in that file. Verified on `017c060ea` and accompanying changes.
-55. <a id="source-55"></a> [Provider requirement](../../internal/agentbox/model_request.go#L26-L64) — `ValidateModelProvider` and `ModelNotice`. See `upgradeOneDeclaration` in `cmd/yoloctl/controller_declarations_upgrade.go:L119`, `prepareImportedSpaceWith` in `cmd/yoloctl/space_archive.go:L521` and `cmd/yoloctl/space_upgrade.go:L316-L439`. Verified on `017c060ea` and accompanying changes.
-56. <a id="source-56"></a> [Custom file check](../../cmd/yoloctl/space_upgrade_declarations.go#L131-L192) — `checkUpgradeCatalogs`, `loadUpgradeFeatures` and `upgradeFileRepair`, called first by the host upgrade in `cmd/yoloctl/controller_lifecycle.go:L117`. See `TestSpaceUpgradeRefusesUnusableCustomFilesFirst` and `TestSpaceUpgradeNamesCustomAgentsLast`.
+55. <a id="source-55"></a> [Provider requirement](../../internal/agentbox/model_request.go#L26-L64) — `ValidateModelProvider` and `ModelNotice`. See `upgradeOneDeclaration` in `cmd/yoloctl/controller_declarations_upgrade.go:L117`, `prepareImportedSpaceWith` in `cmd/yoloctl/space_archive.go:L521` and `cmd/yoloctl/space_upgrade.go:L312-L435`. Verified on `017c060ea` and accompanying changes.
+56. <a id="source-56"></a> [Custom file check](../../cmd/yoloctl/space_upgrade_declarations.go#L93-L154) — `checkUpgradeCatalogs`, `loadUpgradeFeatures` and `upgradeFileRepair`, called first by the host upgrade in `cmd/yoloctl/controller_lifecycle.go:L117`. See `TestSpaceUpgradeRefusesUnusableCustomFilesFirst` and `TestSpaceUpgradeNamesCustomAgentsLast`.
 57. <a id="source-57"></a> [Agents not started](../../cmd/yoloctl/controller_chat_data_upgrade.go#L70-L214) — `runChatDataUpgradeLocked` and `migrateChatData` collect them; `runSpaceUpgrade` lists them. See `TestChatDataUpgradeContinuesAfterOneAgentCannotStart` and `TestSpaceUpgradeListsMigratedAgentThatDidNotStart`.
 58. <a id="source-58"></a> [Member block and maintenance advice](../../cmd/yoloctl/space_upgrade_member_block.go#L20-L100) — `findUpgradeMemberBlock`, `selectedProgram`, `memberBlockError` and `maintenanceAdvice`, used by `readRetainedChatInventory` and `retainedChatReadError`; the controller's words are `InMaintenance` in internal/controller/older_drain.go. See `TestSpaceUpgradeMemberBlockNamesTheBuildOfTheSpace`, `TestSpaceUpgradeMemberBlockRevokesTheMemberItNames`, `TestSpaceUpgradeSaysTheMemberBlockOfTheVM`, `TestSpaceUpgradeNamesTheWayOutOfMaintenance` and `TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval`. Verified on `4870cc3db` and accompanying changes.
 59. <a id="source-59"></a> [Shares at old places](../../cmd/yoloctl/space_vm_compatibility.go#L36-L61) — `sharesAtOldPlaces`, `renewVMAtOldPlaces`, `offerSpaceVMRecreate`; `InstanceMounts` in internal/vm/vm.go; `prepareRetainedUpgradeVMFor` in space_upgrade_retained.go. Tests in space_old_places_test.go.

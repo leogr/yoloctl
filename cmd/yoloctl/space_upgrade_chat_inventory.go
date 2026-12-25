@@ -77,8 +77,7 @@ type retainedChatReader struct {
 	room           *retainedChatRoom
 	upgradeSource  *spaceconfig.Bootstrap
 	upgradeTarget  *spaceconfig.Bootstrap
-	upgradeAddTeam bool
-	upgradeVersion string // of upgradeSource, when that is another build
+	upgradeVersion string // of upgradeSource, when that is another build and answered
 	upgradeRelease bool
 	started        bool // this upgrade started the stopped space for its check
 }
@@ -122,7 +121,7 @@ var readRetainedChatInventory = func(ctx context.Context, reader *retainedChatRe
 	if err != nil {
 		return snapshot, err
 	}
-	if err := reader.observeSource(ctx, boot, identity, notice); err != nil {
+	if err := reader.observeSource(ctx, boot, identity); err != nil {
 		return snapshot, err
 	}
 	binary := session.VMBinaryPath

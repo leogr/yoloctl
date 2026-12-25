@@ -310,7 +310,7 @@ esac
 	// the new declaration writes while an ordinary identical argv is eligible.
 	selected := &selectedUpgradeState{kept: map[string]upgradedDeclaration{}}
 	for _, name := range []string{"chat", "ordinary", "participant", "masking"} {
-		row, err := upgradeOneDeclaration(ctx, store.Space, name, room.Server, nil, true, func() error { return nil })
+		row, err := upgradeOneDeclaration(ctx, store.Space, name, room.Server, nil, func() error { return nil })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -356,9 +356,9 @@ esac
 		t.Fatalf("corrective edit: %v %v", handled, err)
 	}
 	for _, name := range []string{"participant", "masking"} {
-		row, err := upgradeOneDeclaration(ctx, store.Space, name, room.Server, nil, false, func() error { t.Fatal("marked retry rewrote declaration"); return nil })
+		row, err := upgradeOneDeclaration(ctx, store.Space, name, room.Server, nil, func() error { t.Fatal("retry rewrote declaration"); return nil })
 		if err != nil || row.AddedTeam || row.Kept != "" {
-			t.Fatalf("marked retry: %+v %v", row, err)
+			t.Fatalf("retry: %+v %v", row, err)
 		}
 		cfg, err := agentbox.Load(store.Space, name)
 		if err != nil || cfg.ID != ids[name] || !slices.Equal(cfg.Features, []string{"yolo.chat.skill", "yolo.team"}) {
