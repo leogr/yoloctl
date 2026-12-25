@@ -8,8 +8,8 @@ For VM and container log output, see [stored log views](log-views.md).
 shared file Logger: plain UTC RFC3339 timestamps, levels and actor fields, no
 colour, consecutive-record folding. Operator restore/serve/shutdown, deferred
 maintenance, host-storage pause/recovery and VM-owned diagnostics use that
-Logger. The holder still logs only
-the agent program and argument count. These are diagnostic streams, never
+Logger. Of an agent launch the holder
+logs only the program and argument count. These are diagnostic streams, never
 operation receipts or proof of success. [1](#source-1) [2](#source-2)
 
 [FACT] Private append logs share the host diagnostics rotation algorithm. Each

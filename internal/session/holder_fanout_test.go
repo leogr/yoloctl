@@ -169,6 +169,30 @@ func TestHolderSlowBootstrapDoesNotBlockOtherAttaches(t *testing.T) {
 	expectAttachFrame(t, healthy, frameData, []byte("live"))
 }
 
+// The log says when a view was admitted, not when it has read its picture: a
+// slow attach must show on which side of the admission its time went.
+func TestHolderLogsAdmissionBeforeThePictureIsRead(t *testing.T) {
+	h, ln := fanoutHolder(t)
+	logs := make(chan string, 8)
+	h.logf = func(format string, args ...any) { logs <- fmt.Sprintf(format, args...) }
+	h.broadcast([]byte("replay"))
+	_, waiting := pipeAttach(t, ln)
+	waitForWrite(t, waiting, frameHello) // connected, but never admitted
+	view, _ := pipeAttach(t, ln)
+	expectAttachFrame(t, view, frameHello, []byte{protocolVersion}) // admitted; the replay stays unread
+	select {
+	case got := <-logs:
+		if got != "client attached" {
+			t.Fatalf("first log line = %q, want %q", got, "client attached")
+		}
+	default:
+		t.Fatal("the holder admitted a view without a log line")
+	}
+	if len(logs) != 0 {
+		t.Fatalf("another log line for a view that was not admitted: %q", <-logs)
+	}
+}
+
 func TestHolderSlowMirrorDoesNotDelayHealthyClient(t *testing.T) {
 	h, ln := fanoutHolder(t)
 	slow, slowWriting := pipeAttach(t, ln)

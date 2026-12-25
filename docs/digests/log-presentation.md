@@ -68,7 +68,10 @@ stderr-only command logs; data writers remain separate.
 [6](#source-6) [7](#source-7) [10](#source-10) [11](#source-11)
 
 [FACT] The holder logs an agent launch as its program name and argument count,
-never its argv. Chat notices and delivery marks use the shared `✗`/`?` glyphs
+never its argv. It logs `client attached` when it admits a view, before the
+view reads its picture, and `client detached` when that view ends, so a slow
+attach shows on which side of the admission its time went.
+[14](#source-14) Chat notices and delivery marks use the shared `✗`/`?` glyphs
 and the theme's `Warn` tone. [8](#source-8)
 
 ## Sources
@@ -81,7 +84,7 @@ and the theme's `Warn` tone. [8](#source-8)
 5. <a id="source-5"></a> [Colour](../../pkg/prettylog/color.go#L38-L140) — `ANSIPalette`, `sgr`, `DecideColor`, `BackgroundFrom`.
 6. <a id="source-6"></a> [Adapter](../../internal/logging/logging.go#L77-L268) — `LogLevels`, `ParseLogLevel`, `FromEnv`, `Init`, `InitWorker`, `InitFile`, `SetLogger`, `SetPalette`; logtheme/logtheme.go `Palette`, `SetBackground`; spaceview visual.go `Color.Spec`.
 7. <a id="source-7"></a> [Root flags](../../cmd/yoloctl/logflags.go#L15-L81) — `addLogFlags`, `logSettings`, `renderCLIError`, `executeRoot`; main.go calls `executeRoot`.
-8. <a id="source-8"></a> [Holder and chat](../../internal/session/holder.go#L786-L796) — `agentLaunchSummary` (L767); chatui view.go `noticeRuns`, transcript.go error and delivery labels.
+8. <a id="source-8"></a> [Holder and chat](../../internal/session/holder.go#L787-L797) — `agentLaunchSummary`; chatui view.go `noticeRuns`, transcript.go error and delivery labels.
 9. <a id="source-9"></a> [Rendering regressions](../../pkg/prettylog/render_test.go#L1-L160) — pretty/plain goldens, escaping, colour, quiet and error levels, `DecideColor` table; fold, blocking writer and interleaving in behavior_test.go.
 
 10. <a id="source-10"></a> [Adapter regressions](../../internal/logging/logging_test.go#L1) — env, `SetLogger` restore, palette, no UI imports; logtheme and cmd/yoloctl logflags_test.go; chatui level_glyph_test.go; session holder_argv_test.go.
@@ -90,4 +93,4 @@ and the theme's `Warn` tone. [8](#source-8)
 
 12. <a id="source-12"></a> [Structured emission](../../pkg/prettylog/emission.go#L21) — `Emission`, `EmissionSink`, `HandleOwned`, `publish`.
 13. <a id="source-13"></a> [Structured emission regressions](../../pkg/prettylog/emission_test.go#L1) — owner ordering, filter/timer/flush/close, errors, byte/wire/step parity and serialized callers.
-
+14. <a id="source-14"></a> [Attached views](../../internal/session/holder.go#L640-L658) — `clientWriteLoop`; `admitView` in holder_view.go starts it; holder_fanout_test.go `TestHolderLogsAdmissionBeforeThePictureIsRead`.

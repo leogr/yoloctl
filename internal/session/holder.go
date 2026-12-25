@@ -639,6 +639,7 @@ func (h *holder) acceptLoop(ctx context.Context, ln net.Listener) {
 
 func (h *holder) clientWriteLoop(c *holderClient, snapshot []byte) {
 	defer close(c.done)
+	h.logf("client attached")
 	if err := c.writeLoop(snapshot); err != nil {
 		h.logf("client output closed: %v", err)
 	}
