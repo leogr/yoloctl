@@ -16,7 +16,7 @@ import (
 // transport re-executes os.Executable() as `vm-internal …` (the Firecracker
 // driver's helper and SSH bridge), which is this test binary; with the marker
 // that invocation runs the CLI's own main instead of the tests. Only a live
-// test sets it, and no ordinary test run passes `vm-internal`.
+// test sets it. Without it the invocation fails: an ordinary test has no VM.
 const liveReexecEnv = "YOLOCTL_TEST_LIVE_REEXEC"
 
 // The opt-in live test alone restores its explicitly supplied fixture homes.
@@ -31,9 +31,11 @@ func TestMain(m *testing.M) {
 		main() // the private host-import catalog worker
 		os.Exit(2)
 	}
-	if os.Getenv(liveReexecEnv) == "1" && len(os.Args) > 1 && os.Args[1] == "vm-internal" {
-		main() // exits with the private command's status
-		os.Exit(2)
+	if len(os.Args) > 1 && os.Args[1] == "vm-internal" {
+		if os.Getenv(liveReexecEnv) == "1" {
+			main() // exits with the private command's status
+		}
+		os.Exit(2) // else this child would run all tests, and start itself again
 	}
 	if scenario := os.Getenv(standaloneSetupEnv); scenario != "" && len(os.Args) > 1 {
 		os.Exit(standaloneSetup(scenario, os.Args[1] == "box"))

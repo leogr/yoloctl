@@ -193,6 +193,37 @@ func TestSpaceWithAMissingFolder(t *testing.T) {
 	}
 }
 
+// A recreation refuses a folder that is there and can't be opened before it deletes
+// the VM.
+func TestRefusedRecreateKeepsTheVM(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root opens every folder")
+	}
+	for _, flag := range []string{"", "--vm-image", "--rollback-vm-image"} {
+		t.Run("recreate "+flag, func(t *testing.T) {
+			s := newMissingFolderSpace(t)
+			args := []string{"recreate", "--force"}
+			switch flag {
+			case "--vm-image":
+				args = append(args, flag, s.image)
+			case "--rollback-vm-image":
+				args = append(args, flag)
+				s.selectUpdate(t)
+			}
+			if err := os.Mkdir(s.folder, 0); err != nil {
+				t.Fatal(err)
+			}
+			before := s.saved(t)
+			if err := s.run(t, args...); !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), s.folder) || s.deleted != 0 || s.vm.boots != 0 {
+				t.Fatalf("VM deleted %d times, started %d times: %v", s.deleted, s.vm.boots, err)
+			}
+			if after := s.saved(t); !reflect.DeepEqual(before, after) {
+				t.Fatalf("the refusal changed the space: %+v, before %+v", after, before)
+			}
+		})
+	}
+}
+
 // A recreation that is refused for another reason leaves no folder behind. The
 // next start would find it and say nothing.
 func TestRefusedRecreateCreatesNoFolder(t *testing.T) {

@@ -24,11 +24,13 @@ mapping refreshes it through the same trusted resolver and destination
 validation as a box DNS query, then looks it up again
 (`PolicyDnsService::lookup_for_connect`). Concurrent connects to one address
 share one refresh. A failed refresh backs off for `MIN_MAPPING_TTL` (1 s) and
-never authorizes expired upstream addresses. Observation-only mappings, other
-ports and mappings from an older policy generation are not refreshed. The
+never authorizes expired upstream addresses. Observation-only mappings are not
+refreshed. v0.1.10 also refused other ports and mappings from an older policy
+generation here; v0.1.13 refreshes them while the current policy still grants
+the name, and that policy then decides about the connection. The
 transparent proxy uses this lookup when it stages a connection and again when
 it dispatches it, rebuilding the upstream connector from the current pins.
-[5](#source-5) [6](#source-6)
+[2](#source-2) [5](#source-5) [6](#source-6)
 
 [FACT] New boxes select v0.1.13 with the upstream fix and nine yoloctl
 patches. The ninth is `0009-readiness-ssh-logs.patch`. A box created
@@ -38,13 +40,15 @@ and its recorded release stays readable.
 
 [FACT] The supervisor's denial event carries its reason, for example
 `NET:OPEN DENIED /usr/bin/node(0) -> 198.18.0.2:443 [reason:transparent_tcp_mapping_denied]`
-as shown by `yoloctl box logs` on 0.1.6; v0.1.10 names the real process ID instead of 0 (#5251). [3](#source-3)
+as shown by `yoloctl box logs` on 0.1.6; v0.1.10 names the real process ID instead of 0 (#5251).
+If the policy refused the connection (`transparent_tcp_policy_denied`), v0.1.13
+writes `[policy:- engine:opa]` before the reason. [3](#source-3)
 
 ## Sources
 
 1. <a id="source-1"></a> [Upstream policy_dns/mod.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-supervisor-network/src/policy_dns/mod.rs#L53-L54) — `MIN_MAPPING_TTL`, `MAX_MAPPING_TTL`; `clamp_mapping_ttl`.
-2. <a id="source-2"></a> [Upstream policy_dns/store.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-supervisor-network/src/policy_dns/store.rs#L33-L35) — allocations never reused; `live_record` returns `Expired` (L542-L557).
-3. <a id="source-3"></a> [Upstream proxy.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-supervisor-network/src/proxy.rs#L813) — `transparent_tcp_mapping_denied`; `network_broker.rs` `tcp_denial_errno` (L1341) maps `InvalidDestination` to `EACCES`.
+2. <a id="source-2"></a> [Upstream policy_dns/store.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-supervisor-network/src/policy_dns/store.rs#L33-L35) — allocations never reused; `live_record` returns `Expired` (L542-L557); `expired_for_connect` (L300-L317) refuses only unknown addresses and observations.
+3. <a id="source-3"></a> [Upstream proxy.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-supervisor-network/src/proxy.rs#L813) — `transparent_tcp_mapping_denied`; `network_broker.rs` `tcp_denial_errno` (L1341) maps `InvalidDestination` to `EACCES`; test `staged_denial_names_the_mapped_host_and_keeps_the_synthetic_address` (L10308) shows the policy part.
 4. <a id="source-4"></a> [@npmcli/agent v3.0.0 lib/dns.js](https://github.com/npm/agent/blob/v3.0.0/lib/dns.js#L8-L15) — LRU of 50 lookups, `ttl = 5 * 60 * 1000`; the version bundled with npm 10.9.9 in the box image.
 5. <a id="source-5"></a> [Upstream policy_dns/mod.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-supervisor-network/src/policy_dns/mod.rs#L103-L163) — `ConnectLookupError`, `lookup_for_connect` with shared refresh lock and backoff; tests `expired_mapping_refresh_validates_backs_off_and_recovers` (L931), `connect_lookup_rejects_ineligible_refresh_without_dns` (L1032).
 6. <a id="source-6"></a> [Upstream proxy.rs](https://github.com/ai-openshell/openshell/blob/18fae6bd0f145b6dcff94069478f2f5163e4f3de/crates/openshell-supervisor-network/src/proxy.rs#L1233) — `resolve_transparent_target` and dispatch reauthorization.
