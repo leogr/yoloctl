@@ -333,7 +333,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 						if haltSpaceUpgrade(err) {
 							return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w", err)
 						}
-						return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w. To replace it, %s", err, limaChatReplacementRemedy(space))
+						return limaChatRetirementError(cmd.Context(), space, err)
 					}
 					resumeChat = resume
 				}

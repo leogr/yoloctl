@@ -62,3 +62,11 @@ func quiesceLimaChatForReplacement(ctx context.Context, boot *spaceconfig.Bootst
 func limaChatReplacementRemedy(space string) string {
 	return fmt.Sprintf("run `yoloctl space stop %[1]s`, then `yoloctl space recreate %[1]s`", space)
 }
+
+func limaChatRetirementError(ctx context.Context, space string, cause error) error {
+	remedy := limaChatReplacementRemedy(space)
+	if isSpaceUpgrade(ctx) {
+		remedy += fmt.Sprintf(". To finish the upgrade, then run `yoloctl space upgrade %s`.", space)
+	}
+	return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w. To replace it, %s", cause, remedy)
+}

@@ -11,6 +11,7 @@ Chat retirement proof checked on `ff9a68e0` and accompanying changes.
 Detached startup during chat data replacement checked on `e8d8ec2b74f57cc36d2b076a5fd7f7a36b24e2e7` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 The chat move on both adapters and the reserved server name's row verified at `017926b0a` and accompanying changes.
+Lima chat retirement advice verified at `7aad61197cc4` and accompanying changes.
 
 Paired invitation upgrade verified at `3394ea212` and accompanying changes.
 
@@ -60,7 +61,12 @@ The copy command uses `space export --stop` from the space's selected build.
 [FACT] Before a controller switch, upgrade inspects the retained native chat
 room with the selected controller handshake and the build's read-only reader.
 On either adapter it targets the VM service: it verifies the installed server
-and client and checks the service writer when present. A Lima VM recorded as
+and client and checks the service writer when present. On Lima the reader asks
+systemd itself: the installed program can be of an earlier yoloctl that has no
+answer. After returning to v0.5.0 on Lima, this read can succeed and the
+upgrade can still stop later when it tries to retire chat for VM replacement.
+That refusal retains the old VM and names `space stop`, `space recreate` and
+`space upgrade`, in that order. [26](#source-26) A Lima VM recorded as
 provisioned before the chat profile counts as predecessor media without a
 probe. A room still on its old server box, or with a recorded move, is a move:
 its old container is observed only for ownership (stopped or absent is valid)
@@ -370,7 +376,7 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 23. <a id="source-23"></a> [Chat service readiness](../../cmd/yoloctl/space_chat_data_upgrade.go#L448-L501) — `applySpaceChatDataUpgrade` and `TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant`.
 24. <a id="source-24"></a> [Runtime recreation advice](../../cmd/yoloctl/session_remedy.go#L193-L272) — `collectBoxDriftView` carries a verified older runtime record into the existing recreate action.
 25. <a id="source-25"></a> [Retained boot](../../cmd/yoloctl/space_upgrade_retained.go#L50-L162) — `prepareRetainedUpgradeVM`, `deployRetainedUpgradeController`; `retainedCompanionDiffers` with `TestSpaceUpgradeNamesTheWayOutOfAnEarlierInterruption`.
-26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L185-L208) — `hostControllerLifecycle`.
+26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L185-L208) — `hostControllerLifecycle`. Its Lima chat retirement refusal at L322–337 calls `limaChatRetirementError` (`cmd/yoloctl/chat_lima_replacement.go:L66-L72`), covered by `TestLimaChatRetirementRemedy`.
 27. <a id="source-27"></a> [Deferred outcome](../../cmd/yoloctl/cli_logging.go#L150-L179) — `cliOperation`.
 28. <a id="source-28"></a> [Diagnostic rule](../../cmd/yoloctl/controller_lima_stderr.go#L43-L50) — `withSpaceUpgradeDiagnostics`.
 29. <a id="source-29"></a> [Lima pipe](../../internal/lima/stderr.go#L129-L163) — `AttachFilteredStderrContext`, `AttachDiagnosticStderr`.
@@ -388,7 +394,7 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 39. <a id="source-39"></a> [Chat room decision tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L42-L296) — predecessor, matched pair, failed read, exact VM remedies on decline, EOF, no terminal and comparison failure (cause visible once at normal, quiet and error levels), and `TestSpaceUpgradeRetainedRC5BoxReachesVMReplacement`.
 40. <a id="source-40"></a> [Folder preservation](../../internal/managedchat/participant_folders_move.go#L19) — `PreviewParticipantFolderMoves`, `CheckParticipantFolderMoves`, `PreserveParticipantFolders` and `VerifyLegacyFolderMoves`. `internal/boxdata/preserve_linux.go` moves to the approved sibling without replacing it. Verified against `e1b039dc` and accompanying changes.
 41. <a id="source-41"></a> [Retained chat reader](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L46-L186) — backend encoding and `Move`, selected handshake, private inspector and native inventory identity checks;
-    [`collectRetainedChatInventory`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L338-L474), [`inspectRetainedChatWriter`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L500-L569) and [`requireSettledRetainedChat`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L571-L576). `TestRC5LegacyRoomJourney` in chat_rc5_journey_test.go runs the real encoder and host selection for an AIRC rc.5 room on both adapters.
+    [`collectRetainedChatInventory`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L338-L474), `observeRetainedChatUnit`, [`inspectRetainedChatWriter`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L510-L579) and [`requireSettledRetainedChat`](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L581-L586). `TestRC5LegacyRoomJourney` in chat_rc5_journey_test.go runs the real encoder and host selection for an AIRC rc.5 room on both adapters.
 42. <a id="source-42"></a> [Verified access switch](../../cmd/yoloctl/chat_access_upgrade.go#L100) — `upgradeManagedChat`, `publishChatAccessUpgrade` and `advanceApproval`.
 43. <a id="source-43"></a> [Installed program probe](../../internal/vmguest/chat_invite_probe_linux.go#L16) — `InstalledChatFeatures`.
 44. <a id="source-44"></a> [Ledger transition](../../internal/managedchat/access_upgrade.go#L8) — `UpgradeInviteAccess`.

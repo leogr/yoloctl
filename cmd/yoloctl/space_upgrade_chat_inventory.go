@@ -491,8 +491,18 @@ var probeRetainedChatWriter = inspectRetainedChatWriter
 var (
 	limaChatProvisionState  = vmguest.LimaChatProvisionState
 	installedChatFeatures   = vmguest.InstalledChatFeatures
-	retainedChatUnitProcess = vmservice.Process
+	retainedChatUnitProcess = observeRetainedChatUnit
 )
+
+// The installed program can be of an earlier yoloctl, which knows nothing of
+// the service that a later one left in this VM. On Lima the inspector therefore
+// asks systemd itself, after installedChatFeatures has verified the profile.
+func observeRetainedChatUnit(ctx context.Context, c *container.Client, name string) (vmwire.UnitProcess, error) {
+	if native := spaceenv.Current(); native != nil && native.ServiceManager != "microvm" {
+		return vmguest.LimaChatProcess(ctx, name)
+	}
+	return vmservice.Process(ctx, c, name)
+}
 
 // inspectRetainedChatWriter targets the VM service on either adapter. The old
 // server box of a room that moves is read only for ownership and retirement:
