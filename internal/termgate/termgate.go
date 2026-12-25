@@ -232,6 +232,7 @@ func (p *Program) Run() (tea.Model, error) {
 	// here and in command.Run have Bubble Tea's words.
 	state, err := term.MakeRaw(int(g.in.Fd()))
 	if err != nil {
+		p.Kill() // releases whoever already sends to the view
 		return nil, fmt.Errorf("error entering raw mode: %w", err)
 	}
 	g.state = state
@@ -247,6 +248,7 @@ func (p *Program) Run() (tea.Model, error) {
 	defer signal.Stop(resized)
 	width, height, err := size(g.out)
 	if err != nil {
+		p.Kill()
 		return nil, fmt.Errorf("bubbletea: error getting terminal size: %w", err)
 	}
 	tea.WithWindowSize(width, height)(p.Program)

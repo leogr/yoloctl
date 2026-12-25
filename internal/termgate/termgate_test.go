@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/creack/pty"
 	"github.com/muesli/cancelreader"
+	"golang.org/x/term"
 )
 
 func pipe(t *testing.T) (r, w *os.File) {
@@ -171,6 +174,56 @@ func TestWaitEnds(t *testing.T) {
 			t.Errorf("took %v, want about 100ms", took)
 		}
 	})
+}
+
+// A stream may send to its view before Run. If the terminal is gone by then, the
+// stream must not wait forever: Activity and chat wait for its end.
+func TestRunReleasesSendersWhenItCannotStart(t *testing.T) {
+	for name, tc := range map[string]struct {
+		gone func(in, out *os.File) *os.File
+		want string
+	}{
+		"no raw mode": {func(in, _ *os.File) *os.File { return in }, "error entering raw mode"},
+		"no size":     {func(_, out *os.File) *os.File { return out }, "error getting terminal size"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			host, tty, err := pty.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = host.Close(); _ = tty.Close() })
+			open := func() *os.File {
+				f, err := os.OpenFile(tty.Name(), os.O_RDWR|syscall.O_NOCTTY, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = f.Close() })
+				return f
+			}
+			before, err := term.GetState(int(tty.Fd()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			in, out := open(), open()
+			p := NewProgram(&handover{}, in, out)
+			sent := make(chan struct{})
+			go func() { p.Send(childEnded{}); close(sent) }()
+			if err := tc.gone(in, out).Close(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.Run(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("ended with %v, want %s", err, tc.want)
+			}
+			select {
+			case <-sent:
+			case <-time.After(5 * time.Second):
+				t.Error("whoever sends to the view still waits")
+			}
+			if after, err := term.GetState(int(tty.Fd())); err != nil || !reflect.DeepEqual(after, before) {
+				t.Errorf("the terminal is not as before: %+v, %v; want %+v", after, err, before)
+			}
+		})
+	}
 }
 
 // handover runs one program at the start and quits when it has the size and the

@@ -16,6 +16,10 @@ the shell. With no question open it reads nothing and quitting takes no longer.
 The wait also ends when reading fails, or 2 seconds after the last question was
 written, for a terminal that never answers. [1](#source-1) [3](#source-3)
 
+[FACT] If raw mode or the size fails before Bubble Tea runs, the gate ends the
+program with `Kill`. A stream that already sends to the view is then released,
+as it is when Bubble Tea's own start fails. [1](#source-1) [3](#source-3)
+
 [FACT] The gate counts only the markers' answers. An answer that a terminal
 sends after the marker's, or later than the limit, stays for the shell. Keys
 typed before the last answer are read with it and dropped when the view ends. [1](#source-1)
@@ -35,8 +39,8 @@ both sides a view runs as plain Bubble Tea. [1](#source-1) [3](#source-3) [5](#s
 
 ## Sources
 
-1. <a id="source-1"></a> [termgate.go](../../internal/termgate/termgate.go#L103-L352) — `NewProgram`, `Program.Run`, `gate.write`, `gate.wait`, `answerLimit`, `ExecProcess`, `size`.
+1. <a id="source-1"></a> [termgate.go](../../internal/termgate/termgate.go#L103-L354) — `NewProgram`, `Program.Run`, `gate.write`, `gate.wait`, `answerLimit`, `ExecProcess`, `size`.
 2. <a id="source-2"></a> [tui.go](../../internal/tui/tui.go#L275) — `Run`; the other callers of `termgate.NewProgram` are `RunAttached`, `runChatView`, `newActivityCmd`, `runAuditView`, `followview.Run`, `linkview.ResolveInitial` and `spaceview.Run`.
-3. <a id="source-3"></a> [termgate_test.go](../../internal/termgate/termgate_test.go#L28-L252) — `TestBubbleTeaSeesOneFile`, `TestMarkerFollowsEachQuestion`, `TestAnswersAreCounted`, `TestWaitTakesNoByteAfterTheAnswer`, `TestAMarkerCountsUntilTheLimit`, `TestWaitEnds`, `TestExecProcessHandsOverTheTerminal`.
+3. <a id="source-3"></a> [termgate_test.go](../../internal/termgate/termgate_test.go#L28-L305) — `TestBubbleTeaSeesOneFile`, `TestMarkerFollowsEachQuestion`, `TestAnswersAreCounted`, `TestWaitTakesNoByteAfterTheAnswer`, `TestAMarkerCountsUntilTheLimit`, `TestWaitEnds`, `TestRunReleasesSendersWhenItCannotStart`, `TestExecProcessHandsOverTheTerminal`.
 4. <a id="source-4"></a> [chat_view.go](../../cmd/yoloctl/chat_view.go#L1191) — `chatAttacher`; the other caller of `termgate.ExecProcess` is `Model.attach` in internal/tui/spaceview/model.go.
 5. <a id="source-5"></a> [Bubble Tea 2.4.1 tty.go](https://github.com/charmbracelet/bubbletea/blob/v2.4.1/tty.go) — `drainQueryReplies`, `checkResize`: what the library does only when input or output is a terminal file.
