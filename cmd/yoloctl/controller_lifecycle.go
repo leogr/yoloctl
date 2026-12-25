@@ -411,6 +411,9 @@ func createControllerSpace(cmd *cobra.Command, space string) error {
 	if err != nil {
 		return err
 	}
+	if err := requireFolderToShare(canonical); err != nil {
+		return err
+	}
 	legacy, err := spaceconfig.New(space, canonical, acct)
 	if err != nil {
 		return err

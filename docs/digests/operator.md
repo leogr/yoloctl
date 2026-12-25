@@ -166,7 +166,7 @@ the receipts of its child admissions in that controller generation. [33](#source
 25. <a id="source-25"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L170) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
 26. <a id="source-26"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L146-L166) — request uses the selected account and profile.
 27. <a id="source-27"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
-28. <a id="source-28"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L200-L244) — local recipe and activity allowlist.
+28. <a id="source-28"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L211-L255) — local recipe and activity allowlist.
 29. <a id="source-29"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L110-L118) — inventory, exec and attach.
 30. <a id="source-30"></a> [Antigravity launcher](../../helpers/agy-launch/src/main.rs#L65-L97) — native-account discovery link and its rename.
 31. <a id="source-31"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L13) — links the mounted launcher.

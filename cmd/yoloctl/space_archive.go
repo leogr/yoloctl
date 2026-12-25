@@ -616,6 +616,9 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 		if !exists {
 			return nil, fmt.Errorf("host grant %s is missing; use --mount-map OLD=NEW", mount.Source)
 		}
+		if err := requireFolderToShare(canonical); err != nil {
+			return nil, err
+		}
 		if canonical != mount.Source {
 			return nil, errors.New("import grant resolves through a different host alias; map it explicitly")
 		}

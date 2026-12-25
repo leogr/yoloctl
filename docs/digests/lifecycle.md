@@ -148,6 +148,8 @@ bundle. Ordinary operations require it running. Mount changes require a running
 controller, reject revoked grants used by valid declarations, confirm a restart,
 drain, recheck dependents and publish new boot settings/generation. Declining
 changes no declaration or host directory. Box starts remain explicit afterward.
+`space mount add`, `space create` and `space import` refuse a file before they
+change anything: a VM shares only folders.
 [8](#source-8) [9](#source-9)
 
 [FACT] Stop persists controller maintenance and drains setup, performs
@@ -204,7 +206,7 @@ physical power loss.
 6. <a id="source-6"></a> [internal/spacelock/lock.go](../../internal/spacelock/lock.go#L17-L43) — stable lock, wait notification and cancellation.
 7. <a id="source-7"></a> [Controller evidence](controller.md) — transport, editor revisions, receipt recovery and drain.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L79-L328) — create/start/recreate/destroy orchestration.
-9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L37) — dependent checks and mount lifecycle.
+9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L45) — dependent checks and mount lifecycle.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L510-L645) — `stopControllerSpace`, `spaceDrain`, `reopenStoppedSpace`: drain, box stop and VM stop; space_stop_busy_test.go.
 11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L327-L355) — `deleteSpaceRuntime`: verified runtime deletion.
 12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L163) — staged publication, checksums and activation.
