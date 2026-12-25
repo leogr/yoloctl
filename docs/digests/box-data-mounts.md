@@ -97,7 +97,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
 8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L392-L412).
 9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L324-L352).
-10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L85-L189).
+10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L90-L194).
 11. <a id="source-11"></a> [Data-disk remainder calculation](../../cmd/yoloctl/space_storage_data_linux.go#L538-L552).
 12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L33-L48).
 13. <a id="source-13"></a> [Feature manifest](../../internal/features/features.go#L44-L62).

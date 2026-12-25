@@ -277,6 +277,34 @@ func TestDestroyManifestOnlyBoxDoesNotRemoveMissingContainer(t *testing.T) {
 	}
 }
 
+// A box whose declaration can't be read may have no container either, for
+// example after a new VM. Nothing else could remove it.
+func TestDestroyRemovesAnUnreadableBoxWithoutAContainer(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("box destroy is controller-only; agent observation roots exist only on Linux")
+	}
+	fakeLima(t)
+	createTestSpace(t, "work")
+	mutations := filepath.Join(t.TempDir(), "mutations")
+	t.Setenv("FAKE_LIMA_BOX_MUTATIONS", mutations)
+	cfg := &agentbox.Config{Name: "declared", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.Path(), []byte("unknown_setting: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runSpaceCommand(t, newAgentboxDestroyCmd(), "declared", "--space", "work", "--force"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(cfg.Path()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the box is still there: %v", err)
+	}
+	if raw, err := os.ReadFile(mutations); err != nil || strings.Contains(string(raw), "nerdctl rm") || strings.Contains(string(raw), "nerdctl stop") {
+		t.Fatalf("container teardown for a missing container: %s, %v", raw, err)
+	}
+}
+
 func TestDestroyErasesModeChangedDataWithEitherManifestOption(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("box destroy runs in the Linux controller")
