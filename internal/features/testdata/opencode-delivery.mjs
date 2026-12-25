@@ -410,19 +410,43 @@ try {
   // Two selectors name no folder.
   const selector64 = "0123456789abcdef".repeat(4);
   const launchReceipt = join(observations, "launch-" + selector64, "opencode-airc.json");
-  const readReport = file => readFile(file, "utf8").then(JSON.parse, () => undefined);
+  // Like yoloctl's own reader: a report that cannot be read is no report yet.
+  // The first one is created in place and filled afterwards, so hold it empty.
+  const readReport = file => readFile(file, "utf8").then(JSON.parse).catch(() => undefined);
+  const fs = (await import("node:fs/promises")).default;
+  const { syncBuiltinESMExports } = await import("node:module");
+  const originalOpen = fs.open;
+  let fill;
+  const filling = new Promise(resolve => { fill = resolve; });
+  fs.open = async (file, ...args) => {
+    const handle = await originalOpen(file, ...args);
+    if (file === launchReceipt) {
+      const write = handle.writeFile.bind(handle);
+      handle.writeFile = async report => { await filling; await write(report); };
+    }
+    return handle;
+  };
+  syncBuiltinESMExports();
   await mkdir(dirname(launchReceipt), { recursive: true });
   await unlink(receipt);
   process.env.YOLOCTL_AGENT_LAUNCH = selector64;
   const twoSelectors = await launch(undefined);
   delete process.env.YOLOCTL_AGENT_GEN;
   const unmanaged = await launch(undefined);
+  try {
+    await eventually(() => stat(launchReceipt).catch(() => undefined), "an unmanaged launch created no report");
+    assert.equal(await readReport(launchReceipt), undefined);
+  } finally {
+    fs.open = originalOpen;
+    syncBuiltinESMExports();
+    fill();
+  }
   assert.deepEqual(await eventually(() => readReport(launchReceipt), "an unmanaged launch wrote no report"), { state: "ready" });
   assert.match(await unmanaged.tool.airc_listen_here.execute({}, context), /^Listening in ses_working\./);
   const { pid: unmanagedPid, ...bound } = await readReport(launchReceipt);
   assert.deepEqual(bound, { root, directory: stage, since: "2026-12-11T00:00:00.001Z", state: "armed" });
   assert.equal(unmanagedPid, JSON.parse(await readFile(join(store, "consumer"), "utf8")).pid);
-  assert.equal(await readReport(receipt), undefined);
+  await assert.rejects(readFile(receipt), { code: "ENOENT" });
   await unmanaged.dispose();
   await twoSelectors.dispose();
   delete process.env.YOLOCTL_AGENT_LAUNCH;
@@ -438,8 +462,6 @@ try {
   // Stop in the resumed root while its restore is still reading the saved
   // choice: Stop wins, and neither a subscriber nor the choice comes back.
   await writeFile(choice, JSON.stringify({ root, directory: stage }));
-  const fs = (await import("node:fs/promises")).default;
-  const { syncBuiltinESMExports } = await import("node:module");
   const originalRead = fs.readFile;
   let observed, release;
   const reading = new Promise(resolve => { observed = resolve; });
