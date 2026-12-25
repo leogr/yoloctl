@@ -116,6 +116,9 @@ func admitChatEnrollment(ctx context.Context, store managedchat.Store, room *man
 	if !ok {
 		return target, errors.New("chat enrollment needs an existing declaration")
 	}
+	if err := unreadableBox(boxes, name); err != nil {
+		return target, err
+	}
 	active, enrolled := activeChatMember(room, name)
 	if enrolled && active.BoxID != id {
 		return target, previousEnrollmentRemedy(store.Space, name, active.ID)

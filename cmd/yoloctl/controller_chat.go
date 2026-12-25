@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -32,27 +33,17 @@ type chatStateResult struct {
 	Dependency     string            `json:"dependency"`
 }
 
-// chatInventoryError names the box that leaves a space's chat inventory
-// incomplete, for callers that can advise about it.
-type chatInventoryError struct {
-	box       boxstate.Box
-	schemaOne bool // a box of the space still needs space upgrade
-}
-
-func (*chatInventoryError) Error() string {
-	return "incomplete or inconsistent managed chat inventory"
-}
-
+// chatInventory lists a box with unreadable settings without its ID: it matches no member, and the others keep their chat.
 func chatInventory(boxes []boxstate.Box) (managedchat.Inventory, error) {
 	i := managedchat.Inventory{Complete: true, Declarations: map[string]string{}, Runtime: map[string]bool{}}
 	seen := map[string]bool{}
 	for _, box := range boxes {
-		if seen[box.Name] || box.Declaration == boxstate.DeclarationInvalid || box.Runtime == boxstate.RuntimeUnknown || box.Runtime == boxstate.RuntimeUnavailable {
-			return i, &chatInventoryError{box: box, schemaOne: needsSchemaUpgrade(boxes)}
+		if seen[box.Name] || box.Runtime == boxstate.RuntimeUnknown && box.Declaration != boxstate.DeclarationInvalid || box.Runtime == boxstate.RuntimeUnavailable {
+			return i, errors.New("incomplete or inconsistent managed chat inventory")
 		}
 		seen[box.Name] = true
 		switch box.Runtime {
-		case boxstate.RuntimeMissing:
+		case boxstate.RuntimeMissing, boxstate.RuntimeUnknown: // unknown: unreadable settings, and the complete list has no container
 			if box.Container != nil {
 				return i, errors.New("managed chat inventory has contradictory runtime state")
 			}
@@ -63,7 +54,9 @@ func chatInventory(boxes []boxstate.Box) (managedchat.Inventory, error) {
 		default:
 			return i, errors.New("managed chat inventory has unknown runtime state")
 		}
-		if box.Declaration != boxstate.DeclarationDeclared && box.Declaration != boxstate.DeclarationMissing {
+		if box.Declaration == boxstate.DeclarationInvalid {
+			i.Declarations[box.Name] = ""
+		} else if box.Declaration != boxstate.DeclarationDeclared && box.Declaration != boxstate.DeclarationMissing {
 			return i, errors.New("managed chat inventory has unknown declaration state")
 		}
 		if box.Declaration == boxstate.DeclarationDeclared {
@@ -75,6 +68,16 @@ func chatInventory(boxes []boxstate.Box) (managedchat.Inventory, error) {
 		i.Runtime[box.Name] = box.Container != nil
 	}
 	return i, i.Validate()
+}
+
+// unreadableBox names the fault of a box that isn't gone or replaced, but whose settings can't be read.
+func unreadableBox(boxes []boxstate.Box, name string) error {
+	for _, box := range boxes {
+		if box.Name == name && box.Declaration == boxstate.DeclarationInvalid {
+			return fmt.Errorf("box %q declaration is invalid: %s", name, box.ConfigError)
+		}
+	}
+	return nil
 }
 
 func runControllerChatState(ctx context.Context, req controller.Request, out io.Writer) (_ bool, result error) {

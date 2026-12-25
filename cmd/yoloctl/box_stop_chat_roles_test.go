@@ -6,16 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spacelock"
 )
 
@@ -23,44 +18,23 @@ import (
 // happens to the chat roles afterwards. The warning says how to update them.
 // A stop that failed keeps both errors.
 func TestBoxStopSucceedsWithoutChatRoles(t *testing.T) {
-	good := boxstate.Box{Name: "coder", Declaration: boxstate.DeclarationDeclared, Runtime: boxstate.RuntimeMissing, Config: &agentbox.Config{Name: "coder"}}
-	bad := func(code boxstate.ReasonCode, cause string) error {
-		_, err := chatInventory([]boxstate.Box{good, {Name: "writer", Declaration: boxstate.DeclarationInvalid, Runtime: boxstate.RuntimeStopped,
-			ConfigError: cause, Reasons: []boxstate.Reason{{Code: code, Message: cause}}}})
-		return fmt.Errorf("synchronize: %w", err)
-	}
-	const firstID, secondID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	other, failed := errors.New("reload reply lost"), errors.New("stop failed: box coder is still running")
 	for _, tc := range []struct {
 		name, want    string
 		sync, stopErr error
-		stored        string // writer's declaration
 	}{
-		{"old settings", "Chat roles were not updated. One or more boxes use schema_version 1. Run yoloctl space upgrade work on the host before starting or restarting boxes.",
-			bad(boxstate.ReasonSchemaOne, "old"), nil, "schema_version: 1\nname: writer\nspace: work\n"},
-		{"invalid declaration", "Chat roles were not updated because box writer has an invalid declaration: unknown field bogus. Run yoloctl box edit writer --space work on the host to correct it.",
-			bad(boxstate.ReasonDeclarationInvalid, "unknown field bogus"), nil, "schema_version: 2\nname: writer\nspace: work\nid: " + firstID + "\nbogus: true\n"},
-		// box edit refuses such a box, so nobody is sent there.
-		{"two identities", "Chat roles were not updated. Box writer has conflicting declaration identities in PATH. Restore its original declaration and matching data from a known-good backup of this space before running yoloctl space upgrade work.",
-			bad(boxstate.ReasonDeclarationInvalid, "duplicate id"), nil, "schema_version: 2\nname: writer\nspace: work\nid: " + firstID + "\nid: " + secondID + "\n"},
 		{"other failure", "Chat roles were not updated: reload reply lost. Run yoloctl chat ensure --space work to update them.",
-			other, nil, ""},
-		{"failed stop", "", other, failed, ""},
+			other, nil},
+		{"failed stop", "", other, failed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out strings.Builder
 			t.Cleanup(bindCLITestLogger(t, &out))
-			w, path := &besideWrapper{stopErr: tc.stopErr}, ""
+			w := &besideWrapper{stopErr: tc.stopErr}
 			_, err := w.run(t, false, func(ctx context.Context, space string) (func(), error) {
 				// run installed a passing synchronization.
 				syncNativeChatRolesFn = func(context.Context, string) error {
 					w.events = append(w.events, "role-sync")
-					if tc.stored != "" {
-						path, _ = layout.BoxPath(space, "writer")
-						if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(tc.stored), 0o600)); err != nil {
-							t.Fatal(err)
-						}
-					}
 					return tc.sync
 				}
 				return spacelock.TryAcquire(ctx, space, true)
@@ -74,7 +48,7 @@ func TestBoxStopSucceedsWithoutChatRoles(t *testing.T) {
 			if err != nil || !slices.Equal(w.events, []string{"gate", "slice2-stop", "role-sync", "complete"}) {
 				t.Fatalf("stop: %v events %v", err, w.events)
 			}
-			if got := strings.Join(strings.Fields(out.String()), " "); !strings.HasSuffix(got, strings.Replace(tc.want, "PATH", path, 1)) {
+			if got := strings.Join(strings.Fields(out.String()), " "); !strings.HasSuffix(got, tc.want) {
 				t.Fatalf("warning %q, want %q", got, tc.want)
 			}
 		})

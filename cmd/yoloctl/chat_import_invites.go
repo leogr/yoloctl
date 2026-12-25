@@ -19,9 +19,12 @@ import (
 // inviteImportedMembers brings imported boxes back into the channels they
 // already have a grant for. It adds no grant. A stopped box finds its
 // invitation at its next start.
-func inviteImportedMembers(ctx context.Context, store managedchat.Store, inventory managedchat.Inventory, boxes []boxstate.Box) error {
+func inviteImportedMembers(ctx context.Context, store managedchat.Store, boxes []boxstate.Box) error {
 	return spacearchive.InviteAfterChatImport(store, func() error {
-		return inviteToGrantedChannels(ctx, store, inventory, boxes, nil, func(_ managedchat.Member, channel string, err error) error {
+		return inviteToGrantedChannels(ctx, store, boxes, nil, func(member managedchat.Member, channel string, err error) error {
+			if channel == "" {
+				return noteMovedInvite(store, member.ID)
+			}
 			if err != nil {
 				return fmt.Errorf("%s: %w", channel, err)
 			}
@@ -69,15 +72,17 @@ func noteMovedInvite(store managedchat.Store, member string) error {
 // inviteMovedMembers invites the noted members. One that fails is named and
 // stays on the note for the next chat ensure. One without a declaration, a
 // membership or a grant drops off.
-func inviteMovedMembers(ctx context.Context, store managedchat.Store, inventory managedchat.Inventory, boxes []boxstate.Box) error {
+func inviteMovedMembers(ctx context.Context, store managedchat.Store, boxes []boxstate.Box) error {
 	members, err := movedInvites(store)
 	if err != nil || len(members) == 0 {
 		return err
 	}
 	failed := []string{}
-	if err := inviteToGrantedChannels(ctx, store, inventory, boxes, members, func(member managedchat.Member, channel string, err error) error {
+	if err := inviteToGrantedChannels(ctx, store, boxes, members, func(member managedchat.Member, channel string, err error) error {
 		if err != nil {
-			cliWarn(logging.Chat, "Box %s was not invited back to %s: %v. Run yoloctl chat ensure --space %s to try again.", member.Name, channel, err, store.Space)
+			if channel != "" {
+				cliWarn(logging.Chat, "Box %s was not invited back to %s: %v. Run yoloctl chat ensure --space %s to try again.", member.Name, channel, err, store.Space)
+			}
 			failed = append(failed, member.ID)
 		}
 		return nil
@@ -89,14 +94,24 @@ func inviteMovedMembers(ctx context.Context, store managedchat.Store, inventory 
 
 // inviteToGrantedChannels invites declared members, or only the listed ones,
 // to each channel they have a grant for. An error from report ends it.
-func inviteToGrantedChannels(ctx context.Context, store managedchat.Store, inventory managedchat.Inventory, boxes []boxstate.Box, only []string, report func(managedchat.Member, string, error) error) error {
+// One whose settings can't be read is reported once, without a channel.
+func inviteToGrantedChannels(ctx context.Context, store managedchat.Store, boxes []boxstate.Box, only []string, report func(managedchat.Member, string, error) error) error {
 	room, err := store.Load()
 	if err != nil {
 		return err
 	}
 	members := make(map[string]managedchat.Member, len(room.Members))
 	for _, member := range room.Members {
-		if member.Revoked || inventory.Declarations[member.Name] != member.BoxID || only != nil && !slices.Contains(only, member.ID) {
+		at := slices.IndexFunc(boxes, func(box boxstate.Box) bool { return box.Name == member.Name })
+		if at < 0 || member.Revoked || only != nil && !slices.Contains(only, member.ID) {
+			continue
+		}
+		if err := unreadableBox(boxes, member.Name); err != nil {
+			if err := report(member, "", err); err != nil {
+				return err
+			}
+		}
+		if boxes[at].Config == nil || boxes[at].Config.ID != member.BoxID {
 			continue
 		}
 		account, err := managedchat.AuthAccount(member.ID)

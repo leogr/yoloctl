@@ -53,10 +53,6 @@ func TestManagedChatInventoryRefusesPartialRuntime(t *testing.T) {
 	if _, err := chatInventory([]boxstate.Box{valid, valid}); err == nil {
 		t.Fatal("duplicate inventory accepted")
 	}
-	valid.Declaration = boxstate.DeclarationInvalid
-	if _, err := chatInventory([]boxstate.Box{valid}); err == nil {
-		t.Fatal("partial declarations accepted")
-	}
 }
 
 func TestBoxCopyDoesNotCloneChatDeclarationIdentity(t *testing.T) {

@@ -142,7 +142,7 @@ replacement open and requests at most one restart and one kickoff.
 11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L76) — passes the session ID into the packaged monitor's argv.
 12. <a id="source-12"></a> [OpenCode launch lookup](../../cmd/yoloctl/recipe_run.go#L480-L491) — `verifiedRecipeLaunch` verifies the holder independently of the fresh root's first prompt.
 13. <a id="source-13"></a> [Draft proof](../../internal/recipe/terminal.go#L245-L346) — recognizes the composer by its qualified borders and checks the exact draft and peer input.
-14. <a id="source-14"></a> [Exact recipe attach](../../cmd/yoloctl/chat_attach.go#L185-L193) — applies the fresh OpenCode note rule while matching the running generation and holder.
+14. <a id="source-14"></a> [Exact recipe attach](../../cmd/yoloctl/chat_attach.go#L188-L196) — applies the fresh OpenCode note rule while matching the running generation and holder.
 15. <a id="source-15"></a> [Built-in recipe adapters](../../internal/agentprofile/recipe.go#L3-L45) — evidence adapter table, `CanArmFromHome`, `CanSelectWake`.
     [Adapter lookup](../../internal/agentprofile/adapter.go#L37-L52), [new-session recipe reader](../../cmd/yoloctl/recipe_new_session.go#L151-L178).
 16. <a id="source-16"></a> [Pre-attach declaration check](../../cmd/yoloctl/recipe_run.go#L269).

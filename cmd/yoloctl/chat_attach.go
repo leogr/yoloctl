@@ -34,6 +34,9 @@ func resolveChatAttachTarget(r *managedchat.Room, boxes []boxstate.Box, memberID
 			result.State = "revoked"
 			return result, nil
 		}
+		if err := unreadableBox(boxes, m.Name); err != nil {
+			return result, err
+		}
 		for _, box := range boxes {
 			if box.Name != m.Name || box.Config == nil || box.Config.ID != m.BoxID {
 				continue

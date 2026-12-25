@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -25,14 +26,14 @@ const inviteRefusal = "{\"ok\":false,\"error\":\"fixture refusal\",\"code\":\"IN
 // inviteFixture is a room whose server grants its one channel to two boxes, a
 // destroyed one and a revoked one, and not to a third box.
 type inviteFixture struct {
-	store     managedchat.Store
-	inventory managedchat.Inventory
-	channel   string
-	members   map[string]managedchat.Member
-	accounts  map[string]string
-	applied   managedchat.Applied
-	status    managedchat.ChannelStatus
-	invited   func(box string) string // the server's reply to one invitation
+	store    managedchat.Store
+	boxes    []boxstate.Box
+	channel  string
+	members  map[string]managedchat.Member
+	accounts map[string]string
+	applied  managedchat.Applied
+	status   managedchat.ChannelStatus
+	invited  func(box string) string // the server's reply to one invitation
 }
 
 func newInviteFixture(t *testing.T) *inviteFixture {
@@ -42,11 +43,11 @@ func newInviteFixture(t *testing.T) *inviteFixture {
 	in, also, gone, revoked, without := managedchat.Member{Name: "in"}, managedchat.Member{Name: "also"}, managedchat.Member{Name: "gone"},
 		managedchat.Member{Name: "revoked", Revoked: true}, managedchat.Member{Name: "without"}
 	accounts, members := make(map[string]string), make(map[string]managedchat.Member)
-	inventory := managedchat.Inventory{Complete: true, Declarations: map[string]string{}}
+	var boxes []boxstate.Box
 	for _, member := range []*managedchat.Member{&in, &also, &gone, &revoked, &without} {
 		member.ID, member.BoxID = managedchat.NewID(), managedchat.NewID()
 		if member.Name != "gone" {
-			inventory.Declarations[member.Name] = member.BoxID
+			boxes = append(boxes, boxstate.Box{Name: member.Name, Declaration: boxstate.DeclarationDeclared, Config: &agentbox.Config{Name: member.Name, ID: member.BoxID}})
 		}
 		account, err := managedchat.AuthAccount(member.ID)
 		if err != nil {
@@ -78,11 +79,11 @@ func newInviteFixture(t *testing.T) *inviteFixture {
 			Generation: applied.Generation, Digest: applied.ConfigSHA256, Incarnation: applied.Incarnation, Account: accounts[box],
 			Granted: &yes, Readable: &yes, Pending: &yes, JoinedSessions: &zero, KickedSessions: &zero})
 	}
-	return &inviteFixture{store: store, inventory: inventory, channel: channel.Name, members: members, accounts: accounts,
+	return &inviteFixture{store: store, boxes: boxes, channel: channel.Name, members: members, accounts: accounts,
 		applied: applied, status: status, invited: invited}
 }
 
-type inviteFunc func(context.Context, managedchat.Store, managedchat.Inventory, []boxstate.Box) error
+type inviteFunc func(context.Context, managedchat.Store, []boxstate.Box) error
 
 // run lets the server give these replies and returns the requests it got.
 func (f *inviteFixture) run(t *testing.T, invite inviteFunc, replies ...string) ([]string, error) {
@@ -96,7 +97,7 @@ func (f *inviteFixture) run(t *testing.T, invite inviteFunc, replies ...string) 
 	// An unexpected request finds nobody who answers it.
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	err := invite(ctx, f.store, f.inventory, nil)
+	err := invite(ctx, f.store, f.boxes)
 	var requests []string
 	for len(calls) != 0 {
 		requests = append(requests, <-calls)

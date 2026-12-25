@@ -342,7 +342,8 @@ the worker moves a member's directory it adds the member to
 `.controller/chat-invite-moved.json`. The next `chat.ensure`, which the upgrade
 calls once after the migration and which opening the chat calls too, invites the
 noted members to the channels they have a grant for. A failed invitation is a
-warning and stays noted. A member without a declaration, membership or grant
+warning and stays noted. A member whose declaration is invalid stays noted
+without a warning. One without a declaration, membership or grant
 drops off, and one moved earlier is never noted again. [23](#source-23) [60](#source-60)
 
 ## Sources
@@ -412,4 +413,4 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 57. <a id="source-57"></a> [Agents not started](../../cmd/yoloctl/controller_chat_data_upgrade.go#L70-L214) — `runChatDataUpgradeLocked` and `migrateChatData` collect them; `runSpaceUpgrade` lists them. See `TestChatDataUpgradeContinuesAfterOneAgentCannotStart` and `TestSpaceUpgradeListsMigratedAgentThatDidNotStart`.
 58. <a id="source-58"></a> [Member block and maintenance advice](../../cmd/yoloctl/space_upgrade_member_block.go#L20-L100) — `findUpgradeMemberBlock`, `selectedProgram`, `memberBlockError` and `maintenanceAdvice`, used by `readRetainedChatInventory` and `retainedChatReadError`; the controller's words are `InMaintenance` in internal/controller/older_drain.go. See `TestSpaceUpgradeMemberBlockNamesTheBuildOfTheSpace`, `TestSpaceUpgradeMemberBlockRevokesTheMemberItNames`, `TestSpaceUpgradeSaysTheMemberBlockOfTheVM`, `TestSpaceUpgradeNamesTheWayOutOfMaintenance` and `TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval`. Verified on `4870cc3db` and accompanying changes.
 59. <a id="source-59"></a> [Shares at old places](../../cmd/yoloctl/space_vm_compatibility.go#L36-L61) — `sharesAtOldPlaces`, `renewVMAtOldPlaces`, `offerSpaceVMRecreate`; `InstanceMounts` in internal/vm/vm.go; `prepareRetainedUpgradeVMFor` in space_upgrade_retained.go. Tests in space_old_places_test.go.
-60. <a id="source-60"></a> [Invitations of moved boxes](../../cmd/yoloctl/chat_import_invites.go#L33-L88) — `noteMovedInvite`, called by `migrateOneChatDataBox`, and `inviteMovedMembers`, called at the end of `chat.ensure`. See `TestMovedBoxesAreInvitedOnce`, `TestMovedBoxesThatCannotBeInvitedDropOff`, `TestChatEnsureInvitesImportedBoxesLast` and `TestChatDataUpgradeStartsOnlyTheReplacementSession`. Verified on `7b500c775e5b` and accompanying changes.
+60. <a id="source-60"></a> [Invitations of moved boxes](../../cmd/yoloctl/chat_import_invites.go#L36-L93) — `noteMovedInvite`, called by `migrateOneChatDataBox`, and `inviteMovedMembers`, called at the end of `chat.ensure`. See `TestMovedBoxesAreInvitedOnce`, `TestMovedBoxesThatCannotBeInvitedDropOff`, `TestInvitationWaitsForAnUnreadableBox`, `TestInvitationTakesOneReadingOfTheBoxes`, `TestChatEnsureInvitesImportedBoxesLast` and `TestChatDataUpgradeStartsOnlyTheReplacementSession`. Verified on `7b500c775e5b` and accompanying changes.

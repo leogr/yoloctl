@@ -377,6 +377,9 @@ func resolveChatParticipant(r *managedchat.Room, boxes []boxstate.Box, name stri
 	if member.ID == "" {
 		return nil, member, errors.New("box has no active managed chat membership; enroll it explicitly first")
 	}
+	if err := unreadableBox(boxes, name); err != nil {
+		return nil, member, err
+	}
 	for _, box := range boxes {
 		if box.Name != name {
 			continue
