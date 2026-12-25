@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/openshell"
 )
 
@@ -165,5 +166,54 @@ func TestNativeStartedGenerationNamespaceCompletionRetainsPostACKContext(t *test
 	err := completeNativeStopRoute(ctx, true, func(context.Context) error { stops++; return nil }, check, func(context.Context) error { cancel(); return nil }, check)
 	if err != nil || stops != 0 || checks != 2 {
 		t.Fatal("completed namespace cleanup repeated Stop or inherited canceled transport", err, stops, checks)
+	}
+}
+
+// A later start compares two reads. Only the second one may lack the process
+// number, and only when the first shows the run that this start knows.
+func TestGenerationReadsMayAskAgainOnlyForTheSecondNumber(t *testing.T) {
+	const changed = "new generation current task observation changed/is ambiguous"
+	noTask := func(d *container.Details) { d.Running, d.PID, d.StartedAt = false, 0, "" }
+	for name, c := range map[string]struct {
+		change func(first *OpenShellRuntime, second *container.Details)
+		again  bool
+		want   string
+	}{
+		"both complete":        {func(*OpenShellRuntime, *container.Details) {}, false, ""},
+		"second lacks number":  {func(_ *OpenShellRuntime, d *container.Details) { d.PID = 0 }, true, errRunInstance.Error()},
+		"second has no task":   {func(_ *OpenShellRuntime, d *container.Details) { noTask(d) }, false, changed},
+		"second is ambiguous":  {func(_ *OpenShellRuntime, d *container.Details) { d.PID, d.AmbiguousTaskStateObserved = 0, true }, false, changed},
+		"second started later": {func(_ *OpenShellRuntime, d *container.Details) { d.PID, d.StartedAt = 0, "2026-10-30T20:00:01Z" }, false, changed},
+		"second is another container": {func(_ *OpenShellRuntime, d *container.Details) {
+			d.PID, d.ID = 0, strings.Repeat("b", 64)
+		}, false, changed},
+		"first stopped, second lacks number": {func(r *OpenShellRuntime, d *container.Details) {
+			r.Running, r.PID, d.PID = false, 0, 0
+		}, false, changed},
+		"first shows another number, second lacks it": {func(r *OpenShellRuntime, d *container.Details) {
+			r.PID, d.PID = 43, 0
+		}, false, changed},
+		"no task at both": {func(r *OpenShellRuntime, d *container.Details) {
+			r.Running, r.PID, r.StartedAt = false, 0, time.Time{}
+			noTask(d)
+		}, false, ""}, // The caller's next check says that the container stopped.
+	} {
+		t.Run(name, func(t *testing.T) {
+			current, d, raw, manifest := nativeRuntimeFixture(t)
+			first, err := validateOpenShellRuntime(current, d.Name, d, raw, manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			known := openshell.ActivationTarget{ContainerID: first.ContainerID, PID: first.PID, StartedAt: first.StartedAt}
+			c.change(&first, d)
+			err = judgeGenerationReads(first, d, known.ContainerID, known)
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if got != c.want || mayAskAgain(err, known) != c.again {
+				t.Fatalf("got %q, may ask again %v; want %q, %v", got, mayAskAgain(err, known), c.want, c.again)
+			}
+		})
 	}
 }

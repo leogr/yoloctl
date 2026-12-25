@@ -273,7 +273,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 		},
 		ready: func(ready context.Context) error {
 			raw, _ := json.Marshal(prepared.Record)
-			return waitNativeCreatedSSH(ready, socketDirectory, prepared.Record.SSHHostPublicKey, func(check context.Context) error {
+			return waitNativeCreatedSSH(ready, socketDirectory, prepared.Record.SSHHostPublicKey, target, func(check context.Context) error {
 				if _, err := running(check); err != nil {
 					return err
 				}
@@ -456,6 +456,11 @@ func selectNativeStartedTarget(d *container.Details, id string, selected openshe
 	if d != nil && d.ID == id && !d.Running {
 		return openshell.ActivationTarget{}, errStoppedBeforeStartFinished
 	}
+	if d != nil && d.ID == id {
+		if late := lateNumber(d); mayAskAgain(late, selected) {
+			return openshell.ActivationTarget{}, late
+		}
+	}
 	if d == nil || d.ID != id || !d.Running || d.PID <= 1 {
 		return openshell.ActivationTarget{}, errors.New("native startup requires its acknowledged running container")
 	}
@@ -484,7 +489,7 @@ var errNativeStartupHostKey = errors.New("native startup SSH host key differs fr
 
 // This read-only handshake opens no SSH session or forwarding channel. The
 // fixed helper publishes this relay only after upstream attach/confirm/ready.
-func waitNativeCreatedSSH(ctx context.Context, directory *os.File, authorizedKey string, verify func(context.Context) error) error {
+func waitNativeCreatedSSH(ctx context.Context, directory *os.File, authorizedKey string, known openshell.ActivationTarget, verify func(context.Context) error) (result error) {
 	if directory == nil || verify == nil {
 		return errors.New("native readiness requires its retained socket directory and verifier")
 	}
@@ -494,14 +499,24 @@ func waitNativeCreatedSSH(ctx context.Context, directory *os.File, authorizedKey
 	}
 	ctx, cancel := context.WithTimeout(ctx, SandboxReadyFailSafe)
 	defer cancel()
+	// Why the last look had to ask again. At the limit the error names it.
+	var reason error
+	defer func() {
+		if reason != nil && result != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			result = fmt.Errorf("%w; %w", reason, result)
+		}
+	}()
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if err := verify(ctx); err != nil {
-			return err
-		}
-		if err := verifyForwardSocket(directory); err == nil {
+			if !mayAskAgain(err, known) {
+				return err
+			}
+			reason = err
+		} else if err := verifyForwardSocket(directory); err == nil {
+			reason = nil
 			ready, err := probeNativeCreatedSSH(ctx, directory, key)
 			if err != nil {
 				return err
@@ -510,9 +525,17 @@ func waitNativeCreatedSSH(ctx context.Context, directory *os.File, authorizedKey
 				if err := verifyForwardSocket(directory); err != nil {
 					return err
 				}
-				return verify(ctx)
+				if err := verify(ctx); mayAskAgain(err, known) {
+					reason = err
+				} else {
+					return err
+				}
 			}
-		} else if !errors.Is(err, unix.ENOENT) && !errors.Is(err, errForwardSocketMode) {
+		} else if errors.Is(err, errForwardSocketMode) {
+			reason = err
+		} else if errors.Is(err, unix.ENOENT) {
+			reason = nil
+		} else {
 			return err
 		}
 		select {

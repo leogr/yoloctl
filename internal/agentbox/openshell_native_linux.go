@@ -223,11 +223,38 @@ func validateOpenShellRuntime(current spaceenv.Context, name string, details *co
 		}
 	}
 	if details.Running && (details.PID <= 1 || started.IsZero()) {
-		return OpenShellRuntime{}, errors.New("running runtime lacks its real PID/start instance")
+		if late := lateNumber(details); late != nil {
+			return OpenShellRuntime{}, late
+		}
+		return OpenShellRuntime{}, errRunInstance
 	}
 	hash := sha256.Sum256(raw)
 	return OpenShellRuntime{ContainerID: details.ID, PID: details.PID, StartedAt: started, Running: details.Running, ControlRoot: control,
 		RecordSHA256: hex.EncodeToString(hash[:]), Launch: launch, Record: record, Release: release, programSetVerified: browserbridge.VerifyBound(browserMountSource(details))}, nil
+}
+
+var errRunInstance = errors.New("running runtime lacks its real PID/start instance")
+
+// runWithoutNumber is the answer of a running container that names its start
+// time and lacks its process number. nerdctl gives it when containerd is late.
+type runWithoutNumber struct{ startedAt time.Time }
+
+func (runWithoutNumber) Error() string { return errRunInstance.Error() }
+
+// lateNumber returns runWithoutNumber for exactly that answer, else nil.
+func lateNumber(d *container.Details) error {
+	started, err := time.Parse(time.RFC3339Nano, d.StartedAt)
+	if !d.Running || d.PID != 0 || d.AmbiguousTaskStateObserved || err != nil || started.IsZero() {
+		return nil
+	}
+	return runWithoutNumber{started}
+}
+
+// mayAskAgain says whether err lacks only the process number and names the
+// start time of the run that the start knows.
+func mayAskAgain(err error, known openshell.ActivationTarget) bool {
+	late, ok := errors.AsType[runWithoutNumber](err)
+	return ok && late.startedAt.Equal(known.StartedAt)
 }
 
 func nativeLowerHex(value string, size int) bool {

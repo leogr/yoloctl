@@ -194,6 +194,64 @@ func TestOpenShell0110BoxStaysUsableAndAsksForRecreate(t *testing.T) {
 	}
 }
 
+// A start reads its container in two ways. Both may ask again for one answer
+// only, the known run without its process number. The rest keeps its sentence.
+func TestOnlyTheKnownRunWithoutItsNumberMayAskAgain(t *testing.T) {
+	const (
+		notAcknowledged = "native startup requires its acknowledged running container"
+		noInstance      = "running runtime lacks its real PID/start instance"
+	)
+	var known openshell.ActivationTarget // The run that the start knows.
+	for name, c := range map[string]struct {
+		change           func(*container.Details)
+		again            bool
+		target, metadata string
+	}{
+		"complete": {func(*container.Details) {}, false, "", ""},
+		"number 0": {func(d *container.Details) { d.PID = 0 }, true, noInstance, noInstance},
+		"number 0, no known run yet": {func(d *container.Details) { d.PID, known = 0, openshell.ActivationTarget{} }, false,
+			notAcknowledged, noInstance},
+		"another number, no start time": {func(d *container.Details) { d.PID, d.StartedAt = 43, "" }, false,
+			"native startup lacks its real start identity", noInstance},
+		"number 0, another start time": {func(d *container.Details) { d.PID, d.StartedAt = 0, "2026-10-30T20:00:01Z" }, false,
+			notAcknowledged, noInstance},
+		"number 0, unreadable start time": {func(d *container.Details) { d.PID, d.StartedAt = 0, "soon" }, false,
+			notAcknowledged, "runtime start timestamp is malformed"},
+		"number 0, no start time": {func(d *container.Details) { d.PID, d.StartedAt = 0, "" }, false, notAcknowledged, noInstance},
+		"number 0, ambiguous":     {func(d *container.Details) { d.PID, d.AmbiguousTaskStateObserved = 0, true }, false, notAcknowledged, noInstance},
+		"number 1":                {func(d *container.Details) { d.PID = 1 }, false, notAcknowledged, noInstance},
+		"number below 0": {func(d *container.Details) { d.PID = -1 }, false,
+			notAcknowledged, "runtime lacks an observed container/process identity"},
+		"another number": {func(d *container.Details) { d.PID = 43 }, false, "native startup process was replaced or restarted", ""},
+		"no task": {func(d *container.Details) { d.Running, d.PID, d.StartedAt = false, 0, "" }, false,
+			"the box's container stopped before its start finished", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			current, details, raw, manifest := nativeRuntimeFixture(t)
+			var err error
+			known, err = selectNativeStartedTarget(details, details.ID, openshell.ActivationTarget{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.change(details)
+			_, target := selectNativeStartedTarget(details, details.ID, known)
+			_, metadata := validateOpenShellRuntime(current, "fixture", details, raw, manifest)
+			for _, read := range []struct {
+				name, want string
+				err        error
+			}{{"target", c.target, target}, {"metadata", c.metadata, metadata}} {
+				got := ""
+				if read.err != nil {
+					got = read.err.Error()
+				}
+				if got != read.want || mayAskAgain(read.err, known) != c.again {
+					t.Errorf("%s: got %q, may ask again %v; want %q, %v", read.name, got, mayAskAgain(read.err, known), read.want, c.again)
+				}
+			}
+		})
+	}
+}
+
 func TestNativeRuntimeMetadataUsesRealFileInfoAndRefusesLinksAndMode(t *testing.T) {
 	name := filepath.Join(t.TempDir(), "metadata.json")
 	if err := os.WriteFile(name, []byte("{}"), 0o600); err != nil {

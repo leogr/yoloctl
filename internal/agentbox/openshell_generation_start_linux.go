@@ -106,8 +106,8 @@ func (a LiveApplier) startNativeStoppedGenerationWithCheckpoint(ctx context.Cont
 		if err := g.verifySelected(check, current); err != nil {
 			return nil, err
 		}
-		if d == nil || d.ID != id || d.AmbiguousTaskStateObserved || current.Running != d.Running || current.PID != d.PID {
-			return nil, errors.New("new generation current task observation changed/is ambiguous")
+		if err := judgeGenerationReads(current, d, id, g.target); err != nil {
+			return nil, err
 		}
 		if inactive {
 			if _, err := nativeInactiveGenerationTarget(d, id); err != nil {
@@ -253,7 +253,7 @@ func (a LiveApplier) startNativeStoppedGenerationWithCheckpoint(ctx context.Cont
 			return err
 		},
 		ready: func(ready context.Context, g *nativeStartedGeneration) error {
-			return waitNativeCreatedSSH(ready, socketDirectory, g.prepared.Record.SSHHostPublicKey, func(check context.Context) error {
+			return waitNativeCreatedSSH(ready, socketDirectory, g.prepared.Record.SSHHostPublicKey, g.target, func(check context.Context) error {
 				if _, err := verifyPrepared(check, g, false); err != nil {
 					return err
 				}
@@ -398,4 +398,19 @@ func (a LiveApplier) snapshotNativeGeneration(ctx context.Context, c *Config) (O
 		return OpenShellRuntime{}, nil, err
 	}
 	return selected, checkpoint, nil
+}
+
+// judgeGenerationReads compares the two reads of one look. If the first shows
+// the known run and only the second lacks its process number, a wait may ask
+// again. Every other difference is a change.
+func judgeGenerationReads(current OpenShellRuntime, d *container.Details, id string, known openshell.ActivationTarget) error {
+	if current.Running && current.PID == known.PID && current.StartedAt.Equal(known.StartedAt) {
+		if _, err := selectNativeStartedTarget(d, id, known); mayAskAgain(err, known) {
+			return err
+		}
+	}
+	if d == nil || d.ID != id || d.AmbiguousTaskStateObserved || current.Running != d.Running || current.PID != d.PID {
+		return errors.New("new generation current task observation changed/is ambiguous")
+	}
+	return nil
 }
