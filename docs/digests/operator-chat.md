@@ -75,7 +75,7 @@ confinement or AIRC connection proof.
 
 1. <a id="source-1"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L46) — `controllerOperations`, `runControllerWorker`.
 2. <a id="source-2"></a> [Operator preflight](../../cmd/yoloctl/chat_operator.go#L43) — `checkOperatorChatRuntime`, `validateOperatorChatRuntime`.
-3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L67) — `runControllerChatRuntime`, `enrollBox` (L376–424), and `publishChatMembership` (L428–440).
+3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L67) — `runControllerChatRuntime`, `enrollBox` (L383–431), and `publishChatMembership` (L435–447).
 4. <a id="source-4"></a> [Participation](../../cmd/yoloctl/chat_participation.go#L93) — dispatcher, `resolveChatParticipant`, server proof and `executeChatParticipation`.
 5. <a id="source-5"></a> [Protected target](../../cmd/yoloctl/chat_operator_server.go#L35) — `operatorManagedServerTarget`, `protectedManagedServerTarget`, `guardOperatorChatExecution` and `guardRetiredChatServer`.
 6. <a id="source-6"></a> [Native admission](../../cmd/yoloctl/space_operation.go#L96) — `registerSpaceOperations`.

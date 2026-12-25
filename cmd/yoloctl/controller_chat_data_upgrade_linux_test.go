@@ -203,8 +203,11 @@ exec "$START_TEST_FIXTURE/limactl-fixture" "$@"
 					strings.Join(steps, " ") != tc.want || kept != nil || retirements.Read(cfg.ID) != nil {
 					t.Fatalf("finished command: steps=%v, error=%v, old container %v", steps, err, kept)
 				}
+				wantMovedInvites(t, store)
 				return
 			}
+			// Its channels are gone with the old container.
+			wantMovedInvites(t, store, member.ID)
 			var stopped *container.StoppedDuringOperation
 			if strings.Join(steps, " ") != tc.want || tc.stopAfterConnect && !errors.As(err, &stopped) || !tc.stopAfterConnect && err != nil {
 				t.Fatalf("migration steps=%v, error=%v, want %q", steps, err, tc.want)

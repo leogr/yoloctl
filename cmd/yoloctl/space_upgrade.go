@@ -206,7 +206,7 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 		if !migrated.Access.validFor(boot.DiskID) {
 			return stopAfterFailure(errors.New("chat upgrade reported an invalid room generation transition"))
 		}
-		cliNotice(logging.Host, "Chat access upgraded. Existing channel grants were kept. Use Invite to bring an absent box into a channel.")
+		cliNotice(logging.Host, "Chat access upgraded. Existing channel grants were kept.")
 		cmd.SetContext(context.WithValue(cmd.Context(), chatAccessUpgradeKey{}, *migrated.Access))
 	}
 	chatHandled, notStarted, err := applySpaceChatDataUpgrade(cmd, boot)

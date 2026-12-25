@@ -20,15 +20,30 @@ import (
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
-// After an import the grants belong to the new accounts, but no invitation is
-// open and the boxes' clients are empty.
-func TestImportedBoxesAreInvitedOnceToTheChannelsTheyHaveAGrantFor(t *testing.T) {
+const inviteRefusal = "{\"ok\":false,\"error\":\"fixture refusal\",\"code\":\"INVALID_ACCOUNT\"}\n"
+
+// inviteFixture is a room whose server grants its one channel to two boxes, a
+// destroyed one and a revoked one, and not to a third box.
+type inviteFixture struct {
+	store     managedchat.Store
+	inventory managedchat.Inventory
+	channel   string
+	members   map[string]managedchat.Member
+	accounts  map[string]string
+	applied   managedchat.Applied
+	status    managedchat.ChannelStatus
+	invited   func(box string) string // the server's reply to one invitation
+}
+
+func newInviteFixture(t *testing.T) *inviteFixture {
+	t.Helper()
 	store, room := liveAccessRoomFixture(t, true)
-	in, gone, revoked, without := managedchat.Member{Name: "in"}, managedchat.Member{Name: "gone"},
+	store.Space = "work"
+	in, also, gone, revoked, without := managedchat.Member{Name: "in"}, managedchat.Member{Name: "also"}, managedchat.Member{Name: "gone"},
 		managedchat.Member{Name: "revoked", Revoked: true}, managedchat.Member{Name: "without"}
-	accounts := make(map[string]string)
+	accounts, members := make(map[string]string), make(map[string]managedchat.Member)
 	inventory := managedchat.Inventory{Complete: true, Declarations: map[string]string{}}
-	for _, member := range []*managedchat.Member{&in, &gone, &revoked, &without} {
+	for _, member := range []*managedchat.Member{&in, &also, &gone, &revoked, &without} {
 		member.ID, member.BoxID = managedchat.NewID(), managedchat.NewID()
 		if member.Name != "gone" {
 			inventory.Declarations[member.Name] = member.BoxID
@@ -37,7 +52,7 @@ func TestImportedBoxesAreInvitedOnceToTheChannelsTheyHaveAGrantFor(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		accounts[member.Name] = account
+		accounts[member.Name], members[member.Name] = account, *member
 		room.Members = append(room.Members, *member)
 	}
 	writeLiveAccessFixture(t, store, room)
@@ -54,48 +69,85 @@ func TestImportedBoxesAreInvitedOnceToTheChannelsTheyHaveAGrantFor(t *testing.T)
 	channel := room.Channels[0]
 	status := managedchat.ChannelStatus{Channel: channel.Name, ID: channel.AIRCID, State: "active", Generation: applied.Generation,
 		Digest: applied.ConfigSHA256, Incarnation: applied.Incarnation, Mode: &mode, Joined: []managedchat.ChannelJoined{}}
-	for _, account := range []string{human, accounts["in"], accounts["gone"], accounts["revoked"]} {
+	for _, account := range []string{human, accounts["in"], accounts["also"], accounts["gone"], accounts["revoked"]} {
 		status.Grants = append(status.Grants, managedchat.ChannelGrant{Account: account, Pending: &no})
 	}
 	slices.SortFunc(status.Grants, func(a, b managedchat.ChannelGrant) int { return strings.Compare(a.Account, b.Account) })
-	invited := managedchat.ChannelAccessResult{Channel: channel.Name, ID: channel.AIRCID, Action: managedchat.ChannelInvite, Mode: mode,
-		Generation: applied.Generation, Digest: applied.ConfigSHA256, Incarnation: applied.Incarnation, Account: accounts["in"],
-		Granted: &yes, Readable: &yes, Pending: &yes, JoinedSessions: &zero, KickedSessions: &zero}
-
-	run := func(replies ...string) ([]string, error) {
-		control, calls, _ := posterControlFixture(t, replies...)
-		old := openChannelAccessControlFn
-		defer func() { openChannelAccessControlFn = old }()
-		openChannelAccessControlFn = func(context.Context, string, *managedchat.Room, []boxstate.Box) (managedchat.Control, error) {
-			return control, nil
-		}
-		// An unexpected request finds nobody who answers it.
-		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-		defer cancel()
-		err := inviteImportedMembers(ctx, store, inventory, nil)
-		var requests []string
-		for len(calls) != 0 {
-			requests = append(requests, <-calls)
-		}
-		return requests, err
+	invited := func(box string) string {
+		return controlReply(t, managedchat.ChannelAccessResult{Channel: channel.Name, ID: channel.AIRCID, Action: managedchat.ChannelInvite, Mode: mode,
+			Generation: applied.Generation, Digest: applied.ConfigSHA256, Incarnation: applied.Incarnation, Account: accounts[box],
+			Granted: &yes, Readable: &yes, Pending: &yes, JoinedSessions: &zero, KickedSessions: &zero})
 	}
+	return &inviteFixture{store: store, inventory: inventory, channel: channel.Name, members: members, accounts: accounts,
+		applied: applied, status: status, invited: invited}
+}
 
-	if _, err := run(); err != nil {
+type inviteFunc func(context.Context, managedchat.Store, managedchat.Inventory, []boxstate.Box) error
+
+// run lets the server give these replies and returns the requests it got.
+func (f *inviteFixture) run(t *testing.T, invite inviteFunc, replies ...string) ([]string, error) {
+	t.Helper()
+	control, calls, _ := posterControlFixture(t, replies...)
+	old := openChannelAccessControlFn
+	defer func() { openChannelAccessControlFn = old }()
+	openChannelAccessControlFn = func(context.Context, string, *managedchat.Room, []boxstate.Box) (managedchat.Control, error) {
+		return control, nil
+	}
+	// An unexpected request finds nobody who answers it.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	err := invite(ctx, f.store, f.inventory, nil)
+	var requests []string
+	for len(calls) != 0 {
+		requests = append(requests, <-calls)
+	}
+	return requests, err
+}
+
+// invitedBoxes names the boxes the requests invited, in their order.
+func (f *inviteFixture) invitedBoxes(requests []string) []string {
+	var boxes []string
+	for _, request := range requests {
+		if !strings.Contains(request, `"channel_access"`) {
+			continue
+		}
+		for box, account := range f.accounts {
+			if strings.Contains(request, account) {
+				boxes = append(boxes, box)
+			}
+		}
+	}
+	slices.Sort(boxes)
+	return boxes
+}
+
+// grantOrder is the order in which the server lists these boxes' grants.
+func (f *inviteFixture) grantOrder(boxes ...string) []string {
+	slices.SortFunc(boxes, func(a, b string) int { return strings.Compare(f.accounts[a], f.accounts[b]) })
+	return boxes
+}
+
+// After an import the grants belong to the new accounts, but no invitation is
+// open and the boxes' clients are empty.
+func TestImportedBoxesAreInvitedOnceToTheChannelsTheyHaveAGrantFor(t *testing.T) {
+	f := newInviteFixture(t)
+	room, status := controlReply(t, f.applied), controlReply(t, f.status)
+	if _, err := f.run(t, inviteImportedMembers); err != nil {
 		t.Fatalf("a space without an import: %v", err)
 	}
-	recordFinishedImport(t, store)
-	refusal := "{\"ok\":false,\"error\":\"fixture refusal\",\"code\":\"INVALID_ACCOUNT\"}\n"
-	if _, err := run(controlReply(t, applied), controlReply(t, status), refusal); err == nil || !strings.Contains(err.Error(), channel.Name+": ") {
+	recordFinishedImport(t, f.store)
+	if _, err := f.run(t, inviteImportedMembers, room, status, inviteRefusal); err == nil || !strings.Contains(err.Error(), f.channel+": ") {
 		t.Fatalf("a refused invitation: %v", err)
 	}
-	requests, err := run(controlReply(t, applied), controlReply(t, status), controlReply(t, invited))
+	order := f.grantOrder("in", "also")
+	requests, err := f.run(t, inviteImportedMembers, room, status, f.invited(order[0]), f.invited(order[1]))
 	if err != nil {
 		t.Fatalf("invite again after the refusal: %v", err)
 	}
-	if len(requests) != 3 || !strings.Contains(requests[2], `"channel_access"`) || !strings.Contains(requests[2], accounts["in"]) {
-		t.Fatalf("the box with a grant was not the only one invited: %s", requests)
+	if len(requests) != 4 || !slices.Equal(f.invitedBoxes(requests), []string{"also", "in"}) {
+		t.Fatalf("other boxes were invited than the two with a grant: %s", requests)
 	}
-	if _, err := run(); err != nil {
+	if _, err := f.run(t, inviteImportedMembers); err != nil {
 		t.Fatalf("a finished import was invited twice: %v", err)
 	}
 }
@@ -141,11 +193,12 @@ func TestChatEnsureInvitesImportedBoxesLast(t *testing.T) {
 		ready = true
 		return managedchat.Status{Room: room}, nil
 	}
-	inviting := errors.New("fixture stopped at the first invitation")
+	inviting, tries := errors.New("fixture stopped at the first invitation"), 0
 	openChannelAccessControlFn = func(context.Context, string, *managedchat.Room, []boxstate.Box) (managedchat.Control, error) {
 		if !ready {
 			t.Error("the invitations came before the room was ready")
 		}
+		tries++
 		return managedchat.Control{}, inviting
 	}
 	ensure := func() error {
@@ -157,6 +210,21 @@ func TestChatEnsureInvitesImportedBoxesLast(t *testing.T) {
 	if err := ensure(); err != nil {
 		t.Fatalf("a space without an import: %v", err)
 	}
+	// Boxes an upgrade moved are tried each time, also when the room needs
+	// nothing else, and never keep the chat from opening.
+	moved := managedchat.Member{ID: managedchat.NewID()}
+	noteMoved(t, store, moved)
+	for try := 1; try <= 2; try++ {
+		out := captureNotices(t)
+		if err := ensure(); err != nil || tries != try {
+			t.Fatalf("chat ensure after an upgrade: %v, %d tries, want %d", err, tries, try)
+		}
+		want := "The boxes are not invited back to their channels yet: fixture stopped at the first invitation. Run yoloctl chat ensure --space work."
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("got %s\nwant %s", out, want)
+		}
+		wantMovedInvites(t, store, moved.ID)
+	}
 	recordFinishedImport(t, store)
 	if err := ensure(); !errors.Is(err, inviting) {
 		t.Fatalf("chat ensure after an import: %v", err)
@@ -167,7 +235,7 @@ func TestChatEnsureInvitesImportedBoxesLast(t *testing.T) {
 func recordFinishedImport(t *testing.T, store managedchat.Store) {
 	t.Helper()
 	meta := filepath.Join(store.Disk, ".controller")
-	if err := os.Mkdir(meta, 0700); err != nil {
+	if err := os.MkdirAll(meta, 0700); err != nil {
 		t.Fatal(err)
 	}
 	record := `{"payload_sha256":"","source_disk":"","destination_disk":"","source_room":"","destination_room":"","has_database":true,"finished":true,"invite_again":true}`

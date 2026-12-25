@@ -59,7 +59,7 @@ No container is created during this declaration-only flow. [10](#source-10)
 5. <a id="source-5"></a> [Resolved template preview](../../cmd/yoloctl/box_template.go#L492) — `buildTemplatePreview`, `requireTemplatePreview`.
 6. <a id="source-6"></a> [One replacement](../../cmd/yoloctl/agentbox_reconcile.go#L1053) — `applyBoxChange` and membership hook.
 7. <a id="source-7"></a> [Replacement hook](../../cmd/yoloctl/managed_applier.go#L101) — `createReplacement` checks absence before calling the request's hook.
-8. <a id="source-8"></a> [Durable member outcome](../../cmd/yoloctl/chat_runtime.go#L363) — `enrollOutcome`, `enrollBox`.
+8. <a id="source-8"></a> [Durable member outcome](../../cmd/yoloctl/chat_runtime.go#L370) — `enrollOutcome`, `enrollBox`.
 9. <a id="source-9"></a> [Effect status](../../cmd/yoloctl/chat_team_result.go#L21) — `teamBoxOutcome`; `teamEffectStatus`, `declaration`, `enrollment`, `listenerStarted`.
 10. <a id="source-10"></a> [Manage creation receipt](../../cmd/yoloctl/chat_manage_access.go#L104) — `manageManifestReceipt`, `runManageCreateStep`.
 11. <a id="source-11"></a> [Manage follow-up](../../internal/chatui/manage_template.go#L119) — `confirmCreateBox`.

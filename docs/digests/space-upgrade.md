@@ -334,6 +334,14 @@ handled names from the later box review. Membership, credentials and server
 history are kept. [18](#source-18) [19](#source-19)
 [20](#source-20) [21](#source-21) [22](#source-22) [37](#source-37) [40](#source-40)
 
+[FACT] The old client's list of joined channels goes with its container. Before
+the worker moves a member's directory it adds the member to
+`.controller/chat-invite-moved.json`. The next `chat.ensure`, which the upgrade
+calls once after the migration and which opening the chat calls too, invites the
+noted members to the channels they have a grant for. A failed invitation is a
+warning and stays noted. A member without a declaration, membership or grant
+drops off, and one moved earlier is never noted again. [23](#source-23) [60](#source-60)
+
 ## Sources
 
 1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L79) — `hostControllerLifecycle`.
@@ -355,11 +363,11 @@ history are kept. [18](#source-18) [19](#source-19)
 17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L371) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
 18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L90-L368).
 19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L31-L65) — `runControllerChatDataUpgrade` holds the space lock.
-    [`migrateOneChatDataBox`](../../cmd/yoloctl/controller_chat_data_upgrade.go#L258-L341) shares the expected run from allocation through the session start. `TestChatDataUpgradeStartsOnlyTheReplacementSession` covers running agents and workloads, ended workloads (refused when they end after consent), stopped and absent targets and a stop before startup.
+    [`migrateOneChatDataBox`](../../cmd/yoloctl/controller_chat_data_upgrade.go#L258-L344) shares the expected run from allocation through the session start. `TestChatDataUpgradeStartsOnlyTheReplacementSession` covers running agents and workloads, ended workloads (refused when they end after consent), stopped and absent targets and a stop before startup.
 20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L18).
 21. <a id="source-21"></a> [VM-local retirement records](../../internal/managedchat/upgrade_retirement.go#L13). `forgetChatRetirementBeforeCreation` clears them at container create dispatch in internal/agentbox/live.go and openshell_create_linux.go.
 22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L125-L136). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.
-23. <a id="source-23"></a> [Chat service readiness](../../cmd/yoloctl/space_chat_data_upgrade.go#L448-L487) — `applySpaceChatDataUpgrade` and `TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant`.
+23. <a id="source-23"></a> [Chat service readiness](../../cmd/yoloctl/space_chat_data_upgrade.go#L448-L501) — `applySpaceChatDataUpgrade` and `TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant`.
 24. <a id="source-24"></a> [Runtime recreation advice](../../cmd/yoloctl/session_remedy.go#L193-L272) — `collectBoxDriftView` carries a verified older runtime record into the existing recreate action.
 25. <a id="source-25"></a> [Retained boot](../../cmd/yoloctl/space_upgrade_retained.go#L50-L162) — `prepareRetainedUpgradeVM`, `deployRetainedUpgradeController`; `retainedCompanionDiffers` with `TestSpaceUpgradeNamesTheWayOutOfAnEarlierInterruption`.
 26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L185-L208) — `hostControllerLifecycle`.
@@ -401,3 +409,4 @@ history are kept. [18](#source-18) [19](#source-19)
 57. <a id="source-57"></a> [Agents not started](../../cmd/yoloctl/controller_chat_data_upgrade.go#L70-L214) — `runChatDataUpgradeLocked` and `migrateChatData` collect them; `runSpaceUpgrade` lists them. See `TestChatDataUpgradeContinuesAfterOneAgentCannotStart` and `TestSpaceUpgradeListsMigratedAgentThatDidNotStart`.
 58. <a id="source-58"></a> [Member block and maintenance advice](../../cmd/yoloctl/space_upgrade_member_block.go#L20-L100) — `findUpgradeMemberBlock`, `selectedProgram`, `memberBlockError` and `maintenanceAdvice`, used by `readRetainedChatInventory` and `retainedChatReadError`; the controller's words are `InMaintenance` in internal/controller/older_drain.go. See `TestSpaceUpgradeMemberBlockNamesTheBuildOfTheSpace`, `TestSpaceUpgradeMemberBlockRevokesTheMemberItNames`, `TestSpaceUpgradeSaysTheMemberBlockOfTheVM`, `TestSpaceUpgradeNamesTheWayOutOfMaintenance` and `TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval`. Verified on `4870cc3db` and accompanying changes.
 59. <a id="source-59"></a> [Shares at old places](../../cmd/yoloctl/space_vm_compatibility.go#L36-L61) — `sharesAtOldPlaces`, `renewVMAtOldPlaces`, `offerSpaceVMRecreate`; `InstanceMounts` in internal/vm/vm.go; `prepareRetainedUpgradeVMFor` in space_upgrade_retained.go. Tests in space_old_places_test.go.
+60. <a id="source-60"></a> [Invitations of moved boxes](../../cmd/yoloctl/chat_import_invites.go#L33-L88) — `noteMovedInvite`, called by `migrateOneChatDataBox`, and `inviteMovedMembers`, called at the end of `chat.ensure`. See `TestMovedBoxesAreInvitedOnce`, `TestMovedBoxesThatCannotBeInvitedDropOff`, `TestChatEnsureInvitesImportedBoxesLast` and `TestChatDataUpgradeStartsOnlyTheReplacementSession`. Verified on `7b500c775e5b` and accompanying changes.

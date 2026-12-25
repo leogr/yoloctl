@@ -322,6 +322,9 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 	if err := applier.PreserveApprovedChatFolders(ctx, cfg); err != nil {
 		return err
 	}
+	if err := noteMovedInvite(store, member.ID); err != nil {
+		return err
+	}
 	if err := store.MoveLegacyProjection(room, member); err != nil {
 		return err
 	}

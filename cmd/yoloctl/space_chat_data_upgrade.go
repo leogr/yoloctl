@@ -483,7 +483,21 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 	for _, target := range plan.Targets {
 		handled[target.Box] = target.BoxID
 	}
+	if err := inviteUpgradedBoxes(cmd, boot, plan.Room); err != nil {
+		return nil, nil, withAgentsNotStarted(err, notStarted)
+	}
 	return handled, notStarted, nil
+}
+
+// inviteUpgradedBoxes lets chat ensure invite the boxes whose chat data moved.
+// Their move is done, so only a lost connection or Ctrl+C ends the upgrade here.
+func inviteUpgradedBoxes(cmd *cobra.Command, boot *spaceconfig.Bootstrap, room string) error {
+	err := ensureChatDataUpgradeRoom(cmd.Context(), boot, cmd.ErrOrStderr(), room)
+	if err != nil && !haltSpaceUpgrade(err) && cmd.Context().Err() == nil {
+		cliWarn(logging.Host, "The boxes are not invited back to their channels yet: %v. Run yoloctl chat ensure --space %s.", err, boot.Name)
+		return nil
+	}
+	return err
 }
 
 // This continuation runs under the host lifecycle lock, only after the

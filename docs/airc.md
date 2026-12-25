@@ -825,6 +825,8 @@ and HTTPS for artifacts, including the intended trust behavior.
 ## Maintenance and validation
 
 Legacy participants move their chat data with `yoloctl space upgrade SPACE`.
+Upgrade then invites each moved box once to the channels it has access to. If
+that fails, it names `yoloctl chat ensure`, which tries again.
 Upgrade can add the team feature to older declarations that explicitly name
 chat. It preserves the room membership and neither enrolls nor invites boxes
 when publishing these declaration changes. A retained invalid setting names
