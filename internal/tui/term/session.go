@@ -67,8 +67,8 @@ type Options struct {
 	// (termio.StepClickFDEnv): the TUI writes a click on the child's steps
 	// block there, never into its input.
 	StepClicks bool
-	// ChannelWriteBound bounds one image or step-click write to a child that
-	// stopped reading; 0 means channelWriteFailSafe. For tests.
+	// ChannelWriteBound bounds one image or step-click write, and the reading
+	// of an ended child's requests; 0 means channelWriteFailSafe. For tests.
 	ChannelWriteBound time.Duration
 	// ImageCopy marks a native chat session: copying its local selection maps
 	// preview image cells back to attachment chips instead of exporting the
@@ -434,14 +434,14 @@ func (s *Session) pump(onData func(), inlineHolderClose bool) {
 			_ = s.requestFile.Close()
 			<-s.requestDone
 		}
-	} else if s.requestFile != nil {
-		// A chat/space callback can be waiting in Program.Send while the UI
-		// itself is closing this pane. Close its socket but never join that
-		// model callback from completion (the original asynchronous route).
-		_ = s.requestFile.Close()
+	} else if f := s.requestFile; f != nil {
+		// Never join this reader: its callback can wait for the UI. It takes all
+		// the child wrote and ends at EOF. The timer ends it if another process
+		// still holds the child's end.
+		time.AfterFunc(s.writeBound, func() { _ = f.Close() })
 	}
 	if s.imageConn != nil {
-		// The same rule for the image channel: close, never join its reader.
+		// Close the image channel and never join its reader either.
 		_ = s.imageConn.Close()
 	}
 	if s.stepFile != nil {
@@ -783,9 +783,9 @@ func (s *Session) SendStepClick(offset int) error {
 // HasImageChannel reports whether the session was given an image channel.
 func (s *Session) HasImageChannel() bool { return s.imageConn != nil }
 
-// channelWriteFailSafe bounds one image or step-click write when nothing else
-// ends it (the sweep's 2-minute fail-safe): a child stopped briefly, for
-// example with Ctrl+Z, keeps its channels.
+// channelWriteFailSafe bounds one image or step-click write, or the reading of
+// an ended child's requests, when nothing else ends it (the sweep's 2-minute
+// fail-safe): a child stopped briefly, as with Ctrl+Z, keeps its channels.
 const channelWriteFailSafe = 2 * time.Minute
 
 // Queue bounds of a session's private channel writers: overflow is dropped.
