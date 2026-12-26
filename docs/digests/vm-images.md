@@ -79,11 +79,11 @@ before teardown; mismatched bytes are rejected. [6](#source-6) [8](#source-8)
 `space recreate --update-vm-image` selects this build's image and controller;
 `--vm-image DIR` explicitly replaces them using verified media. Both discard the
 disposable VM runtime, retaining the existing native disk/UUID and declarations;
-boxes need explicit starts. Verification precedes old-VM teardown. On Firecracker
-every recreation that deletes a VM, plain ones too, first opens each granted
-folder as the new VM's helper will. It creates a missing one again, empty, as
-every Firecracker boot does and as Lima does itself; if one can't be opened, the
-command ends and the old VM stays. A host-locked,
+boxes need explicit starts. Verification precedes old-VM teardown. Every
+recreation that deletes a VM, plain ones too, first
+[looks at the shared folders](folder-mounts.md) and asks about missing ones. On
+Firecracker it then opens each as the new VM's helper will. If a folder stays
+missing or can't be opened, the command ends and the old VM stays. A host-locked,
 fsynced bootstrap checkpoint records previous/target image, build and phase.
 `prepared` retries termination-proof deletion; `selected` resumes boot/deployment
 without deleting its replacement VM. [8](#source-8) [9](#source-9)
@@ -185,7 +185,7 @@ earlier. [32](#source-32)
 5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L666) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L32) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
-8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L22) — `recreateSpaceImage`, `replaceSpaceImage`.
+8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L21) — `recreateSpaceImage`, `replaceSpaceImage`.
 9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L30) — flags, host lock, dispatch.
 10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.
 11. <a id="source-11"></a> [Installer tests](../../internal/firecracker/images_linux_test.go#L44) — lazy install, failure/retry, cancellation, restored-file verification, identity, archives.
@@ -193,7 +193,7 @@ earlier. [32](#source-32)
 13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L114) — rejected image, replacement and retained native bytes.
 14. <a id="source-14"></a> [Packaging](../../scripts/vm/firecracker/package.py#L1) — `package`.
 15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L152) — host, Linux companions, init hash linkage and cgo settings.
-16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L173-L182) — pending-image gate, drain/state proof and start.
+16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L182-L191) — pending-image gate, drain/state proof and start.
 17. <a id="source-17"></a> [Recipe tests](../../internal/firecracker/recipe_linux_test.go#L16) — all inputs, default isolation and retained media.
 18. <a id="source-18"></a> [Linux 7 recipe and gate](../../scripts/vm/firecracker/linux7.py#L50-L92) — `check_recipe`, `verify_bundled` at L65, `kernel`, `smoke` at L78 with no image selector and the checked digest; two object-directory builds via `--reproduce`; the guard in scripts/smoke/linux7.sh L6-L10 and its comparison at L26 through `smoke_expect_image_kernel` (common.sh L219, the image in the space's `vm.image`, decoded by scripts/smoke/space-image.go with yaml.v3), with `test_live_gate_refuses_a_space_that_boots_another_kernel` for a plain and a quoted path; verified at `fec8b391` and accompanying changes, the decoder at `76cd46c0` and accompanying changes.
 19. <a id="source-19"></a> [Runtime probe](../../scripts/smoke/linux7.sh#L28) — Landlock, controllers and telemetry before the full gate.

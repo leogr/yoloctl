@@ -220,13 +220,13 @@ Model-request fields verified on `e8308768` and accompanying changes.
 1. <a id="source-1"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings, strict schema parsing and `LoadBootstrap`.
 2. <a id="source-2"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L118) — native/host path construction.
 3. <a id="source-3"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L385) — `rootSpaceRefusal`, used by `newSpaceImportCmd` too, with `TestRootLeavesNothingBehind`; `createControllerSpace`: required default workdir and initial account (L396-L403), initialization seed (L482-L485); `saveControllerSeed` private write (L513-L523).
-4. <a id="source-4"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L31-L60) — host grants and narrow read-only catalog mounts.
+4. <a id="source-4"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L31-L69) — host grants and narrow read-only catalog mounts.
 5. <a id="source-5"></a> [internal/lima/template.go](../../internal/lima/template.go#L32) — template boot settings, Lima-selected backend/architecture.
 6. <a id="source-6"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L58) — box schema and validation.
 7. <a id="source-7"></a> [cmd/yoloctl/context.go](../../cmd/yoloctl/context.go#L14) — shared space selection.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L50-L111) — host/operator target and path selection, copy snapshots.
 9. <a id="source-9"></a> [internal/agentbox/workdir.go](../../internal/agentbox/workdir.go#L28) — workdir identity and canonicalization.
-10. <a id="source-10"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L848-L913) — grant classification and live bind checks.
+10. <a id="source-10"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L850-L915) — grant classification and live bind checks.
 11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L32-L69) — protected root rejection.
 12. <a id="source-12"></a> [cmd/yoloctl/agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L28) — copy merge and destination validation.
 13. <a id="source-13"></a> [internal/agentprofile/profile.go](../../internal/agentprofile/profile.go#L54) — adapter schema and lookup.
@@ -267,4 +267,4 @@ Model-request fields verified on `e8308768` and accompanying changes.
 47. <a id="source-47"></a> [Launch policy](../../cmd/yoloctl/session_identity.go#L58-L90) — `trackingForLaunch`, `untrackedArgv` in cmd/yoloctl/session_client.go and profile keys in internal/agentprofile/profile.go L153–184. Verified at `b2a4c8191` and accompanying changes.
 48. <a id="source-48"></a> [Edited binds](../../cmd/yoloctl/box_edit_binds.go#L1) — `resolveEditedWorkdir` (called by `editThroughController`), `settleEditedBinds` (called by `runControllerDocument` and `runEdit`); `Workdir.Unresolved` in internal/agentbox/workdir.go; `ValidateBindTarget` in internal/agentbox/mount.go, called also by `buildAgentboxConfig` and `applySetOptions`; `generatedStateMount` knows the folder of the removed Gemini agent; box_edit_binds_test.go, bind_at_state_folder_test.go. Verified at `4870cc3db` and accompanying changes.
 49. <a id="source-49"></a> [Box ports](../../internal/agentbox/port_binding.go#L1) — `CheckPortBindings`; `checkEditedPorts` (agentbox_reconcile.go), `buildTemplatePreview` (box_template.go), `warnSkippedDevcontainerPorts` (agentbox.go) and `Parse` in internal/devcontainer; tests in port_binding_test.go and cmd/yoloctl/agentbox_ports_test.go.
-50. <a id="source-50"></a> [Folders opened first](../../cmd/yoloctl/space.go#L863-L913) — `requireBindGrant`, `requireBoxFolders`, called by `validateAgentboxRuntime` (agentbox.go) and `runRebuild` (agentbox_reconcile.go); `canonicalizeUserMountSources` (agentstate.go) for the saving commands; box_folders_test.go.
+50. <a id="source-50"></a> [Folders opened first](../../cmd/yoloctl/space.go#L865-L915) — `requireBindGrant`, `requireBoxFolders`, called by `validateAgentboxRuntime` (agentbox.go) and `runRebuild` (agentbox_reconcile.go); `canonicalizeUserMountSources` (agentstate.go) for the saving commands; box_folders_test.go.

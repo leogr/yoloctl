@@ -28,7 +28,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
+// shareMounts gives the saved shares their places, once none of them lies in
+// yoloctl's own storage.
+func shareMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 	var mounts []vmhost.Mount
 	identity := &spaceconfig.Config{AccountDiskID: boot.DiskID}
 	for _, m := range boot.Mounts {
@@ -37,7 +39,14 @@ func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 		}
 		mounts = append(mounts, vmhost.Mount{Location: m.Source, Writable: m.Writable})
 	}
-	mounts = placeShares(mounts)
+	return placeShares(mounts), nil
+}
+
+func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
+	mounts, err := shareMounts(boot)
+	if err != nil {
+		return nil, err
+	}
 	root, err := layout.ConfigRoot()
 	if err != nil {
 		return nil, err
@@ -290,6 +299,11 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 			return err
 		}
 	}
+	if !running {
+		if err := checkSharedFolders(ctx, boot); err != nil {
+			return err
+		}
+	}
 	if running && boot.Bundle != "" {
 		if boot.Bundle == identity && !update {
 			// A healthy matching controller needs no rewrites or restart.
@@ -428,7 +442,10 @@ func bootConfiguredVM(ctx context.Context, boot *spaceconfig.Bootstrap, vm contr
 	if err := applySpaceBootResources(ctx, boot, vm); err != nil {
 		return err
 	}
-	if err := prepareBootFolders(boot, mounts); err != nil {
+	if err := checkSharedFolders(onlyLookAtFolders(ctx), boot); err != nil {
+		return err
+	}
+	if err := openBootFolders(boot, mounts); err != nil {
 		return err
 	}
 	return startSpaceVM(ctx, boot, vm)

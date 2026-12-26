@@ -177,7 +177,7 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 	if restoreBeforeStart {
 		defer restoreVMState()
 	}
-	if err := startControllerSpace(cmd.Context(), boot, false, nil, cmd.ErrOrStderr()); err != nil {
+	if err := startControllerSpace(askAboutFolders(cmd), boot, false, nil, cmd.ErrOrStderr()); err != nil {
 		return err
 	}
 	if !restoreBeforeStart {

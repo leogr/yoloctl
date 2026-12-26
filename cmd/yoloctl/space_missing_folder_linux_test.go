@@ -22,6 +22,7 @@ import (
 	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/internal/vmshare"
 	"github.com/leogr/yoloctl/internal/vmwire"
+	"github.com/spf13/cobra"
 )
 
 var errReachedBoot = errors.New("every share is open, the VM boots")
@@ -99,10 +100,11 @@ func newMissingFolderSpace(t *testing.T) *missingFolderSpace {
 	lookup := func(context.Context, string) (vmapi.Instance, bool, error) {
 		return vmapi.Instance{Name: s.boot.Name, Status: "Stopped"}, s.deleted == 0, nil
 	}
-	oldVM, oldDeploy, oldSpace, oldFind, oldDelete := newDeploymentVM, lookupDeploymentVM, controllerSpaceLookup, spaceDestroyFindInstance, spaceDestroyDelete
+	oldVM, oldDeploy, oldSpace, oldFind, oldDelete, oldTerminal := newDeploymentVM, lookupDeploymentVM, controllerSpaceLookup, spaceDestroyFindInstance, spaceDestroyDelete, spaceUpgradeVMInteractive
 	t.Cleanup(func() {
-		newDeploymentVM, lookupDeploymentVM, controllerSpaceLookup, spaceDestroyFindInstance, spaceDestroyDelete = oldVM, oldDeploy, oldSpace, oldFind, oldDelete
+		newDeploymentVM, lookupDeploymentVM, controllerSpaceLookup, spaceDestroyFindInstance, spaceDestroyDelete, spaceUpgradeVMInteractive = oldVM, oldDeploy, oldSpace, oldFind, oldDelete, oldTerminal
 	})
+	spaceUpgradeVMInteractive = func(*cobra.Command) bool { return true }
 	newDeploymentVM = func() controllerDeploymentVM { return s.vm }
 	lookupDeploymentVM, controllerSpaceLookup, spaceDestroyFindInstance = lookup, lookup, lookup
 	spaceDestroyDelete = func(context.Context, string, bool) error { s.deleted++; return nil }
@@ -123,9 +125,11 @@ func (s *missingFolderSpace) selectUpdate(t *testing.T) {
 	}
 }
 
+// run answers yes to the question about the folder.
 func (s *missingFolderSpace) run(t *testing.T, args ...string) error {
 	t.Helper()
 	cmd := newClientRootCmd()
+	cmd.SetIn(strings.NewReader("y\n"))
 	cmd.SetArgs(append([]string{"space", args[0], s.boot.Name}, args[1:]...))
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
@@ -141,8 +145,8 @@ func (s *missingFolderSpace) saved(t *testing.T) *spaceconfig.Bootstrap {
 	return boot
 }
 
-// The space gets its folder back, empty. When that isn't possible, nothing is
-// deleted and nothing started.
+// With a yes the space gets its folder back, empty. When that isn't possible,
+// nothing is deleted and nothing started.
 func TestSpaceWithAMissingFolder(t *testing.T) {
 	for _, command := range []string{"start", "recreate", "recreate --vm-image", "recreate --rollback-vm-image"} {
 		for _, creatable := range []bool{true, false} {

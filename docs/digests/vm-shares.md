@@ -97,8 +97,8 @@ start it with `yoloctl space start SPACE --update-controller`.
 16. <a id="source-16"></a> [macOS unit/race verification](../../scripts/check-vmshare-macos.sh#L1) — umask matrix and recorded toolchain/architecture; no mounted-filesystem qualification.
 17. <a id="source-17"></a> [Share transport](../../internal/vmguest/share_linux.go#L1) — `startShareTransport`, `blockingCopy`, `awaitShare`; share_linux_test.go.
 18. <a id="source-18"></a> [Host inactivity watch](../../internal/firecracker/boot_activity_linux.go#L41) — `bootActivity.observe`.
-19. <a id="source-19"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L31).
-20. <a id="source-20"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L45).
+19. <a id="source-19"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L45).
+20. <a id="source-20"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L54).
 21. <a id="source-21"></a> [Rename operands](../../internal/vmshare/namespace.go#L87-L99) — `Share.rename` serves `Rename` and `POSIXRename` in share.go. See `TestRenameTrailingSlash` in namespace_test.go.
 22. <a id="source-22"></a> [Directory modes](../../internal/vmshare/share.go#L176-L198) — `chmodMode` and `fileHandle.SetStat`, also `Share.SetStat` and `Share.Mkdir` below. See `TestSFTPStickyDirectory` in protocol_test.go.
 23. <a id="source-23"></a> [Open flags](../../internal/vmshare/share.go#L87-L131) — `Share.Open` separates write access from creation. See `TestSFTPReadWithCreate` and `TestV2AllReadOnlyPathsRejectMutation` in validation_test.go.

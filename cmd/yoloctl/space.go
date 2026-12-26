@@ -609,11 +609,13 @@ func newSpaceStartCmd() *cobra.Command {
 		Long: `Boots the space's VM, first refreshing its host grants from
 the space config (so a grant added since the last boot takes effect). If the
 VM is missing but its bootstrap and data disk remain, it is recreated from
-space.yaml. The controller must match this CLI build; select a new build
-explicitly with --update-controller. Agent sessions started by the previous
-build keep running, but this build cannot attach to them; after the update,
-start lists those boxes and offers to restart them (default No; scripts only
-get the commands, --restart-sessions restarts without asking).
+space.yaml. If a shared folder is missing on this computer, start asks
+before it creates it again, empty; without a yes the space stays off. The
+controller must match this CLI build; select a new build explicitly with
+--update-controller. Agent sessions started by the previous build keep
+running, but this build cannot attach to them; after the update, start lists
+those boxes and offers to restart them (default No; scripts only get the
+commands, --restart-sessions restarts without asking).
 Restart ends the old agent process and tries to start a session using the box’s
 agent session default. A restarted session_command workload is started again.
 Box and account commands require a running VM.`,
@@ -984,7 +986,8 @@ func newSpaceRecreateCmd() *cobra.Command {
 VM from its host bootstrap, and reattaches the preserved data disk. Accounts,
 conversations, box settings and host workdirs stay. Running sessions stop.
 Ephemeral workdirs, images and files stored only in containers are lost. Start
-boxes explicitly afterward. --force skips confirmation.`,
+boxes explicitly afterward. --force skips confirmation, but a missing shared
+folder is still asked about.`,
 		Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			name, err := resolveSpacePositional(args)
 			if err != nil {

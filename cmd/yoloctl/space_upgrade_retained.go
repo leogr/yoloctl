@@ -88,13 +88,16 @@ func prepareRetainedUpgradeVMFor(cmd *cobra.Command, offered *spaceconfig.Bootst
 			return nil, false, asUserError(errors.New(inst.StatusDetail))
 		}
 	case "Stopped":
-		cliNotice(logging.Host, starting, boot.Name)
-		if reader, _ := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader); reader != nil {
-			reader.started = true
-		}
 		vm := newDeploymentVM()
 		if err := vm.RequireAccountDisk(ctx, boot.Name, boot.DiskID); err != nil {
 			return nil, false, err
+		}
+		if err := checkSharedFolders(askAboutFolders(cmd), boot); err != nil {
+			return nil, false, err
+		}
+		cliNotice(logging.Host, starting, boot.Name)
+		if reader, _ := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader); reader != nil {
+			reader.started = true
 		}
 		mounts, err := controllerMounts(boot)
 		if err != nil {

@@ -206,7 +206,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					}
 					reader.closeOn(boot)
 				}
-				if err := startControllerSpace(cmd.Context(), boot, update, seed, cmd.ErrOrStderr()); err != nil {
+				if err := startControllerSpace(askAboutFolders(cmd), boot, update, seed, cmd.ErrOrStderr()); err != nil {
 					var mismatch *spaceVMCompatibilityError
 					if !errors.As(err, &mismatch) {
 						return err
@@ -304,7 +304,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					if err := vmhost.New().RequireAccountDisk(cmd.Context(), space, boot.DiskID); err != nil {
 						return err
 					}
-					if err := requireReplacementMounts(boot); err != nil {
+					if err := requireReplacementMounts(askAboutFolders(cmd), boot); err != nil {
 						return err
 					}
 				}

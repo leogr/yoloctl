@@ -223,14 +223,14 @@ this test seam does not change server authorization. [19](#source-19)
 34. <a id="source-34"></a> [Worker log pipe](../../internal/controller/worker.go#L83) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
 35. <a id="source-35"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
 
-36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L459) — `controllerReadyTimeout`, `waitControllerReady`.
+36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L476) — `controllerReadyTimeout`, `waitControllerReady`.
 37. <a id="source-37"></a> [Snapshot loader](../../internal/catalogsnapshot/catalog.go#L14-L46) — `Use`, `Loader`; `executeControllerWorker` selects the private copy before dispatch.
 38. <a id="source-38"></a> [Capability consumers](../../internal/capabilities/capabilities.go#L464-L553) — `CatalogNetworkBinaries`, `EffectiveSet.Add`, `Capabilities`, `Effective`; reader check in `cmd/yoloctl/catalog_snapshot_consumers_test.go`.
 39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 40. <a id="source-40"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
 41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L453) — `callControllerTerminal`.
-42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L122-L141) — `checkControllerSpace`.
+42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L131-L150) — `checkControllerSpace`.
 43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L385-L461) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L189–L210), `drainSource` (L492–L533), `pollableDup` (L557–L575).
 44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L351-L385) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).
 45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.

@@ -10,6 +10,17 @@ anything else at the computer's path. So whatever reads a shared file there asks
 for its place: the opening below, a box's role file, its `devcontainer.json`,
 Follow with chat links, and an operator's Tab. [8](#source-8) [9](#source-9)
 
+[FACT] A command that starts or restarts a space first looks at every saved
+share on the computer. The name itself must be a real folder: a file or a symlink
+there ends the command, and symlinks above it are followed. Missing folders are
+made again, empty, only after one yes for all of them, at a terminal on stdin and
+stderr. `--yes` and `--force` don't answer it. Without a yes nothing is made. The
+folders ask for mode 0755 on Firecracker and 0750 on Lima. The question comes
+before the VM is configured, and in a running space before it is drained or its VM
+removed. `space mount` asks about the shares that stay. After that, and at every
+boot, the look only names what is missing. A space that isn't restarted is not
+asked. [10](#source-10)
+
 [FACT] yoloctl opens a host workdir and every further bind itself, in the VM,
 once and with `openat2` below the opened root of its share. A relative symlink
 that stays inside the share is followed. An absolute symlink and one that leads
@@ -81,9 +92,10 @@ skips.
 1. <a id="source-1"></a> [Places and messages](../../internal/container/places.go#L1) — `Place`, `recordedPlace`, `withPlaces`, `OutlivesClient`, `FolderError`, `RefuseFolder`.
 2. <a id="source-2"></a> [Opening, mounting, clearing](../../internal/container/places_linux.go#L1) — `openShare`, `isMounted`, `openFolder`, `mountPlaces`, `mountOpened`, `clearPlaces`; `GrantFor` in internal/spaceconfig/spaceconfig.go.
 3. <a id="source-3"></a> [Container client](../../internal/container/container.go#L1) — `createOrRun`, `Start`, `inspectEntry.details`; `Mount.Opened` is set by `buildMounts` in internal/agentbox/live.go.
-4. <a id="source-4"></a> [Asked first](../../cmd/yoloctl/space.go#L893-L913) — `requireBoxFolders`; `resolveHostWorkdir` in agentbox.go calls `makeFolder`, for an edit from `runControllerDocument` in controller_documents.go; `IsUserError` in errors.go.
+4. <a id="source-4"></a> [Asked first](../../cmd/yoloctl/space.go#L895-L915) — `requireBoxFolders`; `resolveHostWorkdir` in agentbox.go calls `makeFolder`, for an edit from `runControllerDocument` in controller_documents.go; `IsUserError` in errors.go.
 5. <a id="source-5"></a> [Copy](../../internal/container/copy.go#L1) — `CopyArchive`; `MountAt` in places.go, `withOwnMounts` and `onOwnThread` in places_linux.go.
 6. <a id="source-6"></a> [Real mounts](../../internal/container/places_mount_linux_test.go#L1) — `TestPlacesWithRealMounts`; the rest in places_test.go, places_linux_test.go and cmd/yoloctl/box_folders_test.go.
 7. <a id="source-7"></a> [Upgrade](../../cmd/yoloctl/space_upgrade.go#L628-L637) — `runSpaceUpgrade`, with `FolderRemedy` in internal/controller/client.go, `outcomeRemedy` in legacy_runtime.go and `finishMissingBoxWorker` in controller_internal.go; `migrateChatData` and `applyChatDataUpgrade` in controller_chat_data_upgrade.go.
 8. <a id="source-8"></a> [A share's place](../../internal/vmapi/place.go#L1) — `SharePlace`, `GuestPath`; `placeShares` in cmd/yoloctl/space.go gives it to both VM drivers.
 9. <a id="source-9"></a> [Readers](../../cmd/yoloctl/share_place_test.go#L1) — `workdirDevcontainer` in agentbox.go, `operatorPaths` in controller_completion.go, `SelectRole` in internal/agentbox/role.go, `guestOpen` and `ReadSharedDir` in internal/followview/guest.go.
+10. <a id="source-10"></a> [Shares before a start](../../cmd/yoloctl/shared_folders.go#L1) — `checkSharedFolders`, `askAboutFolders`, `onlyLookAtFolders`; called in controller_deploy.go, controller_lifecycle.go, controller_mounts.go, space_archive.go, space_image_update.go and space_upgrade_retained.go; shared_folders_test.go.

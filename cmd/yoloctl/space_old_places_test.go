@@ -151,7 +151,7 @@ func (s *oldPlacesSpace) replaceImage(cmd *cobra.Command, boot *spaceconfig.Boot
 	if err != nil {
 		return err
 	}
-	return replaceSpaceImage(cmd.Context(), boot, "", false, bundle, io.Discard, imageUpdateOps{
+	return replaceSpaceImage(askAboutFolders(cmd), boot, "", false, bundle, io.Discard, imageUpdateOps{
 		resolve: func(context.Context, string, string) (string, error) { return defaultInstallImage() },
 		remove:  func(context.Context, string, io.Writer) error { return s.removeVM() },
 		start: func(ctx context.Context, boot *spaceconfig.Bootstrap, errw io.Writer) error {

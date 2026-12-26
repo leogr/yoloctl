@@ -90,7 +90,7 @@ func controllerMountChange(action string) func(*cobra.Command, []string) error {
 			return err
 		}
 		validation := controller.Request{ID: rand.Text(), Method: "space.validate-grants", Space: space, Dash: -1, Payload: payload}
-		if err := callHostController(cmd.Context(), boot, validation, controller.ClientIO{Out: io.Discard, Err: cmd.ErrOrStderr()}); err != nil {
+		if err := callControllerView(cmd.Context(), boot, validation, controller.ClientIO{Out: io.Discard, Err: cmd.ErrOrStderr()}); err != nil {
 			return err
 		}
 		yes, _ := cmd.Flags().GetBool("yes")
@@ -102,6 +102,14 @@ func controllerMountChange(action string) func(*cobra.Command, []string) error {
 			if !ok {
 				return asUserError(errors.New("mount change declined; nothing changed"))
 			}
+		}
+		// The folder that is named now is made below, or needed no more.
+		kept := *boot
+		kept.Mounts = slices.DeleteFunc(slices.Clone(boot.Mounts), func(m spaceconfig.Mount) bool {
+			return !slices.ContainsFunc(next.Mounts, func(n spaceconfig.Mount) bool { return n.Source == m.Source })
+		})
+		if err := checkSharedFolders(askAboutFolders(cmd), &kept); err != nil {
+			return err
 		}
 		if err := controllerControl(cmd.Context(), boot, "control.drain", cmd.ErrOrStderr()); err != nil {
 			return err
@@ -158,7 +166,7 @@ func controllerSpaceShell(cmd *cobra.Command, args []string) error {
 		} else if !found {
 			return errors.New("space VM is missing; run space start explicitly")
 		}
-		if err := startControllerSpace(cmd.Context(), boot, false, nil, cmd.ErrOrStderr()); err != nil {
+		if err := startControllerSpace(askAboutFolders(cmd), boot, false, nil, cmd.ErrOrStderr()); err != nil {
 			return err
 		}
 		release()

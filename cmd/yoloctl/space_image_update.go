@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
@@ -41,7 +40,7 @@ func recreateSpaceImage(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
 		return errors.New("--vm-image requires a prepared image directory")
 	}
 	rollback, _ := cmd.Flags().GetBool("rollback-vm-image")
-	err = replaceSpaceImage(cmd.Context(), boot, source, rollback, bundle, cmd.ErrOrStderr(), imageUpdateOps{
+	err = replaceSpaceImage(askAboutFolders(cmd), boot, source, rollback, bundle, cmd.ErrOrStderr(), imageUpdateOps{
 		resolve: vmhost.ResolveImage,
 		remove:  deleteSpaceRuntime,
 		start: func(ctx context.Context, b *spaceconfig.Bootstrap, errw io.Writer) error {
@@ -90,17 +89,17 @@ func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source 
 	if err != nil {
 		return fmt.Errorf("verify replacement VM image (existing VM unchanged): %w", err)
 	}
-	if err := verifyChatDataBeforeVMRemoval(ctx, boot, errw); err != nil {
-		return err
-	}
 	if u != nil && !rollback && target != u.Target {
 		return errors.New("pending VM image identity changed; refusing replacement")
 	}
 	// A selected retry deletes no VM, and its new one may already run.
 	if u == nil || rollback || u.Phase == "prepared" {
-		if err := requireReplacementMounts(boot); err != nil {
+		if err := requireReplacementMounts(ctx, boot); err != nil {
 			return err
 		}
+	}
+	if err := verifyChatDataBeforeVMRemoval(ctx, boot, errw); err != nil {
+		return err
 	}
 	if u == nil || rollback {
 		u = &spaceconfig.VMImageUpdate{Previous: boot.VM.Image, Target: target, Bundle: bundle, Phase: "prepared"}
@@ -116,6 +115,7 @@ func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source 
 		if err := op.remove(ctx, boot.Name, errw); err != nil {
 			return fmt.Errorf("VM image update pending: %w", err)
 		}
+		ctx = onlyLookAtFolders(ctx)
 		boot.VM.Image = u.Target
 		u.Phase = "selected"
 		if err := op.save(boot); err != nil {
@@ -137,31 +137,26 @@ func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source 
 	return nil
 }
 
-// requireReplacementMounts runs right before a VM is deleted, after every other
-// check: without one of its folders the replacement can't boot.
-func requireReplacementMounts(boot *spaceconfig.Bootstrap) error {
+// requireReplacementMounts runs before a space is closed to delete its VM:
+// without one of its folders the replacement can't boot.
+func requireReplacementMounts(ctx context.Context, boot *spaceconfig.Bootstrap) error {
+	if err := checkSharedFolders(ctx, boot); err != nil {
+		return err
+	}
 	mounts, err := controllerMounts(boot)
 	if err != nil {
 		return err
 	}
-	return prepareBootFolders(boot, mounts)
+	return openBootFolders(boot, mounts)
 }
 
-// prepareBootFolders opens every folder as the Firecracker VM helper will. A
-// missing one is created again, empty; Lima does that itself.
-func prepareBootFolders(boot *spaceconfig.Bootstrap, mounts []vmhost.Mount) error {
+// openBootFolders opens every folder as the Firecracker VM helper will.
+func openBootFolders(boot *spaceconfig.Bootstrap, mounts []vmhost.Mount) error {
 	if boot.VM.Backend != "firecracker" {
 		return nil
 	}
 	for _, m := range mounts {
 		share, err := vmshare.Open(m.Location, m.Writable)
-		if errors.Is(err, os.ErrNotExist) {
-			if err := os.MkdirAll(m.Location, 0o755); err != nil {
-				return err
-			}
-			cliNotice(logging.Host, "created %s", m.Location)
-			share, err = vmshare.Open(m.Location, m.Writable)
-		}
 		if err != nil {
 			return err
 		}

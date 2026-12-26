@@ -79,7 +79,7 @@ boxes change only through an explicit rebuild/recreate.
 7. <a id="source-7"></a> [Real-input check](../../internal/firecracker/assemble_linux_test.go#L125) — `verifyImageContents` from `TestPortableImageAssembly`.
 8. <a id="source-8"></a> [Lima provisioning](../../assets/lima/yoloctl.yaml.tmpl#L98-L125) — minimum CA release, upgrade and failure.
 9. <a id="source-9"></a> [Provisioning tests](../../internal/lima/provision_test.go#L125) — `TestCACertificatesProvisioningUpgrade`.
-10. <a id="source-10"></a> [Lima templates](../../cmd/yoloctl/space.go#L705-L739) — create-time template; a missing instance is created at L775-L784.
+10. <a id="source-10"></a> [Lima templates](../../cmd/yoloctl/space.go#L707-L741) — create-time template; a missing instance is created at L775-L784.
 11. <a id="source-11"></a> [nerdctl v2.4.5 release](https://github.com/containerd/nerdctl/releases/tag/v2.4.5) — archive inventory and included tool versions; `go version -m` on the pinned binary members.
 12. <a id="source-12"></a> [Guest containerd configuration](../../internal/firecracker/assemble_linux.go#L796).
 13. <a id="source-13"></a> [Guest BuildKit configuration](../../internal/vmguest/buildkit_linux.go#L24).
