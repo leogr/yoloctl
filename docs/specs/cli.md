@@ -242,6 +242,11 @@ boxes without recreation drift stay running. Explicit declines keep a
 successful exit when everything else completes. Unresolved actions and
 failures return nonzero. Completion accepts running or stopped configured spaces. [36](#source-36)
 
+[FACT] When the VM still has the shares at the computer's paths, upgrade first
+asks once, default No, for a new VM. Boxes are started by hand afterwards.
+Without a yes, and for `space start --update-controller`, the command ends with an
+error that names the upgrade, and nothing has changed. [36](#source-36)
+
 [FACT] Host-only `space set SPACE --memory auto|SIZE --cpus N` and
 `space edit SPACE` change VM RAM/CPU settings only while the VM is verified
 stopped. Omitted set flags retain their saved values; `auto` recomputes concrete

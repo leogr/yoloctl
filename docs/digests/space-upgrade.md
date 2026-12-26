@@ -27,6 +27,17 @@ It selects the invoking build, with the existing VM compatibility, separate VM
 recreation consent and controller startup checks. The host lifecycle lock is
 released before box planning, prompts or requests. [1](#source-1) [6](#source-6)
 
+[FACT] An older yoloctl put the shares at their paths on the computer: in the VM's
+saved settings (Lima's `lima.yaml`, Firecracker's specification) such a mount has
+no mount point, or one equal to its location. This build gives them
+[places of their own](folder-mounts.md). So upgrade first offers a new VM, with the
+question and the replacement of the VM compatibility repair. No second VM question
+follows. Any end but a yes leaves the space as it was, with a nonzero result.
+`space start --update-controller` ends with the same sentence before it starts or
+selects anything. After a yes a stopped VM boots once more with the shares at the
+old places, for the chat check: its controller and containers need them there. An
+unfinished VM image update is named first, as for every command. [59](#source-59)
+
 [FACT] After the VM compatibility check and before the controller update,
 upgrade compares the VM with this build using install advice's read-only
 selections. A Firecracker VM matches when its recorded image is this build's
@@ -350,12 +361,12 @@ history are kept. [18](#source-18) [19](#source-19)
 22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L125-L136). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.
 23. <a id="source-23"></a> [Chat service readiness](../../cmd/yoloctl/space_chat_data_upgrade.go#L448-L487) — `applySpaceChatDataUpgrade` and `TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant`.
 24. <a id="source-24"></a> [Runtime recreation advice](../../cmd/yoloctl/session_remedy.go#L193-L272) — `collectBoxDriftView` carries a verified older runtime record into the existing recreate action.
-25. <a id="source-25"></a> [Retained boot](../../cmd/yoloctl/space_upgrade_retained.go#L49-L148) — `prepareRetainedUpgradeVM`, `deployRetainedUpgradeController`; `retainedCompanionDiffers` with `TestSpaceUpgradeNamesTheWayOutOfAnEarlierInterruption`.
-26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L179-L202) — `hostControllerLifecycle`.
+25. <a id="source-25"></a> [Retained boot](../../cmd/yoloctl/space_upgrade_retained.go#L50-L159) — `prepareRetainedUpgradeVM`, `deployRetainedUpgradeController`; `retainedCompanionDiffers` with `TestSpaceUpgradeNamesTheWayOutOfAnEarlierInterruption`.
+26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L185-L208) — `hostControllerLifecycle`.
 27. <a id="source-27"></a> [Deferred outcome](../../cmd/yoloctl/cli_logging.go#L150-L179) — `cliOperation`.
 28. <a id="source-28"></a> [Diagnostic rule](../../cmd/yoloctl/controller_lima_stderr.go#L43-L50) — `withSpaceUpgradeDiagnostics`.
 29. <a id="source-29"></a> [Lima pipe](../../internal/lima/stderr.go#L129-L163) — `AttachFilteredStderrContext`, `AttachDiagnosticStderr`.
-30. <a id="source-30"></a> [Connection recovery](../../cmd/yoloctl/space_upgrade_retained.go#L207-L270) — `spaceUpgradeRequestError`, `spaceUpgradeConnectionError`, `observeSpaceUpgradeFailure`.
+30. <a id="source-30"></a> [Connection recovery](../../cmd/yoloctl/space_upgrade_retained.go#L218-L281) — `spaceUpgradeRequestError`, `spaceUpgradeConnectionError`, `observeSpaceUpgradeFailure`.
 31. <a id="source-31"></a> [Request boundary](../../internal/controller/client.go#L176-L227) — `Call`.
 32. <a id="source-32"></a> [Same-disk observation](../../cmd/yoloctl/view_space_status.go#L63-L76) — `lookupSpaceStateOnDisk`.
 33. <a id="source-33"></a> [Receipt creation during admission](../../internal/controller/server.go#L273-L289).
@@ -389,3 +400,4 @@ history are kept. [18](#source-18) [19](#source-19)
 56. <a id="source-56"></a> [Custom file check](../../cmd/yoloctl/space_upgrade_declarations.go#L131-L192) — `checkUpgradeCatalogs`, `loadUpgradeFeatures` and `upgradeFileRepair`, called first by the host upgrade in `cmd/yoloctl/controller_lifecycle.go:L117`. See `TestSpaceUpgradeRefusesUnusableCustomFilesFirst` and `TestSpaceUpgradeNamesCustomAgentsLast`.
 57. <a id="source-57"></a> [Agents not started](../../cmd/yoloctl/controller_chat_data_upgrade.go#L70-L214) — `runChatDataUpgradeLocked` and `migrateChatData` collect them; `runSpaceUpgrade` lists them. See `TestChatDataUpgradeContinuesAfterOneAgentCannotStart` and `TestSpaceUpgradeListsMigratedAgentThatDidNotStart`.
 58. <a id="source-58"></a> [Member block and maintenance advice](../../cmd/yoloctl/space_upgrade_member_block.go#L20-L100) — `findUpgradeMemberBlock`, `selectedProgram`, `memberBlockError` and `maintenanceAdvice`, used by `readRetainedChatInventory` and `retainedChatReadError`; the controller's words are `InMaintenance` in internal/controller/older_drain.go. See `TestSpaceUpgradeMemberBlockNamesTheBuildOfTheSpace`, `TestSpaceUpgradeMemberBlockRevokesTheMemberItNames`, `TestSpaceUpgradeSaysTheMemberBlockOfTheVM`, `TestSpaceUpgradeNamesTheWayOutOfMaintenance` and `TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval`. Verified on `4870cc3db` and accompanying changes.
+59. <a id="source-59"></a> [Shares at old places](../../cmd/yoloctl/space_vm_compatibility.go#L36-L61) — `sharesAtOldPlaces`, `renewVMAtOldPlaces`, `offerSpaceVMRecreate`; `InstanceMounts` in internal/vm/vm.go; `prepareRetainedUpgradeVMFor` in space_upgrade_retained.go. Tests in space_old_places_test.go.

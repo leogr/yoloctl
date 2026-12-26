@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -98,6 +99,16 @@ func prepareRetainedUpgradeVMFor(cmd *cobra.Command, offered *spaceconfig.Bootst
 		mounts, err := controllerMounts(boot)
 		if err != nil {
 			return nil, false, err
+		}
+		if old, err := sharesAtOldPlaces(boot.Name); err != nil {
+			return nil, false, err
+		} else if old {
+			// The space's own controller and containers still need the shares there.
+			for i := range mounts {
+				if slices.ContainsFunc(boot.Mounts, func(m spaceconfig.Mount) bool { return m.Source == mounts[i].Location }) {
+					mounts[i].MountPoint = ""
+				}
+			}
 		}
 		if err := bootExistingVM(ctx, boot, vm, mounts, false); err != nil {
 			return nil, false, fmt.Errorf("start retained VM to check chat data: %w", err)

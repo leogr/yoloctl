@@ -192,6 +192,15 @@ func (d Driver) Create(ctx context.Context, name string, spec vmapi.Spec) error 
 	return nil
 }
 
+func (d Driver) Mounts(name string) ([]vmapi.Mount, error) {
+	dir, e := d.InstanceDir(name)
+	if e != nil {
+		return nil, e
+	}
+	c, e := ReadConfig(dir)
+	return c.Spec.Mounts, e
+}
+
 func (d Driver) SetMounts(name string, m []vmapi.Mount) error {
 	dir, e := d.InstanceDir(name)
 	if e != nil {

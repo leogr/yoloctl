@@ -208,7 +208,7 @@ earlier. [32](#source-32)
 28. <a id="source-28"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `space_vm_compatibility.go`, `internal/lima/openshell_compatibility.go`, Lima template marker (sol lima-vm-preflight tree `84a754b7`; nftables package and marker v2 from lima-nft-package tree `f018d8b8`).
 29. <a id="source-29"></a> [Init link](../../Makefile#L148-L153) — `build-vm-init` with `-buildid=`; `TestBoxOnlyAssetEditKeepsVMImageIdentity` in `internal/firecracker/init_identity_linux_test.go`.
 30. <a id="source-30"></a> [Lima hostname provisioning](../../assets/lima/yoloctl.yaml.tmpl#L49-L74) — `add_local_hostname`.
-31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L142-L173) — `SetInstanceMounts` preserves provisioning.
+31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L170-L201) — `SetInstanceMounts` preserves provisioning.
 32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L130) — both guest invocations, context errors and bounded stderr.
 33. <a id="source-33"></a> [VM pins](../../assets/vm/firecracker/pins.json#L10-L13) — `nerdctl.tgz` URL and digest.
 34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L732) — remaps the archive without `bin/buildg`.

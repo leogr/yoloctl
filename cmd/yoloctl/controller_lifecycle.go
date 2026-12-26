@@ -133,7 +133,13 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				if err := validateInstancePaths(boot.VM.Backend, space); err != nil {
 					return asUserError(err)
 				}
-				repaired, err := prepareCommandVMCompatibility(cmd, space)
+				repaired := false
+				if update && boot.ImageUpdate == nil {
+					repaired, err = renewVMAtOldPlaces(cmd, boot)
+				}
+				if err == nil && !repaired {
+					repaired, err = prepareCommandVMCompatibility(cmd, space)
+				}
 				if err != nil {
 					return err
 				}

@@ -64,7 +64,8 @@ After the move of its chat data the message also names the box's start.
 
 [FACT] The container's record names the place. `Inspect` returns the folder from
 the labels, so drift, `box show`, `box inspect` and an operator's paths see no
-difference. [3](#source-3)
+difference. A container of an older build binds the computer's paths; it goes with
+its VM, which `space upgrade` replaces. [3](#source-3)
 
 [FACT] `nerdctl cp` reads a bind at its recorded source. `CopyArchive` therefore
 mounts the box's folders in a mount namespace of its own and runs the engine
