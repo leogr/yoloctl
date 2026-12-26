@@ -122,7 +122,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L79-L99) — Codex resume declaration.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
 6. <a id="source-6"></a> [session_model.go](../../cmd/yoloctl/session_model.go#L34-L137) — `resolveLaunchModel`, `openCodeComparable` and `modelNotice`.
-7. <a id="source-7"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1035-L1074) — `untrackedArgv`.
+7. <a id="source-7"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1039-L1078) — `untrackedArgv`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats`.
 9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L198-L233) — `buildInspectModelResolution`, `inspectModelObservation`, `buildInspectReport` (cmd/yoloctl/agentbox_inspect.go L538-L558) and `LiveLaunch` (internal/agentsession/status.go L282, holder proof L631-L671). Verified at `821c3af0d2fa`.
 10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L275-L415) — `trackedLaunch.launch` and `verifiedAgyCarry` at L525.
@@ -142,7 +142,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 24. <a id="source-24"></a> [Launch rendering and catalog selection](../../internal/agentbox/codex_projection.go#L618-L769) — `RepublishCodexProjection`, `CodexProjectionReason`, `PublishCodexUpdate` and `RestoreCodexUpdate`.
 25. <a id="source-25"></a> [session_pi_observe.go](../../cmd/yoloctl/session_pi_observe.go#L41-L70) — `piRecipeLaunchShell` and `piRecipeArgv`.
 26. <a id="source-26"></a> [OpenCode default model](../../cmd/yoloctl/opencode_launch.go#L157-L189) — `openCodeModelProfile` and `literalOpenCodeConfigString`, called by `resolveLaunchModel`; `TestOpenCodeRequestIsOnlyInTheConfiguration` and `TestOpenCodeProfileKeepsItsOwnModel` in cmd/yoloctl/opencode_test.go. Verified on tree `20012a22035f2d59e9a2ef5f3a59785b12a56c26` with these changes.
-27. <a id="source-27"></a> [Change publication](../../cmd/yoloctl/agentbox_reconcile.go#L1091-L1124) — `applyBoxChange` and `savedModelNotice` in session_model.go.
+27. <a id="source-27"></a> [Change publication](../../cmd/yoloctl/agentbox_reconcile.go#L1095-L1128) — `applyBoxChange` and `savedModelNotice` in session_model.go.
 28. <a id="source-28"></a> [agy account models](../../internal/modelcatalog/agy.go#L81-L130) — `AgyCatalog.Table` and `Resolve`.
 29. <a id="source-29"></a> [Common lookup](../../internal/modelcatalog/lookup.go#L18-L135) — `Resolve`, `Report` and `Display`.
 30. <a id="source-30"></a> [Offline Pi capture](../../internal/modelcatalog/pi.go#L49-L190) — `PiFiles`, `NormalizePi`, `CapturePi` and `Registry.Pi`.
@@ -159,7 +159,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 39. <a id="source-39"></a> [OpenCode new-conversation model](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/tui/src/context/local.tsx#L190-L236) — the agent's own valid model before the configured default, and that before recent choices.
 40. <a id="source-40"></a> [OpenCode inline configuration](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/config.ts#L349-L360) — `OPENCODE_CONFIG_CONTENT` passes through variable substitution before parsing.
 41. <a id="source-41"></a> [Provider check](../../internal/agentbox/model_request.go#L26-L69) — `ValidateModelProvider`, `openCodeHash` and `ModelNotice`; `TestOpenCodeModelRefusesAHash` in cmd/yoloctl/agent_session_flags_test.go.
-42. <a id="source-42"></a> [Stored values](../../cmd/yoloctl/space_upgrade_declarations_test.go#L497-L532) — `TestUpgradeKeepsAnOpenCodeModelWithAHash` for the upgrade and the import with a catalog; `TestImportRemapsGrantsAndCreatesIndependentIdentity` in space_archive_test.go for the other import.
+42. <a id="source-42"></a> [Stored values](../../cmd/yoloctl/space_upgrade_declarations_test.go#L443-L478) — `TestUpgradeKeepsAnOpenCodeModelWithAHash` for the upgrade and the import with a catalog; `TestImportRemapsGrantsAndCreatesIndependentIdentity` in space_archive_test.go for the other import.
 43. <a id="source-43"></a> [Variant regression](../../cmd/yoloctl/opencode_runtime_test.go#L119-L203) — `TestOpenCodeSavedVariantIsNoLevel`, from the launch through the saved record to the comparison.
 44. <a id="source-44"></a> [Unlisted OpenCode models](../../internal/agentsession/opencode_selection_test.go#L337-L384) — `TestOpenCodeComparesNamesTheListLacks`, with and without a list; `openCodeRequest` in comparison.go.
 45. <a id="source-45"></a> [Claude's model names](../../internal/agentsession/apply.go#L108-L168) — `BeginObservation`, `learnMeaning` and `switchedFrom`; `claudeRequest` in comparison.go; tests in meaning_test.go.

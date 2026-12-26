@@ -139,6 +139,34 @@ func InstanceConfigPath(name string) (string, error) {
 	return filepath.Join(dir, "lima.yaml"), nil
 }
 
+// InstanceMounts reads the `mounts:` section of the named instance's active
+// lima.yaml.
+func InstanceMounts(name string) ([]Mount, error) {
+	path, err := InstanceConfigPath(name)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var config struct {
+		Mounts []struct {
+			Location   string `yaml:"location"`
+			MountPoint string `yaml:"mountPoint"`
+			Writable   bool   `yaml:"writable"`
+		} `yaml:"mounts"`
+	}
+	if err := yaml.Unmarshal(raw, &config); err != nil {
+		return nil, fmt.Errorf("read mounts in %s: %w", path, err)
+	}
+	mounts := make([]Mount, len(config.Mounts))
+	for i, m := range config.Mounts {
+		mounts[i] = Mount{Location: m.Location, MountPoint: m.MountPoint, Writable: m.Writable}
+	}
+	return mounts, nil
+}
+
 // SetInstanceMounts rewrites only the `mounts:` section of the named
 // instance's active lima.yaml, preserving the rest. The original config
 // is Lima's already-resolved form (with `images:` populated, `base:`

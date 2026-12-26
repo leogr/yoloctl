@@ -625,7 +625,7 @@ func completeGrantedDirs(cmd *cobra.Command, _ []string, toComplete string) ([]c
 			}
 		}
 		return false
-	})
+	}, nil)
 }
 
 // completeGrantedMountSources completes the SOURCE half of a --mount

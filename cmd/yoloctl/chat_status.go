@@ -118,7 +118,9 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 		if m.Revoked {
 			continue
 		}
-		if !found || box.Config == nil || box.Config.ID != m.BoxID {
+		if err := unreadableBox(boxes, m.Name); err != nil {
+			observed.Reason = err.Error()
+		} else if !found || box.Config == nil || box.Config.ID != m.BoxID {
 			observed.Reason = staleMemberReason(m.ID, space)
 		} else if box.Container == nil {
 			observed.Reason = "Participant runtime is absent. " + chatEnrolledStartAdvice(space, m.Name)

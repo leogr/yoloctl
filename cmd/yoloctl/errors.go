@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os/exec"
 	"syscall"
+
+	"github.com/leogr/yoloctl/internal/container"
 )
 
 // userError marks an error as caused by user input (bad flag, invalid
@@ -30,8 +32,8 @@ func asUserError(err error) error {
 // IsUserError reports whether err was produced by user input. Used by
 // main.go to choose an exit code.
 func IsUserError(err error) bool {
-	var target userError
-	return errors.As(err, &target)
+	// A folder that yoloctl does not take is the person's to put back.
+	return errors.As(err, new(userError)) || errors.As(err, new(*container.FolderError))
 }
 
 // passthroughExitError marks a user-facing child process whose exit

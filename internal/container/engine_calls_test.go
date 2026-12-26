@@ -16,11 +16,12 @@ func TestClientMarksEngineStartsAndStopsAtItsBoundary(t *testing.T) {
 	t.Setenv("LIMA_HOME", t.TempDir())
 	directory := t.TempDir()
 	t.Setenv("PATH", directory+string(os.PathListSeparator)+os.Getenv("PATH"))
-	if err := os.WriteFile(filepath.Join(directory, "limactl"), []byte("#!/bin/sh\nexit 23\n"), 0o700); err != nil {
+	id := strings.Repeat("a", 64)
+	script := "#!/bin/sh\ncase \"$*\" in *'nerdctl inspect '*) echo '" + string(inspectArray(nerdctlEntry(id, "box", "", ""))) + "' ;; *) exit 23 ;; esac\n"
+	if err := os.WriteFile(filepath.Join(directory, "limactl"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	c := NewWithOutput("fixture", io.Discard, io.Discard)
-	id := strings.Repeat("a", 64)
 	calls := &EngineCalls{}
 	ctx := WithEngineCalls(t.Context(), calls)
 	_ = c.StopContainerID(ctx, id, false) // a previous run's stop: not after a start

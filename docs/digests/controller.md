@@ -188,14 +188,14 @@ this test seam does not change server authorization. [19](#source-19)
 7. <a id="source-7"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L208) — framing, MatchHello, Authorize, Request.Validate.
 8. <a id="source-8"></a> [internal/controller/worker.go](../../internal/controller/worker.go#L60) — RunWorker process/PTY lifecycle.
 9. <a id="source-9"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard and fast attach.
-10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L188-L301) — revision checks and editor apply.
+10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L192-L312) — revision checks and editor apply.
 11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L18) — `CatalogSnapshot`; `TestCatalogSnapshotSkipsHiddenFiles` in protocol_test.go.
 12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L160) — Drain, admission, recovery refusal, receipts and stream dispatch.
 13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L103) — authorizedCommand, interrupt, Recover, Begin, retention.
 14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L411-L472) — `TestExecInputReadError`, `TestExecExitDoesNotWaitForStdin` and other stream, recovery, framing, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
 15. <a id="source-15"></a> [internal/controller/worker_test.go](../../internal/controller/worker_test.go#L115) — worker byte streams, PTY and cancellation regressions.
 16. <a id="source-16"></a> [scripts/smoke/space-archive.sh](../../scripts/smoke/space-archive.sh#L1) — archive runtime smoke; controller-operator sibling covers live operator RPC.
-17. <a id="source-17"></a> [internal/controller/client.go](../../internal/controller/client.go#L176-L529) — `Call`, including stdin and exit handling, and `methodHasInput`.
+17. <a id="source-17"></a> [internal/controller/client.go](../../internal/controller/client.go#L180-L533) — `Call`, including stdin and exit handling, and `methodHasInput`.
 18. <a id="source-18"></a> [internal/controller/transport.go](../../internal/controller/transport.go#L39) — bounded graceful commandTransport.Close; subprocess regressions in transport_test.go.
 19. <a id="source-19"></a> [cmd/yoloctl/controller_client_test.go](../../cmd/yoloctl/controller_client_test.go#L149) — stubOperatorClient and frontend guard/routing regressions; host-offline fixture in controller_test.go.
 20. <a id="source-20"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L45) — loadOperatorClient and selectControllerTarget; production metadata loader unchanged.
@@ -223,16 +223,16 @@ this test seam does not change server authorization. [19](#source-19)
 34. <a id="source-34"></a> [Worker log pipe](../../internal/controller/worker.go#L83) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
 35. <a id="source-35"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
 
-36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L458) — `controllerReadyTimeout`, `waitControllerReady`.
+36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L476) — `controllerReadyTimeout`, `waitControllerReady`.
 37. <a id="source-37"></a> [Snapshot loader](../../internal/catalogsnapshot/catalog.go#L14-L46) — `Use`, `Loader`; `executeControllerWorker` selects the private copy before dispatch.
 38. <a id="source-38"></a> [Capability consumers](../../internal/capabilities/capabilities.go#L464-L553) — `CatalogNetworkBinaries`, `EffectiveSet.Add`, `Capabilities`, `Effective`; reader check in `cmd/yoloctl/catalog_snapshot_consumers_test.go`.
 39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 40. <a id="source-40"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
-41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L449) — `callControllerTerminal`.
-42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L121-L140) — `checkControllerSpace`.
+41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L453) — `callControllerTerminal`.
+42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L131-L150) — `checkControllerSpace`.
 43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L385-L461) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L189–L210), `drainSource` (L492–L533), `pollableDup` (L557–L575).
 44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L351-L385) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).
 45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 46. <a id="source-46"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.
-47. <a id="source-47"></a> [Local editor recovery](../../cmd/yoloctl/controller_client.go#L321-L393) — `editThroughController`; `controller_edit_recovery_test.go`.
+47. <a id="source-47"></a> [Local editor recovery](../../cmd/yoloctl/controller_client.go#L321-L397) — `editThroughController`; `controller_edit_recovery_test.go`.

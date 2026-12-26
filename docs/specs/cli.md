@@ -233,14 +233,24 @@ named box. A verified build mismatch can offer replacement for a stopped
 box, which stays stopped after replacement. A stopped box with only saved
 edits keeps its follow-up command. The selected controller validates and writes
 upgraded declarations before chat and ordinary box review. A custom feature
-that cannot be used stops the upgrade before it changes anything. The
-previous build's capability determines the one-time explicit chat to team
-addition. At the end of the upgrade, each verified running box still needing recreation stops.
+that cannot be used stops the upgrade before it changes anything. A box
+file still in schema 1 that declares `yolo.chat.skill` gets `yolo.team` when it is
+rewritten. At the end of the upgrade, each verified running box still needing recreation stops.
 Its conversations stay; its running sessions and port forwards stop, and its
 tmpfs contents are lost. Completed replacements and
 boxes without recreation drift stay running. Explicit declines keep a
 successful exit when everything else completes. Unresolved actions and
 failures return nonzero. Completion accepts running or stopped configured spaces. [36](#source-36)
+
+[FACT] When the VM still has the shares at the computer's paths, upgrade first
+asks once, default No, for a new VM. Boxes are started by hand afterwards.
+Without a yes, and for `space start --update-controller`, the command ends with an
+error that names the upgrade, and nothing has changed. [36](#source-36)
+
+[FACT] A command that starts or restarts a space asks once, default No, before it
+makes missing shared folders again, empty. Without a terminal or a yes it ends
+with an error that names what to do. A file or a symlink at a share's own name is
+refused without a question. [64](#source-64)
 
 [FACT] Host-only `space set SPACE --memory auto|SIZE --cpus N` and
 `space edit SPACE` change VM RAM/CPU settings only while the VM is verified
@@ -668,7 +678,7 @@ the displayed timezone. [49](#source-49)
 40. <a id="source-40"></a> [Box secret declaration and delivery](../digests/auth.md).
 41. <a id="source-41"></a> [Missing box diagnostics](../digests/missing-box.md).
 42. <a id="source-42"></a> [Controller selection and stop diagnostic](../digests/controller.md).
-43. <a id="source-43"></a> [VM shell preflight](../../cmd/yoloctl/space.go#L1176).
+43. <a id="source-43"></a> [VM shell preflight](../../cmd/yoloctl/space.go#L1186).
 44. <a id="source-44"></a> [Recipes: format, catalog and check](../digests/recipes.md).
 45. <a id="source-45"></a> [Recipe runs: commands and box metadata](../digests/recipe-runs.md).
 46. <a id="source-46"></a> [Recipe runs: screen steps](../digests/recipe-screens.md).
@@ -690,3 +700,4 @@ the displayed timezone. [49](#source-49)
 61. <a id="source-61"></a> [OpenCode profile and account settings](../digests/opencode.md).
 62. <a id="source-62"></a> [Antigravity launch settings](../digests/agy-model-resolution.md).
 63. <a id="source-63"></a> [OpenCode launch settings and resume](../digests/opencode-resume.md).
+64. <a id="source-64"></a> [Shares before a start](../digests/folder-mounts.md).

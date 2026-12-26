@@ -21,6 +21,8 @@ type Driver interface {
 	InstanceDir(string) (string, error)
 	ConfigPath(string) (string, error)
 	LogPath(string) (string, error)
+	// Mounts reads what the VM boots with, fs.ErrNotExist without a VM.
+	Mounts(string) ([]Mount, error)
 	SetMounts(string, []Mount) error
 	// SetResources replaces only a stopped VM's boot CPU count and memory; its
 	// disks, grants, image and identity stay. It refuses a live, paused,

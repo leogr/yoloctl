@@ -77,8 +77,7 @@ type retainedChatReader struct {
 	room           *retainedChatRoom
 	upgradeSource  *spaceconfig.Bootstrap
 	upgradeTarget  *spaceconfig.Bootstrap
-	upgradeAddTeam bool
-	upgradeVersion string // of upgradeSource, when that is another build
+	upgradeVersion string // of upgradeSource, when that is another build and answered
 	upgradeRelease bool
 	started        bool // this upgrade started the stopped space for its check
 }
@@ -122,7 +121,7 @@ var readRetainedChatInventory = func(ctx context.Context, reader *retainedChatRe
 	if err != nil {
 		return snapshot, err
 	}
-	if err := reader.observeSource(ctx, boot, identity, notice); err != nil {
+	if err := reader.observeSource(ctx, boot, identity); err != nil {
 		return snapshot, err
 	}
 	binary := session.VMBinaryPath
@@ -491,8 +490,18 @@ var probeRetainedChatWriter = inspectRetainedChatWriter
 var (
 	limaChatProvisionState  = vmguest.LimaChatProvisionState
 	installedChatFeatures   = vmguest.InstalledChatFeatures
-	retainedChatUnitProcess = vmservice.Process
+	retainedChatUnitProcess = observeRetainedChatUnit
 )
+
+// The installed program can be of an earlier yoloctl, which knows nothing of
+// the service that a later one left in this VM. On Lima the inspector therefore
+// asks systemd itself, after installedChatFeatures has verified the profile.
+func observeRetainedChatUnit(ctx context.Context, c *container.Client, name string) (vmwire.UnitProcess, error) {
+	if native := spaceenv.Current(); native != nil && native.ServiceManager != "microvm" {
+		return vmguest.LimaChatProcess(ctx, name)
+	}
+	return vmservice.Process(ctx, c, name)
+}
 
 // inspectRetainedChatWriter targets the VM service on either adapter. The old
 // server box of a room that moves is read only for ownership and retirement:
@@ -515,11 +524,17 @@ func inspectRetainedChatWriter(ctx context.Context, room *managedchat.Room, fact
 		media = state != "absent"
 	}
 	fact.Distribution = "predecessor"
+	var distribution vmguest.ChatProgramFeatures
 	if media {
-		distribution, err := installedChatFeatures(ctx, lima)
-		if err != nil {
+		var err error
+		distribution, err = installedChatFeatures(ctx, lima)
+		// An earlier Firecracker image has no chat programs either.
+		media = lima || !errors.Is(err, os.ErrNotExist)
+		if media && err != nil {
 			return err
 		}
+	}
+	if media {
 		fact.UploadIDs = distribution.UploadIDs
 		if distribution.Invites {
 			fact.Distribution = "invites"

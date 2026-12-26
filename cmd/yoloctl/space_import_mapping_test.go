@@ -206,6 +206,42 @@ func TestSpaceImportWithAnUnmatchedMappingCreatesNothing(t *testing.T) {
 	}
 }
 
+// A share that would be a file is refused as in space create, before the import
+// publishes anything.
+func TestSpaceImportSharesOnlyFolders(t *testing.T) {
+	project, _, err := canonicalizeMountArg(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(project, "settings")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := spaceconfig.New("original", project, "trial")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.AccountDiskUUID = "source-uuid"
+	boot, settings, err := spaceconfig.Split(c, 1000, 1000, "source-generation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range [][2]string{{"workdir", file}, {"mount-map", project + "=" + file}} {
+		cmd := newSpaceImportCmd()
+		cmd.SetContext(t.Context())
+		for _, set := range [][2]string{{"backend", "lima"}, flag} {
+			if err := cmd.Flags().Set(set[0], set[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		seed := &controller.StoreBundle{Schema: 1, Settings: *settings}
+		_, err := prepareImportedSpaceWith(cmd, "restored", spacearchive.Manifest{Bootstrap: *boot}, seed, importPreparation{checkCatalog: func(*spaceconfig.Config) error { return nil }})
+		if want := file + " is a file, and a space shares only folders. Put it in a folder of its own and share that folder."; err == nil || err.Error() != want {
+			t.Errorf("--%s: %v", flag[0], err)
+		}
+	}
+}
+
 func listTree(t *testing.T, root string) []string {
 	t.Helper()
 	var paths []string

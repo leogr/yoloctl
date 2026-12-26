@@ -768,6 +768,9 @@ func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
 	case errors.As(err, &startup):
 		log.Outcome(prettylog.OutcomeFailed, "Agent session startup failed",
 			append([]slog.Attr{prettylog.Actor(logging.Session), prettylog.Err(err)}, outcomeRemedy(err)...)...)
+	case folderRefused(err) && len(outcomeRemedy(err)) > 0:
+		log.Outcome(prettylog.OutcomeFailed, "Command failed",
+			append([]slog.Attr{prettylog.Actor(logging.Box), prettylog.Err(err)}, outcomeRemedy(err)...)...)
 	case errors.As(err, &missing):
 		log.Outcome(prettylog.OutcomeFailed, missing.Error(), prettylog.Actor(logging.Box),
 			slog.String(prettylog.KeyRemedy, controller.MissingBoxRemedy))
@@ -800,7 +803,7 @@ func controllerInternalStatus(stderr io.Writer, err error) int {
 	var rendered *cliRenderedError
 	var early *startupExitStatus
 	var startup *agentSessionStartError
-	typed := errors.As(err, &missing) || errors.As(err, &changed) || errors.As(err, &exact) || errors.As(err, &early) || errors.As(err, &startup)
+	typed := folderRefused(err) || errors.As(err, &missing) || errors.As(err, &changed) || errors.As(err, &exact) || errors.As(err, &early) || errors.As(err, &startup)
 	if err != nil && (!typed || !errors.As(err, &rendered)) {
 		_, _ = fmt.Fprintln(stderr, "Error:", err)
 	}

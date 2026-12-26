@@ -13,11 +13,9 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
-	"github.com/leogr/yoloctl/internal/manifestio"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
@@ -222,34 +220,5 @@ func syncNativeChatRoles(ctx context.Context, space string) error {
 // warnChatRolesNotUpdated reports a failed role synchronization after a stop
 // that succeeded. It names what to do about the roles, never another stop.
 func warnChatRolesNotUpdated(space string, err error) {
-	var inventory *chatInventoryError
-	switch {
-	case errors.As(err, &inventory) && inventory.schemaOne:
-		cliWarn(logging.Chat, "Chat roles were not updated. One or more boxes use schema_version 1. Run yoloctl space upgrade %s on the host before starting or restarting boxes.", space)
-	case inventory != nil && inventory.box.Declaration == boxstate.DeclarationInvalid:
-		if repair := unprovenIdentity(space, inventory.box.Name); repair != nil {
-			cliWarn(logging.Chat, "Chat roles were not updated. %v", repair)
-			return
-		}
-		cliWarn(logging.Chat, "Chat roles were not updated because box %s has an invalid declaration: %s. Run yoloctl box edit %s --space %s on the host to correct it.", inventory.box.Name, inventory.box.ConfigError, inventory.box.Name, space)
-	default:
-		cliWarn(logging.Chat, "Chat roles were not updated: %v. Run yoloctl chat ensure --space %s to update them.", err, space)
-	}
-}
-
-// unprovenIdentity returns the remedy for a stored declaration whose identity
-// box edit cannot establish, so that nobody is sent to an edit that refuses.
-func unprovenIdentity(space, name string) error {
-	path, err := layout.BoxPath(space, name)
-	if err != nil {
-		return nil
-	}
-	raw, err := manifestio.Read(path)
-	if err != nil {
-		return nil
-	}
-	if _, err := agentbox.ReadUpgradeIdentity(raw, space, name); err != nil {
-		return agentbox.UpgradeIdentityRepair(space, name, path, err)
-	}
-	return nil
+	cliWarn(logging.Chat, "Chat roles were not updated: %v. Run yoloctl chat ensure --space %s to update them.", err, space)
 }

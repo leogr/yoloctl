@@ -41,6 +41,9 @@ func LimaChatUnit(_ context.Context, _ vmwire.Boot, req vmwire.UnitRequest) (str
 	}
 	return "", chatServiceAvailable()
 }
+func LimaChatProcess(context.Context, string) (vmwire.UnitProcess, error) {
+	return vmwire.UnitProcess{}, chatServiceAvailable()
+}
 func LimaChatServer(context.Context, vmwire.Boot, string, string, string) error {
 	return chatServiceAvailable()
 }

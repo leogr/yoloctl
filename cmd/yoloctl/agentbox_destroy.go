@@ -59,6 +59,11 @@ are preserved.`,
 			if resolvedBoxMissing(resolved) {
 				return missingBox(spaceName, name)
 			}
+			// The inventory is complete, but it leaves the runtime of an
+			// unreadable declaration unknown when there is no container.
+			if resolved.Declaration == boxstate.DeclarationInvalid && resolved.Runtime == boxstate.RuntimeUnknown {
+				resolved.Runtime = boxstate.RuntimeMissing
+			}
 			// Determine the workdir mode from the declared config so we
 			// know whether destroy wipes real data. Host workdirs are
 			// preserved (the host dir is the source of truth); only an

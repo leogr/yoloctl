@@ -91,3 +91,24 @@ func limaChatReplacementFixture(t *testing.T, status string) string {
 	prepareLimaChatMedia = func(context.Context) error { return nil }
 	return home
 }
+
+func TestLimaChatRetirementRemedy(t *testing.T) {
+	cause := errors.New("exit status 2")
+	const replacement = "could not retire Lima chat before replacement. Old VM retained: exit status 2. To replace it, run `yoloctl space stop up-shares`, then `yoloctl space recreate up-shares`"
+	for _, tt := range []struct {
+		name string
+		ctx  context.Context
+		want string
+	}{
+		{"recreate", t.Context(), replacement},
+		{"upgrade", context.WithValue(t.Context(), spaceUpgradeKey{}, true),
+			replacement + ". To finish the upgrade, then run `yoloctl space upgrade up-shares`."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := limaChatRetirementError(tt.ctx, "up-shares", cause)
+			if got.Error() != tt.want || !errors.Is(got, cause) {
+				t.Fatalf("got %q wrapping cause=%v, want %q wrapping the cause", got, errors.Is(got, cause), tt.want)
+			}
+		})
+	}
+}

@@ -34,7 +34,8 @@ status 1, files that changed while it read them, is no failure: the archive is
 complete and tar's own line names the file. Pinned
 nerdctl resolves relative source paths from container root, follows selected
 container-side links/mount mappings, and can mount a stopped snapshot. It passes the tar source directory with
-`-C`. An explicit bound path can select its existing VM source; recursively exporting a
+`-C`. An explicit bound path can select its existing VM source, for a host folder
+the one that yoloctl [opened for this copy](folder-mounts.md); recursively exporting a
 snapshot ancestor does not collect every nested bind. No credential, account
 or infrastructure path denylist is applied. Running files are best-effort live
 reads, not a consistent snapshot. [4](#source-4) [5](#source-5) [11](#source-11)
@@ -83,15 +84,15 @@ retry occurs. [1](#source-1) [6](#source-6)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI and typed request](../../cmd/yoloctl/agentbox_cp.go#L23-L228) — `boxFilesRequest.MarshalJSON`, `decodeBoxFilesRequest`, `boxCPHostAllowed`, `boxCPStream`, `newAgentboxCPCmd`, `expandCopyDestination` and `completeBoxCP`. Source bytes verified at `65fa5b3a84ef` and accompanying changes.
+1. <a id="source-1"></a> [CLI and typed request](../../cmd/yoloctl/agentbox_cp.go#L23-L232) — `boxFilesRequest.MarshalJSON`, `decodeBoxFilesRequest`, `boxCPHostAllowed`, `boxCPStream`, `newAgentboxCPCmd`, `expandCopyDestination` and `completeBoxCP`. Source bytes verified at `65fa5b3a84ef` and accompanying changes.
 2. <a id="source-2"></a> [Exact container selection](../../cmd/yoloctl/agentbox_cp_worker.go#L19-L105) — `runControllerBoxFiles`, `checkBoxFileContainer`, `exportRetainedBox`.
 3. <a id="source-3"></a> [Retained native ownership](../../internal/agentbox/file_export_linux.go#L20-L119) — `VerifyFileExportRuntime`, `verifyFileExportRecords`, `validateFileExportRecord`; reuses `openshell_native_linux.go` `readRuntimeMetadata`.
-4. <a id="source-4"></a> [Producer](../../internal/container/copy.go#L15-L72) — `CopyArchive`.
+4. <a id="source-4"></a> [Producer](../../internal/container/copy.go#L15-L61) — `CopyArchive`, `copyArchive`.
 5. <a id="source-5"></a> [nerdctl v2.4.5 stopped snapshot and tar arguments](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/containerutil/cp_linux.go#L389-L440) — container-to-stdout tar and its source directory.
 6. <a id="source-6"></a> [Archive validation and publication](../../internal/boxexport/export.go#L50-L494) — `Copy`, `receive`, `publishEntry`, `checkLink`.
 7. <a id="source-7"></a> [Host directory authority](../../internal/boxexport/fs_unix.go#L43-L246) — `openHostDirectory`, `newStage`, `moveEntry`, `copyStage.cleanup`. Platform `renameExclusive` uses Linux `RENAME_NOREPLACE` / Darwin `RENAME_EXCL`.
 8. <a id="source-8"></a> [Host-only registry](../../cmd/yoloctl/controller_internal.go#L46-L151) — `controllerOperations`;
-   `executeControllerWorker` [dispatches the typed read](../../cmd/yoloctl/controller_internal.go#L919-L921).
+   `executeControllerWorker` [dispatches the typed read](../../cmd/yoloctl/controller_internal.go#L954-L956).
 9. <a id="source-9"></a> [Server authorization](../../internal/controller/protocol.go#L305-L343) — `Authorize`, `BoxAllowed`.
 10. <a id="source-10"></a> [Export-only record decoder](../../internal/openshell/export_record_linux.go#L10-L49) — `DecodeExportRecord`.
 11. <a id="source-11"></a> [nerdctl v2.4.5 source resolution](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/containerutil/cp_resolve_linux.go) — relative-root, source-link and mount mapping.

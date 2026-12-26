@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/sandbox"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"gopkg.in/yaml.v3"
 )
 
@@ -89,7 +90,21 @@ func (w Workdir) IsHost() bool { return w.Mode == WorkdirModeHost }
 // identity that won't shift once the directory (or a symlink above it)
 // is materialized. Tilde expansion is the CLI layer's job; the input
 // should already be tilde-expanded.
+//
+// In the VM a name of the computer keeps its symlinks and never "exists": the
+// VM has the folder at another place, or something else at that name. Only the
+// computer can resolve it, and container.CheckFolderFn asks for the folder.
 func CanonicalizeWorkdir(path string) (canonical string, exists bool, err error) {
+	if spaceenv.Native() && strings.TrimSpace(path) != "" {
+		abs, err := filepath.Abs(path)
+		return abs, false, err
+	}
+	return ResolveFolder(path)
+}
+
+// ResolveFolder is CanonicalizeWorkdir for a folder of the system that yoloctl
+// runs on, also in the VM.
+func ResolveFolder(path string) (canonical string, exists bool, err error) {
 	if strings.TrimSpace(path) == "" {
 		return "", false, errors.New("workdir path is empty")
 	}
@@ -125,8 +140,8 @@ func CanonicalizeWorkdir(path string) (canonical string, exists bool, err error)
 	}
 }
 
-// NewHostWorkdir canonicalizes path into a host-mode workdir grant,
-// returning whether the path currently exists so the CLI can create it /
+// NewHostWorkdir canonicalizes path into a host-mode workdir grant, returning
+// whether the path currently exists on the computer so the CLI can create it /
 // warn. path should be absolute / tilde-expanded already.
 func NewHostWorkdir(path string) (wd Workdir, exists bool, err error) {
 	canonical, exists, err := CanonicalizeWorkdir(path)

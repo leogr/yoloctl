@@ -356,13 +356,6 @@ func validateTriggerPaths(space string, flags map[string][]string, grants *space
 		}
 	}
 	for _, source := range srcs {
-		canonical, _, err := agentbox.CanonicalizeWorkdir(source)
-		if err != nil {
-			return err
-		}
-		if canonical != source {
-			return fmt.Errorf("use an absolute canonical host source granted to space %s or omit the path", space)
-		}
 		if _, granted := grants.GrantFor(source); !granted {
 			return fmt.Errorf("use an absolute canonical host source granted to space %s or omit the path", space)
 		}

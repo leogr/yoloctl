@@ -26,34 +26,12 @@ import (
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 )
 
+// upgradeSourceVersion is what an upgrade reads of the version of the program
+// in the VM.
 type upgradeSourceVersion struct {
-	Channel            string          `json:"channel"`
-	ConfigRoot         string          `json:"config_root"`
-	CacheRoot          string          `json:"cache_root"`
-	Yoloctl            string          `json:"yoloctl"`
-	OpenShellSandbox   string          `json:"openshell_sandbox"`
-	Limactl            string          `json:"limactl,omitempty"`
-	Bundle             string          `json:"bundle"`
-	ControllerProtocol int             `json:"controller_protocol"`
-	YoloTeam           json.RawMessage `json:"yolo_team"`
-}
-
-func previousBuildNeedsTeam(raw []byte, bundle string) (bool, error) {
-	var version upgradeSourceVersion
-	if err := json.Unmarshal(raw, &version); err != nil {
-		return false, err
-	}
-	if version.Bundle != bundle || version.Channel == "" || version.Yoloctl == "" || version.ConfigRoot == "" || version.CacheRoot == "" || version.OpenShellSandbox == "" || version.ControllerProtocol <= 0 {
-		return false, errors.New("incomplete version response or bundle mismatch")
-	}
-	switch string(version.YoloTeam) {
-	case "":
-		return true, nil
-	case "true":
-		return false, nil
-	default:
-		return false, errors.New("invalid yolo_team capability")
-	}
+	Channel string `json:"channel"`
+	Yoloctl string `json:"yoloctl"`
+	Bundle  string `json:"bundle"`
 }
 
 var readInstalledUpgradeVersion = func(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer) ([]byte, error) {
@@ -70,9 +48,9 @@ var readInstalledUpgradeVersion = func(ctx context.Context, boot *spaceconfig.Bo
 	return raw.Bytes(), nil
 }
 
-// observeSource follows the old selected companion only until this upgrade
-// has selected its own target. An inspector's build is never evidence.
-func (r *retainedChatReader) observeSource(ctx context.Context, boot *spaceconfig.Bootstrap, invoking string, notice io.Writer) error {
+// observeSource keeps the space's selection of before this upgrade, and refuses
+// another one until this upgrade has selected its own target.
+func (r *retainedChatReader) observeSource(ctx context.Context, boot *spaceconfig.Bootstrap, invoking string) error {
 	if r.upgradeTarget != nil {
 		if sameUpgradeVMSelection(r.upgradeTarget, boot) {
 			return nil
@@ -82,24 +60,19 @@ func (r *retainedChatReader) observeSource(ctx context.Context, boot *spaceconfi
 	if r.upgradeSource != nil {
 		return validateUpgradeVMSelection(r.upgradeSource, boot)
 	}
-	add := false
-	var version upgradeSourceVersion
-	if boot.Bundle != invoking {
-		raw, err := readInstalledUpgradeVersion(ctx, boot, notice)
-		if err == nil {
-			add, err = previousBuildNeedsTeam(raw, boot.Bundle)
-		}
-		if err == nil {
-			err = json.Unmarshal(raw, &version)
-		}
-		if err != nil {
-			return fmt.Errorf("Could not verify the previous build of %[1]s (%[2]v). Run yoloctl space upgrade %[1]s again with the selected guest available.", boot.Name, err) //nolint:staticcheck // shown to the person as written
-		}
-	}
 	source := *boot
-	r.upgradeSource, r.upgradeAddTeam = &source, add
-	r.upgradeVersion, r.upgradeRelease = version.Yoloctl, version.Channel == "release"
-	return nil
+	r.upgradeSource = &source
+	if boot.Bundle == invoking {
+		return nil
+	}
+	// The version only names the program that corrects an upgradeMemberBlock.
+	// Without it the upgrade goes on.
+	var version upgradeSourceVersion
+	raw, err := readInstalledUpgradeVersion(ctx, boot, io.Discard)
+	if err == nil && json.Unmarshal(raw, &version) == nil && version.Bundle == boot.Bundle {
+		r.upgradeVersion, r.upgradeRelease = version.Yoloctl, version.Channel == "release"
+	}
+	return ctx.Err()
 }
 
 // bindUpgradeSelection is called under the host lifecycle lock after this
@@ -115,17 +88,6 @@ func bindUpgradeSelection(ctx context.Context, boot *spaceconfig.Bootstrap) erro
 	target := *boot
 	reader.upgradeTarget = &target
 	return nil
-}
-
-func upgradeTeamDecision(ctx context.Context, boot *spaceconfig.Bootstrap) (bool, error) {
-	reader, _ := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader)
-	if reader == nil || reader.upgradeSource == nil {
-		return false, nil
-	}
-	if reader.upgradeTarget == nil || !sameUpgradeVMSelection(reader.upgradeTarget, boot) {
-		return false, fmt.Errorf("the selected VM or controller changed. Run yoloctl space upgrade %s again", boot.Name)
-	}
-	return reader.upgradeSource != nil && reader.upgradeAddTeam, nil
 }
 
 // checkUpgradeCatalogs reads every custom feature, capability and agent on the

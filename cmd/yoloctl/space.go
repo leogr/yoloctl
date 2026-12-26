@@ -609,11 +609,13 @@ func newSpaceStartCmd() *cobra.Command {
 		Long: `Boots the space's VM, first refreshing its host grants from
 the space config (so a grant added since the last boot takes effect). If the
 VM is missing but its bootstrap and data disk remain, it is recreated from
-space.yaml. The controller must match this CLI build; select a new build
-explicitly with --update-controller. Agent sessions started by the previous
-build keep running, but this build cannot attach to them; after the update,
-start lists those boxes and offers to restart them (default No; scripts only
-get the commands, --restart-sessions restarts without asking).
+space.yaml. If a shared folder is missing on this computer, start asks
+before it creates it again, empty; without a yes the space stays off. The
+controller must match this CLI build; select a new build explicitly with
+--update-controller. Agent sessions started by the previous build keep
+running, but this build cannot attach to them; after the update, start lists
+those boxes and offers to restart them (default No; scripts only get the
+commands, --restart-sessions restarts without asking).
 Restart ends the old agent process and tries to start a session using the box’s
 agent session default. A restarted session_command workload is started again.
 Box and account commands require a running VM.`,
@@ -646,7 +648,21 @@ func spaceWritableMounts(spaceName string) ([]vmhost.Mount, error) {
 		}
 		mounts = append(mounts, vmhost.Mount{Location: m.Source, Writable: m.Writable})
 	}
-	return dedupeSortMounts(mounts), nil
+	return placeShares(mounts), nil
+}
+
+// placeShares gives every share its place in the VM, in order: the VM mounts one
+// after the other, and a share around another one has to come first.
+func placeShares(mounts []vmhost.Mount) []vmhost.Mount {
+	mounts = dedupeSortMounts(mounts)
+	var shares []string
+	for _, m := range mounts {
+		shares = append(shares, m.Location)
+	}
+	for i := range mounts {
+		mounts[i].MountPoint = vmapi.GuestPath(shares, mounts[i].Location)
+	}
+	return mounts
 }
 
 // dedupeSortMounts sorts mounts by location and collapses duplicate locations,
@@ -823,14 +839,13 @@ type bindGrantStatus int
 const (
 	bindNotGranted       bindGrantStatus = iota // no grant covers the path
 	bindReadOnlyConflict                        // a grant covers it, but read-only while the bind needs write
-	bindGrantOK                                 // a compatible grant covers it (liveness still to be probed)
+	bindGrantOK                                 // a compatible grant covers it (its share still to be opened)
 )
 
 // classifyBindGrant decides, from the space config alone, whether path may be
 // bound: not granted, granted read-only while the bind needs write, or OK
-// (subject to a separate VM liveness probe). It is PURE — no VM I/O — so the
-// grant-authority logic is unit-tested directly; only the live `test -w/-r`
-// probe in ensureBindGranted needs a real VM. The most-specific grant governs
+// (the opening of the share is separate). It is PURE — no VM I/O — so the
+// grant-authority logic is unit-tested directly. The most-specific grant governs
 // (spaceconfig.GrantFor), so a writable child grant nested under a read-only
 // parent is honored.
 func classifyBindGrant(spacecfg *spaceconfig.Config, path string, writable bool) bindGrantStatus {
@@ -847,30 +862,19 @@ func classifyBindGrant(spacecfg *spaceconfig.Config, path string, writable bool)
 	return bindGrantOK
 }
 
-// ensureBindGranted verifies that host path — a source an agentbox is about to
-// bind into its container — is allowed by the space, then that it's live. It
-// NEVER mutates mounts; `space create` / `space mount` own the Lima set.
+// requireBindGrant verifies that host path — a source an agentbox is about to
+// bind into its container — is allowed by the space config, the sole source of
+// truth for what an agentbox may bind. It NEVER mutates mounts; `space create` /
+// `space mount` own the Lima set. A path that merely happens to be live in the
+// VM — e.g. a grant removed from the config but not yet unmounted, since Lima
+// can't hot-unmount — must NOT slip through: it would vanish on the next space
+// restart, leaving a broken agentbox.
 //
-// Grant AUTHORITY is checked FIRST, against the space config (the sole source
-// of truth for what an agentbox may bind). A path that merely happens to be
-// live in the VM — e.g. a grant removed from the config but not yet unmounted,
-// since Lima can't hot-unmount — must NOT slip through: it would vanish on the
-// next space restart, leaving a broken agentbox. So config decides; the VM
-// probe only confirms a granted, compatible path is actually live yet.
-//
-// `writable` selects both the read-only-conflict check and the liveness probe
-// (test -w vs test -r), so a read-only extra_mount of an unwritable source
-// still passes. The liveness probe targets the covering GRANT's source — the
-// path Lima actually mounts — not the bind path itself: a bind may point at a
-// not-yet-created subdir of a live mount (the lazily-created account-state
-// leaf is the standing case), and that must not read as "mount not live".
 // On failure it returns a user-error: not granted → `space mount add ...`
 // (which confirms and restarts a running space); a writable bind under a
-// read-only grant → re-grant it writable; granted but not live → restart the
-// space. Either way nothing has been persisted yet — the caller runs this
-// BEFORE saving the agentbox YAML or bridging credentials, so a missing mount
-// never leaves a partial agentbox.
-func ensureBindGranted(ctx context.Context, spaceName string, spacecfg *spaceconfig.Config, path string, writable bool, label string) error {
+// read-only grant → re-grant it writable. The upgrade asks only this: it changes
+// the form of the settings, and only a start of the box needs the folder.
+func requireBindGrant(spaceName string, spacecfg *spaceconfig.Config, path string, writable bool, label string) error {
 	switch classifyBindGrant(spacecfg, path, writable) {
 	case bindNotGranted:
 		return asUserError(fmt.Errorf(
@@ -885,24 +889,29 @@ func ensureBindGranted(ctx context.Context, spaceName string, spacecfg *spacecon
 				"    yoloctl space mount add %s %s",
 			label, path, spaceName, spaceName, path))
 	}
-	// Granted and compatible — confirm the covering MOUNT is actually live in
-	// the VM (probe the grant source, which is what Lima mounts).
-	probe := path
-	if grant, ok := spacecfg.GrantFor(path); ok {
-		probe = grant.Source
+	return nil
+}
+
+// requireBoxFolders asks for every shared folder of the box what its start asks
+// again: is it granted, and can it be opened below its share. It runs before
+// anything is saved, built or stopped, so a refusal costs nothing. Only a
+// preview comes before a new workdir is made.
+func requireBoxFolders(ctx context.Context, cfg *agentboxcfg.Config, spacecfg *spaceconfig.Config) error {
+	for _, hm := range agentboxHostMounts(cfg) {
+		label := bindLabel(cfg, hm.Path)
+		if err := requireBindGrant(cfg.Space, spacecfg, hm.Path, hm.Writable, label); err != nil {
+			return err
+		}
+		err := container.CheckFolderFn(ctx, spacecfg, hm.Path, label == "workdir")
+		var refused *container.FolderError
+		if label == "workdir" && teamBoxPreview(ctx) && errors.As(err, &refused) && *refused == (container.FolderError{Path: hm.Path}) {
+			continue // the command itself makes it
+		}
+		if err != nil {
+			return container.RefuseFolder(err, cfg.Space, cfg.Name, label)
+		}
 	}
-	flag := "-r"
-	if writable {
-		flag = "-w"
-	}
-	if vmhost.ShellCommand(ctx, spaceName, "test", flag, probe).Run() == nil {
-		return nil
-	}
-	return asUserError(fmt.Errorf(
-		"%s (%s) is granted to space %q but its mount (%s) is not live yet — the VM needs a restart to apply mount changes.\n"+
-			"  restart the space on the host to apply the grant, then retry:\n"+
-			"    yoloctl space stop %s && yoloctl space start %s",
-		label, path, spaceName, probe, spaceName, spaceName))
+	return nil
 }
 
 func newSpaceStopCmd() *cobra.Command {
@@ -977,7 +986,8 @@ func newSpaceRecreateCmd() *cobra.Command {
 VM from its host bootstrap, and reattaches the preserved data disk. Accounts,
 conversations, box settings and host workdirs stay. Running sessions stop.
 Ephemeral workdirs, images and files stored only in containers are lost. Start
-boxes explicitly afterward. --force skips confirmation.`,
+boxes explicitly afterward. --force skips confirmation, but a missing shared
+folder is still asked about.`,
 		Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			name, err := resolveSpacePositional(args)
 			if err != nil {

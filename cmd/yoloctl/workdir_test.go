@@ -28,13 +28,13 @@ func TestIsContainerGone(t *testing.T) {
 
 func TestResolveCreateWorkdir_Validation(t *testing.T) {
 	// --workdir and --workdir-mode ephemeral are mutually exclusive.
-	if _, err := resolveCreateWorkdir("work", "/tmp/x", agentbox.WorkdirModeEphemeral, true); err == nil {
+	if _, err := resolveCreateWorkdir(t.Context(), "work", "/tmp/x", agentbox.WorkdirModeEphemeral, true); err == nil {
 		t.Error("expected error for --workdir + --workdir-mode ephemeral")
 	}
 }
 
 func TestResolveCreateWorkdir_Ephemeral(t *testing.T) {
-	wd, err := resolveCreateWorkdir("work", "", agentbox.WorkdirModeEphemeral, true)
+	wd, err := resolveCreateWorkdir(t.Context(), "work", "", agentbox.WorkdirModeEphemeral, true)
 	if err != nil {
 		t.Fatalf("resolveCreateWorkdir ephemeral: %v", err)
 	}
@@ -47,9 +47,11 @@ func TestResolveCreateWorkdir_Ephemeral(t *testing.T) {
 }
 
 func TestResolveHostWorkdir_CreatesMissingDir(t *testing.T) {
-	parent := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	parent := canonicalTempDir(t)
 	workdir := parent + "/newrepo" // does not exist yet
-	wd, err := resolveHostWorkdir(workdir, true)
+	saveSpaceForTest(t, "work", parent)
+	wd, err := resolveHostWorkdir(t.Context(), "work", workdir, true)
 	if err != nil {
 		t.Fatalf("resolveHostWorkdir: %v", err)
 	}

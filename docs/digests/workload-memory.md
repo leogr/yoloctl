@@ -79,10 +79,10 @@ unit tests alone do not validate either backend's kernel enforcement.
 2. <a id="source-2"></a> [resources/workloads_linux.go](../../internal/resources/workloads_linux.go#L16) — dedicated guest cgroup initialization.
 3. <a id="source-3"></a> [vmguest/buildkit_linux.go](../../internal/vmguest/buildkit_linux.go#L79) — daemon leaf, lazy startup and exit handling.
 4. <a id="source-4"></a> [buildkit_gc.go](../../cmd/yoloctl/buildkit_gc.go#L21) — systemd deployment, activation hash and rollback.
-5. <a id="source-5"></a> [container/container.go](../../internal/container/container.go#L126) — managed run placement, pool preflight and resource inspection.
+5. <a id="source-5"></a> [container/container.go](../../internal/container/container.go#L128) — managed run placement, pool preflight and resource inspection.
 6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1388-L1389) — create CPU/memory defaults.
 7. <a id="source-7"></a> [agentbox/diff.go](../../internal/agentbox/diff.go#L363-L381) — normalized limits and pool-version drift.
-8. <a id="source-8"></a> [agentbox/live.go](../../internal/agentbox/live.go#L363) — create-time pool membership label.
+8. <a id="source-8"></a> [agentbox/live.go](../../internal/agentbox/live.go#L364) — create-time pool membership label.
 9. <a id="source-9"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L231-L249) — preflight before session teardown (binding in `newManagedLiveApplier`).
 10. <a id="source-10"></a> [container/memory.go](../../internal/container/memory.go#L16) — bounded aggregate counter reads.
 11. <a id="source-11"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L714-L757) — `buildInspectRuntime` fills memory fields in `inspectRuntime`, and `writeInspectRuntime` at L1187–L1265 prints the human diagnostics.
@@ -93,4 +93,4 @@ unit tests alone do not validate either backend's kernel enforcement.
 16. <a id="source-16"></a> [agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L399-L402) — copy keeps the source CPU value without an override.
 17. <a id="source-17"></a> [Space view memory readings](space-view-memory.md) — where pool and box counters are shown.
 18. <a id="source-18"></a> [Linux tmpfs](https://docs.kernel.org/filesystems/tmpfs.html) — allocation on use and the `size` limit, read at docs.kernel.org 7.3.0 on 2026-12-18.
-19. <a id="source-19"></a> [Tmpfs allocation](../../internal/agentbox/live.go#L754-L789) — `buildMounts` passes bytes and the box identity; `--memory` handling is unchanged.
+19. <a id="source-19"></a> [Tmpfs allocation](../../internal/agentbox/live.go#L755-L796) — `buildMounts` passes bytes and the box identity; `--memory` handling is unchanged.

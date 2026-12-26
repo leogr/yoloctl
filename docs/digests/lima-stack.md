@@ -128,8 +128,8 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 6. <a id="source-6"></a> [Reuse](../../internal/lima/lima.go#L69) — `Ensure`, mount updates.
 7. <a id="source-7"></a> [Resources](../../internal/lima/resources.go#L21) — resource-only update.
 8. <a id="source-8"></a> [Disk attachment](../../internal/lima/disk_yaml.go#L16) — `setInstanceAccountDisk`.
-9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L254-L324) — bundle/disk verification, teardown/recreation.
-10. <a id="source-10"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L172) — `startControllerSpace`.
+9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L260-L330) — bundle/disk verification, teardown/recreation.
+10. <a id="source-10"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L182) — `startControllerSpace`.
 11. <a id="source-11"></a> [Adapter](../../internal/vm/lima.go#L23-L28) — current template.
 12. <a id="source-12"></a> [Preservation regression](../../cmd/yoloctl/space_recreate_test.go#L94) — `TestSpaceRecreatePreservesAccountDiskAndManifests`.
 13. <a id="source-13"></a> [nerdctl v2.2.2 creation](https://github.com/containerd/nerdctl/blob/v2.2.2/pkg/cmd/container/create.go) — no privileged-label write.
@@ -144,7 +144,7 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 
 22. <a id="source-22"></a> [Boot resource application](../../cmd/yoloctl/space_nested_virtualization.go#L1) — `applySpaceBootResources`, verified with accompanying changes on fc48bca3.
 
-23. <a id="source-23"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L360) — `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle`; internal/controller/service.go:`ServiceUnit`.
+23. <a id="source-23"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L362) — `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle`; internal/controller/service.go:`ServiceUnit`.
 24. <a id="source-24"></a> [Lima boot order](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.TEMPLATE.d/boot.sh#L64-L180) — distribution boot files run before system provisioning.
 25. <a id="source-25"></a> [Archive qualification](../../assets/lima/yoloctl.yaml.tmpl#L141) — selected archive digest, verified removal and per-boot readiness result.
 26. <a id="source-26"></a> [Lima cidata](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.go#L126) — `templateArgs` gives the selected archive a generic name.

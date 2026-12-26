@@ -105,7 +105,7 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L224-L275) — `stopAccountUsers`: authoritative consumer matching; `consumerStopped`.
 7. <a id="source-7"></a> [cmd/yoloctl/account.go](../../cmd/yoloctl/account.go#L224) — show, edit, deletion, secret commands.
 8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L413-L437) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
-9. <a id="source-9"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L361-L433) — native import and profile digest validation.
+9. <a id="source-9"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L373-L445) — native import and profile digest validation.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L193-L228) — caller secret capture and local editor.
 
 11. <a id="source-11"></a> [Antigravity adapter](agy.md) — native installation, auth and runtime contracts.
@@ -118,6 +118,6 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 15. <a id="source-15"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L45-L48) — native state path and required environment.
 16. <a id="source-16"></a> [cmd/yoloctl/secret_prompt_unix.go](../../cmd/yoloctl/secret_prompt_unix.go#L22) — `readHiddenLine`: echo off before the prompt, a polled read with nothing left reading after cancellation, settings restored on every return.
 17. <a id="source-17"></a> [Native launch plan](../../internal/agentbox/openshell_container_plan_linux.go#L151) — private bootstrap and literal precedence in `bootstrapForCreated`.
-18. <a id="source-18"></a> [Privileged engine launch](../../internal/container/container.go#L129) — private entry inheritance with only its key in argv.
+18. <a id="source-18"></a> [Privileged engine launch](../../internal/container/container.go#L131) — private entry inheritance with only its key in argv.
 19. <a id="source-19"></a> [Privileged child environment](../../internal/boxendpoint/boxendpoint.go#L148-L201) — workload literals and account-map precedence.
 20. <a id="source-20"></a> [Profile decode](../../internal/agentprofile/profile.go#L921-L937) — strict load and rename diagnostic.

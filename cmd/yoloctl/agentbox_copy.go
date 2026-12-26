@@ -166,7 +166,7 @@ When this command creates an agent container, it tries to start the agent sessio
 			if err := validateCreateSession(opts, launchOptions(cmd)); err != nil {
 				return err
 			}
-			wd, err := resolveCreateWorkdir(opts.Space, opts.Workdir, opts.WorkdirMode, !teamBoxPreview(cmd.Context()), teamBoxPreview(cmd.Context()))
+			wd, err := resolveCreateWorkdir(cmd.Context(), opts.Space, opts.Workdir, opts.WorkdirMode, !teamBoxPreview(cmd.Context()), teamBoxPreview(cmd.Context()))
 			if err != nil {
 				return err
 			}

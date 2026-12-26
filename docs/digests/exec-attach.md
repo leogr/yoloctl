@@ -62,7 +62,7 @@ Redirected stdout and stderr retain their original bytes and stay separate.
 1. <a id="source-1"></a> [CLI exec target and viewer](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget`, `execAttachOptions`, `completeExecID`, `callExecAttachment`.
 2. <a id="source-2"></a> [Controller admission](../../internal/controller/exec_mirror.go#L140) — `serveExecControl`.
 3. <a id="source-3"></a> [SSH observation](../../internal/sshtransport/client.go#L73) — `RunClientObserved`.
-4. <a id="source-4"></a> [Client framing and stdin](../../internal/controller/client.go#L176) — `Call`.
+4. <a id="source-4"></a> [Client framing and stdin](../../internal/controller/client.go#L180) — `Call`.
 5. <a id="source-5"></a> [Spool and viewers](../../internal/controller/exec_view.go#L344-L477) — `append`, `mirror`, `view`, including `exec-ready`.
 6. <a id="source-6"></a> [Controller stream](../../internal/controller/server.go#L340) — `ServeConn`, exact-run removal on worker exit and final result publication.
 7. <a id="source-7"></a> [Passive rendering](../../cmd/yoloctl/exec_view.go#L160-L380) — `callExecAttachment`, `execDisplay.open`, `write` and `paint`.

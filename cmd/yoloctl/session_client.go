@@ -581,6 +581,10 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		if err := warmBoxBeforeEffects(warmCtx, c, cfg, true); err != nil {
 			return "", err
 		}
+		// Until the permission has passed, the client can still end the setup.
+		if ctx.Value(controllerOwnedSetupKey{}) == true {
+			ctx = container.OutlivesClient(ctx)
+		}
 	}
 	if running || resolved.Runtime == boxstate.RuntimeStopped {
 		if err := guardFreshSessionImageFn(ctx, space, name); err != nil {

@@ -2,9 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 
@@ -149,16 +146,15 @@ func applyAgentStateMount(cfg *agentbox.Config) (agentStateMount, bool, error) {
 	return mount, !slices.Equal(before, cfg.Mounts), nil
 }
 
-// canonicalizeUserMountSources resolves every ordinary host bind source to
-// the same absolute, symlink-resolved identity used for workdirs. The managed
+// canonicalizeUserMountSources gives every ordinary host bind source the same
+// absolute identity as a workdir (agentbox.CanonicalizeWorkdir). The managed
 // account-state slot is excluded: its source is derived internally by
 // applyAgentStateMount, never accepted from the user.
 //
-// Keeping the canonical path in cfg is security-significant. Grant checks and
-// the account-state-root boundary must authorize the object the bind will
-// actually expose, not a harmless-looking symlink name supplied in --mount or
-// a hand-edited manifest. Persisting the resolved path also prevents a later
-// symlink retarget from changing what an already-declared box mounts.
+// Grant checks and the account-state-root boundary go by this path. A start never
+// resolves the saved path again: it opens that path below its share
+// (container.CheckFolderFn, container.MountPlacesFn) and follows only symlinks
+// that stay inside it.
 func canonicalizeUserMountSources(cfg *agentbox.Config) (bool, error) {
 	managedDest := managedStateDest(cfg)
 	changed := false
@@ -179,41 +175,6 @@ func canonicalizeUserMountSources(cfg *agentbox.Config) (bool, error) {
 	return changed, nil
 }
 
-// requireWorkdirInPlace refuses a host workdir whose saved path now leads
-// elsewhere. Unlike a mount source, it is refused inside a grant too: the
-// workdir names the box's place under /workdir, so another folder is the
-// person's choice.
-func requireWorkdirInPlace(cfg *agentbox.Config) error {
-	source := cfg.Workdir.MountSource()
-	if source == "" {
-		return nil
-	}
-	source = filepath.Clean(source)
-	target, exists, err := agentbox.CanonicalizeWorkdir(source)
-	if err != nil {
-		return fmt.Errorf("canonicalize workdir %s: %w", source, err)
-	}
-	if target == source && !exists {
-		// A link to a missing folder resolves to itself, also one above the workdir.
-		for path := source; path != filepath.Dir(path); path = filepath.Dir(path) {
-			if st, err := os.Lstat(path); err == nil {
-				if st.Mode()&fs.ModeSymlink != 0 {
-					target = "a folder this space does not have"
-				}
-				break
-			}
-		}
-	}
-	if target == source {
-		return nil
-	}
-	return asUserError(fmt.Errorf(
-		"box %s: its workdir %s now leads to %s through a link, which yoloctl does not follow. Put the folder back in place of the link, then retry.\n"+
-			"  If you moved the folder on purpose, set workdir.source to its new place and remove workdir.canonical if present:\n"+
-			"    yoloctl box edit %s --space %s",
-		cfg.Name, source, target, cfg.Name, cfg.Space))
-}
-
 // hostMount is a host path an agentbox needs Lima to share into its space VM,
 // tagged with whether yoloctl requires it to be host-WRITABLE. The workdir
 // needs write only with fs.workdir.write, an extra_mount only without
@@ -221,9 +182,7 @@ func requireWorkdirInPlace(cfg *agentbox.Config) error {
 // always shares each path writable — it can't scope a share per-container, so
 // the per-mount read-only flag is enforced at the container bind (nerdctl `-v
 // SRC:DST:ro` in internal/agentbox/live.go), not at the Lima share. So Writable
-// governs ONLY the preflight liveness probe (test -w vs test -r), not how Lima
-// mounts the path; a read-only extra_mount whose host source isn't writable is
-// still a valid live mount.
+// governs ONLY the grant check, not how Lima mounts the path.
 type hostMount struct {
 	Path     string
 	Writable bool

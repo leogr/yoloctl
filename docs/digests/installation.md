@@ -35,8 +35,7 @@ Hostile-home script checks use a sentinel, without a VM. [4](#source-4)
 [FACT] The build capability `yolo_team: true` appears in the version JSON.
 An explicit upgrade checks the selected guest's installed companion
 against the source bundle before choosing replacement or controller
-deployment. The capability establishes whether the previous build lacked team mode,
-independent of a release name or random bundle stamp.
+deployment. The upgrade does not read the capability.
 [14](#source-14)
 
 ## Bundles and publication
@@ -198,4 +197,4 @@ ends the remaining advice walk. [9](#source-9)
     [recorded family](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason`;
     [reserved server](../../internal/agentbox/chat.go#L280) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.
 
-14. <a id="source-14"></a> [Version JSON capability](../../cmd/yoloctl/version.go#L23-L86) — `versionInfo`, `collectVersions`. source check (`cmd/yoloctl/space_upgrade_declarations.go:L40-L101`).
+14. <a id="source-14"></a> [Version JSON capability](../../cmd/yoloctl/version.go#L23-L86) — `versionInfo`, `collectVersions`. what the upgrade reads of it (`cmd/yoloctl/space_upgrade_declarations.go:L29-L35`).

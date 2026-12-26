@@ -72,8 +72,8 @@ func TestNameOperationsUseExactContainerID(t *testing.T) {
 				}
 				calls := targetCalls(t, log)
 				want := "shell yolo-fixture -- sudo nerdctl " + op.argv + id + "\n"
-				if !direct {
-					want = "shell yolo-fixture -- sudo nerdctl inspect --type container c1\n" + want
+				if !direct || op.name == "start" { // a start reads the folders to mount
+					want = "shell yolo-fixture -- sudo nerdctl inspect --type container " + name + "\n" + want
 				}
 				if calls != want {
 					t.Fatalf("target selection changed or repeated: %q, want %q", calls, want)

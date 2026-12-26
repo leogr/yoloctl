@@ -423,6 +423,7 @@ func currentFollowGrants(ctx context.Context, space string) (followview.VMAccess
 // installed in the VM, run as the ordinary VM user.
 func followVMReader(space, path string) followview.VMReader {
 	return followview.VMReader{
+		Space:     space,
 		Path:      path,
 		Authority: func(ctx context.Context) (followview.VMAccess, error) { return followGrants(ctx, space) },
 		Command: func(ctx context.Context, args ...string) *exec.Cmd {

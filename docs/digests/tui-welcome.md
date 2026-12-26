@@ -60,6 +60,6 @@ token, the filled command uses `.` in the same directory. [2](#source-2)
 6. <a id="source-6"></a> [Box and chat observation](../../cmd/yoloctl/tui_welcome.go#L132) — `welcomeBoxStatus`; the `WelcomeChatMove` tip in `makeWelcomeTip` (internal/tui/welcome.go L162-L163).
 7. <a id="source-7"></a> [Welcome mouse interaction](../../internal/tui/welcome_mouse.go#L24-L116) — hit testing, click to fill and drag to copy.
 8. <a id="source-8"></a> [Palette editor](../../internal/tui/palette/palette.go#L122-L135) — `Submit` and whitespace tokenization.
-9. <a id="source-9"></a> [Complete space listing](../../internal/spaceconfig/spaceconfig.go#L181) — `ListStrict`.
+9. <a id="source-9"></a> [Complete space listing](../../internal/spaceconfig/spaceconfig.go#L182) — `ListStrict`.
 10. <a id="source-10"></a> [Host clipboard](../../internal/tui/tui.go#L357) — `osc52HostMsg` applies the clipboard setting.
 11. <a id="source-11"></a> [Created-space follow](../../internal/tui/space_follow.go#L1) — `followCreated` and `acceptSpaceSwitch` set `saveDefault`.

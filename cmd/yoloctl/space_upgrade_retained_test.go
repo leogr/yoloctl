@@ -108,8 +108,10 @@ func retainedUpgradeFixture(t *testing.T, backend string, missingChatPin bool) *
 	oldCompat, oldRecreate := checkCommandVMCompatibility, recreateCompatibleSpace
 	oldDeploy, oldPing, oldInstall := deployControllerInfrastructure, pingDeployedController, installControllerBinary
 	oldInteractive, oldHost := spaceUpgradeVMInteractive, nestedHostFacts
-	oldChatInventory := readRetainedChatInventory
+	oldChatInventory, oldMounts := readRetainedChatInventory, configuredMounts
+	configuredMounts = func(string) ([]vmhost.Mount, error) { return nil, nil }
 	t.Cleanup(func() {
+		configuredMounts = oldMounts
 		callControllerView, newDeploymentVM, controllerSpaceLookup, lookupDeploymentVM = oldView, oldFactory, oldLookup, oldDeployLookup
 		checkCommandVMCompatibility, recreateCompatibleSpace = oldCompat, oldRecreate
 		deployControllerInfrastructure, pingDeployedController, installControllerBinary = oldDeploy, oldPing, oldInstall

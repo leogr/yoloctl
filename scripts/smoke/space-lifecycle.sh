@@ -65,9 +65,11 @@ fi
 
 smoke_info "mount add restarts the running space and returns with the mount live"
 "$YOLOCTL" space mount add "$SMOKE_SPACE" "$EXTRA_MOUNT" --yes
-"$YOLOCTL" space ssh "$SMOKE_SPACE" -- mountpoint -q "$EXTRA_MOUNT" ||
+# The share's place in the VM (internal/vmapi/place.go).
+EXTRA_PLACE="/mnt/host/$(python3 -c 'import hashlib, os, sys; print(hashlib.sha256(os.fsencode(sys.argv[1])).hexdigest()[:32])' "$EXTRA_MOUNT")"
+"$YOLOCTL" space ssh "$SMOKE_SPACE" -- mountpoint -q "$EXTRA_PLACE" ||
 	smoke_fail "accepted mount add returned before the mount was live"
-"$YOLOCTL" space ssh "$SMOKE_SPACE" -- touch "${EXTRA_MOUNT}/from-vm"
+"$YOLOCTL" space ssh "$SMOKE_SPACE" -- touch "${EXTRA_PLACE}/from-vm"
 [[ -f "${EXTRA_MOUNT}/from-vm" ]] ||
 	smoke_fail "VM write through the added mount did not reach the host"
 
@@ -82,7 +84,7 @@ esac
 (cd "$(dirname "${BASH_SOURCE[0]}")/../.." &&
 	GOOS=linux GOARCH="$vm_arch" CGO_ENABLED=0 go build -trimpath -o "${SMOKE_ROOT}/vm-probe" scripts/smoke/vm-probe.go)
 vm_probe="$("$YOLOCTL" space ssh "$SMOKE_SPACE" -- sh -c 'umask 077 && p="$(mktemp /tmp/vm-probe.XXXXXX)" && cat >"$p" && chmod 700 "$p" && printf %s "$p"' <"${SMOKE_ROOT}/vm-probe")"
-"$YOLOCTL" space ssh "$SMOKE_SPACE" -- "$vm_probe" shares "$EXTRA_MOUNT" "$SMOKE_BACKEND"
+"$YOLOCTL" space ssh "$SMOKE_SPACE" -- "$vm_probe" shares "$EXTRA_PLACE" "$SMOKE_BACKEND"
 "$YOLOCTL" space ssh "$SMOKE_SPACE" -- rm -- "$vm_probe"
 python3 - "$EXTRA_MOUNT" <<'PY'
 import hashlib, pathlib, stat, sys
@@ -97,7 +99,7 @@ smoke_info "mount remove restarts the running space and returns with the mount a
 if "$YOLOCTL" space mount list "$SMOKE_SPACE" | grep -Fq "$EXTRA_MOUNT"; then
 	smoke_fail "mount remove left the grant in space config"
 fi
-if "$YOLOCTL" space ssh "$SMOKE_SPACE" -- mountpoint -q "$EXTRA_MOUNT" >/dev/null 2>&1; then
+if "$YOLOCTL" space ssh "$SMOKE_SPACE" -- mountpoint -q "$EXTRA_PLACE" >/dev/null 2>&1; then
 	smoke_fail "mount remove returned while the mount was still live"
 fi
 [[ -f "${EXTRA_MOUNT}/from-vm" ]] ||

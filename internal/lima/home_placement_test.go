@@ -38,6 +38,7 @@ if [ "$1" = list ]; then
   printf '{"name":"%s","status":"Stopped","vmType":"qemu"}\n' "${d##*/}"
  done
 fi
+if [ "$1" = shell ]; then pwd; fi
 `
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
@@ -69,8 +70,8 @@ fi
 		if err := c.DeleteAccountDisk(t.Context(), b.DiskID); err != nil {
 			t.Fatal(err)
 		}
-		if err := ShellCommand(t.Context(), b.Name, "true").Run(); err != nil {
-			t.Fatal(err)
+		if from, err := ShellCommand(t.Context(), b.Name, "true").Output(); err != nil || string(from) != "/\n" {
+			t.Fatalf("limactl ran in %q: %v", from, err)
 		}
 		if err := ShellCommandWithWorkdir(t.Context(), b.Name, "/work", "true").Run(); err != nil {
 			t.Fatal(err)

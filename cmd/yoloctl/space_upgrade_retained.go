@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -87,17 +88,30 @@ func prepareRetainedUpgradeVMFor(cmd *cobra.Command, offered *spaceconfig.Bootst
 			return nil, false, asUserError(errors.New(inst.StatusDetail))
 		}
 	case "Stopped":
-		cliNotice(logging.Host, starting, boot.Name)
-		if reader, _ := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader); reader != nil {
-			reader.started = true
-		}
 		vm := newDeploymentVM()
 		if err := vm.RequireAccountDisk(ctx, boot.Name, boot.DiskID); err != nil {
 			return nil, false, err
 		}
+		if err := checkSharedFolders(askAboutFolders(cmd), boot); err != nil {
+			return nil, false, err
+		}
+		cliNotice(logging.Host, starting, boot.Name)
+		if reader, _ := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader); reader != nil {
+			reader.started = true
+		}
 		mounts, err := controllerMounts(boot)
 		if err != nil {
 			return nil, false, err
+		}
+		if old, err := sharesAtOldPlaces(boot.Name); err != nil {
+			return nil, false, err
+		} else if old {
+			// The space's own controller and containers still need the shares there.
+			for i := range mounts {
+				if slices.ContainsFunc(boot.Mounts, func(m spaceconfig.Mount) bool { return m.Source == mounts[i].Location }) {
+					mounts[i].MountPoint = ""
+				}
+			}
 		}
 		if err := bootExistingVM(ctx, boot, vm, mounts, false); err != nil {
 			return nil, false, fmt.Errorf("start retained VM to check chat data: %w", err)

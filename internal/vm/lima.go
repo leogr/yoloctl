@@ -47,6 +47,7 @@ func (limaDriver) LogPath(name string) (string, error) {
 	d, e := lima.InstanceDir(name)
 	return filepath.Join(d, "ha.stdout.log"), e
 }
+func (limaDriver) Mounts(name string) ([]vmapi.Mount, error) { return lima.InstanceMounts(name) }
 func (d limaDriver) SetMounts(name string, m []vmapi.Mount) error {
 	return d.SetInstanceMounts(name, m)
 }

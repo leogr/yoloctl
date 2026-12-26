@@ -22,13 +22,13 @@ func TestCopyArchiveUsesOnlyFullCIDAndPreservesStreamAndExit(t *testing.T) {
 	var out, notice bytes.Buffer
 	c := NewWithOutput("test", &out, &notice)
 	cid := strings.Repeat("a", 64)
-	if err := c.CopyArchive(t.Context(), "box", "/tmp", &out); err == nil {
+	if err := c.CopyArchive(t.Context(), &Details{ID: "box"}, "/tmp", &out); err == nil {
 		t.Fatal("name accepted")
 	}
 	if _, err := os.Stat(log); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("invalid selector executed")
 	}
-	if err := c.CopyArchive(t.Context(), cid, "/home/sandbox/.secrets; echo unsafe", &out); err == nil {
+	if err := c.CopyArchive(t.Context(), &Details{ID: cid}, "/home/sandbox/.secrets; echo unsafe", &out); err == nil {
 		t.Fatal("producer exit discarded")
 	}
 	if out.String() != "tar\x00payload" || notice.String() != "copy diagnostic" {
@@ -75,7 +75,7 @@ func TestCopyArchiveAcceptsFilesThatChangedWhileRead(t *testing.T) {
 				t.Fatal(err)
 			}
 			var out, notice bytes.Buffer
-			err := NewWithOutput("test", &out, &notice).CopyArchive(t.Context(), strings.Repeat("a", 64), "/tmp/d", &out)
+			err := NewWithOutput("test", &out, &notice).CopyArchive(t.Context(), &Details{ID: strings.Repeat("a", 64)}, "/tmp/d", &out)
 			if (err == nil) != tc.ok || out.String() != "archive" || notice.String() != tc.notice {
 				t.Fatalf("err %v, archive %q, notice %q", err, out.String(), notice.String())
 			}

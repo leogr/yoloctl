@@ -352,8 +352,15 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		if err := store.RemoveLegacyRoleProjections(status.Room); err != nil {
 			cliWarn(logging.Chat, "could not remove older role instructions: %v", err)
 		}
-		if err := inviteImportedMembers(ctx, store, inventory, boxes); err != nil {
+		if err := inviteImportedMembers(ctx, store, boxes); err != nil {
 			return true, err
+		}
+		// The room is ready without them, and opening the chat must not fail here.
+		if err := inviteMovedMembers(ctx, store, boxes); err != nil {
+			if ctx.Err() != nil {
+				return true, err
+			}
+			cliWarn(logging.Chat, "The boxes are not invited back to their channels yet: %v. Run yoloctl chat ensure --space %s.", err, req.Space)
 		}
 	}
 

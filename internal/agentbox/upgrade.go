@@ -46,8 +46,10 @@ type UpgradeProjection struct {
 }
 
 // ProjectUpgradeManifest is used only by the explicit space upgrade. The
-// caller supplies the successfully loaded user catalog. Inventory passes false
-// for addTeam so that a prospective feature cannot establish membership.
+// caller supplies the successfully loaded user catalog. With addTeam, a
+// declaration that is still in schema 1 and declares the chat gets yolo.team.
+// Inventory passes false, so that a prospective feature cannot establish
+// membership.
 func ProjectUpgradeManifest(raw []byte, userFeatures map[string]features.Feature, addTeam bool) (UpgradeProjection, error) {
 	current, err := upgradeSchema(raw)
 	if err != nil {
@@ -67,7 +69,7 @@ func ProjectUpgradeManifest(raw []byte, userFeatures map[string]features.Feature
 		}
 	}
 	p := UpgradeProjection{Config: c, Changed: unknown || !bytes.Equal(raw, current), UnknownSettings: unknown}
-	eligible := addTeam && slices.Contains(c.Features, "yolo.chat.skill") && !slices.Contains(c.Features, "yolo.team")
+	eligible := addTeam && IsSchemaOne(raw) && slices.Contains(c.Features, "yolo.chat.skill") && !slices.Contains(c.Features, "yolo.team")
 	kept := make([]string, 0, len(c.Features))
 	for _, name := range c.Features {
 		if ocifeature.IsReference(name) {
@@ -154,11 +156,11 @@ func LoadUpgradeView(space, name string, userFeatures map[string]features.Featur
 }
 
 // DeclaredTeamUpgradeDue is a diagnostic for a retained declaration that
-// cannot be projected. It looks only at the original explicit feature list;
-// any ambiguity leaves the addition undecided.
+// cannot be projected. It looks only at the original schema and explicit
+// feature list; any ambiguity leaves the addition undecided.
 func DeclaredTeamUpgradeDue(raw []byte) bool {
 	names, err := ReadCorrectiveFeatures(raw)
-	return err == nil && slices.Contains(names, "yolo.chat.skill") && !slices.Contains(names, "yolo.team")
+	return err == nil && IsSchemaOne(raw) && slices.Contains(names, "yolo.chat.skill") && !slices.Contains(names, "yolo.team")
 }
 
 // ReadCorrectiveFeatures reads only the original declared names for the

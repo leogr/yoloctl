@@ -119,12 +119,8 @@ func finishRepairedSpaceUpgrade(cmd *cobra.Command, space string) error {
 
 func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spaceUpgradeVMResult) error {
 	ctx := cmd.Context()
-	addTeam, err := upgradeTeamDecision(ctx, boot)
-	if err != nil {
-		return err
-	}
 	var declarations declarationUpgradeResult
-	declarationErr := controllerJSON(ctx, boot, upgradeDeclarationsMethod, nil, map[string][]string{addTeamUpgradeFlag: {fmt.Sprint(addTeam)}}, &declarations, cmd.ErrOrStderr())
+	declarationErr := controllerJSON(ctx, boot, upgradeDeclarationsMethod, nil, nil, &declarations, cmd.ErrOrStderr())
 	selected := &selectedUpgradeState{kept: declarations.kept()}
 	cmd.SetContext(context.WithValue(ctx, selectedUpgradeStateKey{}, selected))
 	defer cmd.SetContext(ctx)
@@ -206,7 +202,7 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 		if !migrated.Access.validFor(boot.DiskID) {
 			return stopAfterFailure(errors.New("chat upgrade reported an invalid room generation transition"))
 		}
-		cliNotice(logging.Host, "Chat access upgraded. Existing channel grants were kept. Use Invite to bring an absent box into a channel.")
+		cliNotice(logging.Host, "Chat access upgraded. Existing channel grants were kept.")
 		cmd.SetContext(context.WithValue(cmd.Context(), chatAccessUpgradeKey{}, *migrated.Access))
 	}
 	chatHandled, notStarted, err := applySpaceChatDataUpgrade(cmd, boot)
@@ -627,10 +623,14 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (re
 		}
 		if err != nil {
 			if reason := agentSessionFailureReason(ctx, err); r.kind == agentSession && reason != "" {
-				addOutstanding(r.box.Name, chatAgentNotStarted{r.box.Name, reason}.outstanding())
+				addOutstanding(r.box.Name, chatAgentNotStarted{Box: r.box.Name, Reason: reason}.outstanding())
 				continue
 			}
 			var exit *controller.ExitError
+			if errors.As(err, &exit) && exit.State == "" && exit.Remedy == controller.FolderRemedy && ctx.Err() == nil {
+				addOutstanding(r.box.Name, exit.Outcome) // the other boxes don't wait for this one's folder
+				continue
+			}
 			legacyRefused := action == upgradeRestart && errors.As(err, &exit) && exit.State == "" && exit.Remedy == remedyLegacyRecreate && ctx.Err() == nil
 			if !haltSpaceUpgrade(err) && ctx.Err() == nil {
 				reportSpaceUpgradeRecovery(space, r, legacyRefused)

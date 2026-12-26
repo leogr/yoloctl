@@ -717,6 +717,10 @@ func TestOutcomeRemedyOnlyForAConfirmedStoppedRefusal(t *testing.T) {
 			t.Fatalf("%s: %v", tc.name, attrs)
 		}
 	}
+	folder := fmt.Errorf("start: %w", &container.FolderError{Path: "/code/app"})
+	if attrs := outcomeRemedy(folder); len(attrs) != 1 || attrs[0].Value.String() != controller.FolderRemedy {
+		t.Fatalf("a refused folder: %v", attrs)
+	}
 }
 
 // No request follows the pre-native remedy, so its recreate starts the agent

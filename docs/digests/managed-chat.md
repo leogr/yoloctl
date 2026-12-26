@@ -107,6 +107,15 @@ never revoked implicitly: its `chat status` line (in a readable, prepared room)
 and the reused-name enroll refusal name `chat revoke <member-id> --space S`.
 [21](#source-21)
 
+[FACT] A box with an invalid declaration is in the inventory by name, without an
+identity, so the other boxes keep their chat. Its membership and channel grants
+stay, but it loses the channel operator role until its declaration is repaired
+and roles are synchronized. `chat status`, `chat connect`, `chat disconnect`,
+`chat enroll` and attaching from the chat say that its declaration is invalid.
+They don't advise `chat revoke`. An incomplete container list, a duplicate name
+or a valid declaration with unknown runtime still refuses the whole inventory.
+[1](#source-1) [37](#source-37)
+
 [FACT] Archives include the room declaration and server data, after the existing
 drain/stop/export gates. The dedicated server-data section excludes generated server configuration and volatile endpoints. New participant credentials are part of the private box-data archive and are replaced during independent import. Chat data accepts private directories
 and regular files, rejecting links/special files, missing roots, duplicate
@@ -142,7 +151,7 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 
 ## Sources
 
-1. <a id="source-1"></a> [Controller state dispatcher](../../cmd/yoloctl/controller_chat.go#L20) — `chatStateRequest`, `chatInventory`, `runControllerChatState`.
+1. <a id="source-1"></a> [Controller state dispatcher](../../cmd/yoloctl/controller_chat.go#L21) — `chatStateRequest`, `chatInventory`, `runControllerChatState`.
 2. <a id="source-2"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L46) — `controllerOperations`, `runControllerWorker`.
 3. <a id="source-3"></a> [Native state store](../../internal/managedchat/store.go#L23) — `Store`, `EnsureBackend`, `Prepare`, `Enroll`, `RevokeTarget`, `Revoke`.
 4. <a id="source-4"></a> [Ownership verification](../../internal/managedchat/verify.go#L14) — `Verify`.
@@ -178,4 +187,5 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 33. <a id="source-33"></a> [Access ledger](../../internal/managedchat/access_upgrade.go#L8) — `UpgradeInviteAccess`, `StartRoomWithInvites`. Verified against `3394ea212` and accompanying changes.
 34. <a id="source-34"></a> [One remedy](../../internal/legacychat/legacychat.go#L16-L61) — `Remedy`, `Error`, `Is`, `FromStatus`, `ErrRoom`; `requireServiceChatRoom` in cmd/yoloctl/chat_service.go; the status in `legacyChatStatus` (cmd/yoloctl/chat_observation.go); `checkChatDestroyMigration` in cmd/yoloctl/agentbox_destroy_chat.go; `TestRemedyRoundTrip` in legacychat_test.go, `TestLegacyRoomGetsTheOneRemedyAtEveryBoundary` in cmd/yoloctl/chat_legacy_boundary_test.go and `TestDestroyKeepsAMemberOfARoomThatHasToMove` in cmd/yoloctl/chat_destroy_fence_test.go.
 35. <a id="source-35"></a> [Old server box](../../internal/agentbox/chat.go#L41-L221) — `RequireNotOldChatServer` (reservation name and declaration ID), the server branch of `refreshChatProjection`, `ValidateChatDeclaration` (saves, recreation and reconcile) and `RequireNotRetiredChatServer`; `VerifyChatServerStart` (L305–L318) for launches; the start, restart and recreate preflights in cmd/yoloctl/agentbox.go, `restartableWorkload` in controller_sessions.go, `inspectIdentity.ChatMove` with the recreate offer and `oldChatServerRemedy` for Run cards; `guardRetiredChatServer` and `guardOperatorChatExecution` in cmd/yoloctl/chat_operator_server.go for attach, exec and run. `TestOldChatServerGetsTheOneRemedyAtTheBoxBoundary` in chat_old_server_boundary_test.go.
-36. <a id="source-36"></a> [First ID on launch](../../cmd/yoloctl/session_client.go#L1491-L1512) — `ensureLaunchIdentity`, the untracked proof at L891 and the tracked proof in cmd/yoloctl/session_identity.go L613–627. The first trigger uses internal/agentbox/identity.go L47–51. Verified on tree `c963d21bda6d` with these changes.
+36. <a id="source-36"></a> [First ID on launch](../../cmd/yoloctl/session_client.go#L1495-L1516) — `ensureLaunchIdentity`, the untracked proof at L891 and the tracked proof in cmd/yoloctl/session_identity.go L613–627. The first trigger uses internal/agentbox/identity.go L47–51. Verified on tree `c963d21bda6d` with these changes.
+37. <a id="source-37"></a> [Invalid declarations in the chat](../../cmd/yoloctl/controller_chat.go#L36-L81) — `chatInventory`, `unreadableBox`; its callers in chat_status.go, chat_participation.go, chat_enrollment_target.go, chat_attach.go and chat_import_invites.go; `desiredChatOperators` in chat_roles.go. See `TestUnreadableBoxLeavesTheChatToTheOthers`, `TestUnreadableBoxGetsNothingInTheChat` and `TestUnreadableBoxHidesNoIncompleteList` in chat_unreadable_box_test.go. Verified on `7ef70a2d2623` and accompanying changes.

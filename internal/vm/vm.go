@@ -289,6 +289,13 @@ func (*Client) CopyTo(ctx context.Context, name, src, dst string) error {
 	}
 	return d.CopyTo(ctx, name, src, dst)
 }
+func (*Client) InstanceMounts(name string) ([]Mount, error) {
+	d, e := ForSpace(name)
+	if e != nil {
+		return nil, e
+	}
+	return d.Mounts(name)
+}
 func (*Client) SetInstanceMounts(name string, m []Mount) error {
 	d, e := ForSpace(name)
 	if e != nil {

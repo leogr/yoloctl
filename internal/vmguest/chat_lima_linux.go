@@ -141,6 +141,12 @@ type limaChatUnit struct {
 	group   string
 }
 
+// LimaChatProcess reads the service's state from systemd and changes nothing.
+func LimaChatProcess(ctx context.Context, name string) (vmwire.UnitProcess, error) {
+	unit, err := observeLimaChat(ctx, name)
+	return unit.process, err
+}
+
 func observeLimaChat(ctx context.Context, name string) (limaChatUnit, error) {
 	cmd := exec.CommandContext(ctx, "systemctl", "show", "--no-pager", "--all",
 		"--property=Id,LoadState,ActiveState,MainPID,InvocationID,ControlGroup", "--", name)

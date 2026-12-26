@@ -12,9 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -48,30 +45,23 @@ type PortMapping struct {
 	Target    int
 }
 
-// FindForWorkdir looks for a devcontainer.json under workdir at the
-// standard locations and parses it. Returns (nil, nil) when no file is
-// present — the lifecycle hooks treat that as "no auto-forward".
-func FindForWorkdir(workdir string) (*Config, error) {
+// FindForWorkdir takes the first of the standard locations that read, which gets
+// a path in the workdir, has a file for, and parses it. Returns (nil, nil) when
+// there is none — the lifecycle hooks treat that as "no auto-forward".
+func FindForWorkdir(read func(rel string) ([]byte, error)) (*Config, error) {
 	for _, rel := range conventionalPaths {
-		path := filepath.Join(workdir, rel)
-		if _, err := os.Stat(path); err == nil {
-			return Parse(path)
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+		if raw, err := read(rel); err == nil {
+			return Parse(rel, raw)
 		}
 	}
 	return nil, nil
 }
 
-// Parse reads a devcontainer.json from path. Returns an error if the
-// file is unreadable or structurally broken. A forwardPorts entry that isn't
+// Parse reads the devcontainer.json that has the name path. Returns an error if
+// it is structurally broken. A forwardPorts entry that isn't
 // an int / "HOST:CONTAINER" / "PORT" string with ports from 1 to 65535 is
 // skipped and reported.
-func Parse(path string) (*Config, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
+func Parse(path string, raw []byte) (*Config, error) {
 	stripped := stripJSONCComments(raw)
 	stripped = stripTrailingCommas(stripped)
 	type rawConfig struct {

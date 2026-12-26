@@ -24,10 +24,9 @@ first read changes nothing; a failed last read fails the command. No step's erro
 [FACT] The command then synchronizes the chat roles before it releases the
 space lock. If that fails after a successful stop, the stop still exits 0,
 records its completion and publishes `box.stopped`. One warning names the cause
-and its remedy: `space upgrade` for a schema 1 box, `box edit` for an invalid
-declaration, the original declaration from a backup when `box edit` cannot
-establish its identity, otherwise `chat ensure`. A failed stop and every other
-command keep the synchronization error. [24](#source-24)
+and `chat ensure`. A box with an invalid declaration doesn't fail the
+synchronization. A failed stop and every other command keep the
+synchronization error. [24](#source-24)
 
 [FACT] The engine stop targets the full ID of the first read: it inspects that ID,
 never the name, requires the box and space labels, and stops nothing when the
@@ -135,7 +134,7 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/box_stop_result.go](../../cmd/yoloctl/box_stop_result.go#L44-L281) — `liveBoxStopSteps`, `stopAgentboxForResult`, `runBoxStop`, `removeStartLeftovers`, `runStartForResult`, `settleStartForResult`.
-2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2816-L2827) — `box stop` RunE calls `runBoxStop`.
+2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2843-L2854) — `box stop` RunE calls `runBoxStop`.
 3. <a id="source-3"></a> [internal/agentbox/openshell_stop_linux.go](../../internal/agentbox/openshell_stop_linux.go#L24-L329) — `stopNativeRuntimeForResult`, `stopForResultWithStorageFallback`, `stopExactContainerWithoutStorage`, `stopNativeRuntimeMode`, `readNativeStopOwnership`. Endpoint removal is at L403–L477.
 4. <a id="source-4"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L868-L1070) — `startAgentboxCore` `resultPolicy`; `startExistingAgentboxContainerPrepared`; the recreate's `legacyRemedyFlag` branch (legacy_runtime.go L137).
 5. <a id="source-5"></a> [internal/agentbox/openshell_stop.go](../../internal/agentbox/openshell_stop.go#L13-L90) — `Stop` (today's mode) and `StopRetiring`, `StopRuntimeForResult` and `ResultLeftover`.
@@ -158,5 +157,5 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 22. <a id="source-22"></a> [Teardown stop result](../../cmd/yoloctl/space_lifecycle.go#L137-L211) — `stopSpaceBoxes`, `onlyStoppedRunMountBusy`; strict native stop unchanged in openshell_stop_native.go `completeNativeCallerStop`.
 
 23. <a id="source-23"></a> [Bound upgrade stop](../../cmd/yoloctl/space_upgrade_stop.go#L98-L299) — `runControllerUpgradeStop`, `boundUpgradeStop`. First-read binding and final observation (`cmd/yoloctl/box_stop_result.go:L115-L188`), verified on `5898f5a36` and accompanying changes.
-24. <a id="source-24"></a> [Roles after a stop](../../cmd/yoloctl/space_operation.go#L213-L250) — `release` in `registerSpaceOperations`; `warnChatRolesNotUpdated` and `unprovenIdentity` in chat_roles.go, `chatInventoryError` in controller_chat.go; `TestBoxStopSucceedsWithoutChatRoles` in box_stop_chat_roles_test.go.
+24. <a id="source-24"></a> [Roles after a stop](../../cmd/yoloctl/space_operation.go#L213-L250) — `release` in `registerSpaceOperations`; `warnChatRolesNotUpdated` in chat_roles.go, `chatInventory` in controller_chat.go; `TestBoxStopSucceedsWithoutChatRoles` in box_stop_chat_roles_test.go and `TestUnreadableBoxLeavesTheChatToTheOthers` in chat_unreadable_box_test.go. Verified on `7ef70a2d2623` and accompanying changes.
 25. <a id="source-25"></a> [Engine stop](../../internal/container/stop_id.go#L10-L35) — `stopKillWait`, `StopUnfinished`, `stopEngine`, called by `StopContainerID` and `Stop` (container.go); `plainStopError`, `afterUnfinishedStop` in cmd/yoloctl/box_stop_result.go; stop_unfinished_test.go in both packages; nerdctl's wait: `Stop` in its pkg/containerutil/containerutil.go, the same in 2.4.2 and 2.4.5.

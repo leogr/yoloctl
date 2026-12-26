@@ -297,6 +297,7 @@ type Authority func(context.Context) (VMAccess, error)
 type Command func(context.Context, ...string) *exec.Cmd
 
 type VMReader struct {
+	Space     string
 	Root      string
 	Path      string
 	Authority Authority
@@ -315,6 +316,7 @@ type guestRequest struct {
 	Number uint64 `json:"number,omitempty"`
 	Query
 	Op             string   `json:"op"`
+	Space          string   `json:"space,omitempty"`
 	Path           string   `json:"path"`
 	Roots          []string `json:"roots"`
 	Prefix         string   `json:"prefix,omitempty"`
@@ -510,7 +512,7 @@ func (r VMReader) requestBytes(req guestRequest, roots []string) ([]byte, error)
 	if req.NavigationRoot != "" && (!Within(req.Path, req.NavigationRoot)) {
 		return nil, errors.New("path is outside its navigation root")
 	}
-	req.Roots = roots
+	req.Space, req.Roots = r.Space, roots
 	input, err := json.Marshal(req)
 	if err != nil {
 		return nil, err

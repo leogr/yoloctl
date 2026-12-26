@@ -321,13 +321,15 @@ func TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant(t *te
 		name, backend string
 		running       bool
 		ensureError   bool
+		inviteError   bool
 		want          []string
 	}{
-		{name: "Lima resumes running participant", backend: "lima", running: true, want: []string{"ensure", "migrate"}},
+		{name: "Lima resumes running participant", backend: "lima", running: true, want: []string{"ensure", "migrate", "ensure"}},
 		{name: "unready Lima room preserves approval", backend: "lima", running: true, ensureError: true, want: []string{"ensure"}},
-		{name: "Lima leaves stopped participant stopped", backend: "lima", want: []string{"migrate"}},
-		{name: "Firecracker resumes running participant", backend: "firecracker", running: true, want: []string{"ensure", "migrate"}},
-		{name: "Firecracker leaves stopped participant stopped", backend: "firecracker", want: []string{"migrate"}},
+		{name: "Lima leaves stopped participant stopped", backend: "lima", want: []string{"migrate", "ensure"}},
+		{name: "Firecracker resumes running participant", backend: "firecracker", running: true, want: []string{"ensure", "migrate", "ensure"}},
+		{name: "Firecracker leaves stopped participant stopped", backend: "firecracker", want: []string{"migrate", "ensure"}},
+		{name: "a failed invitation ends no upgrade", backend: "lima", inviteError: true, want: []string{"migrate", "ensure"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -382,11 +384,12 @@ func TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant(t *te
 				if selected != boot || roomID != room.ID {
 					t.Fatalf("ensure was not bound to the approved room: %q", roomID)
 				}
-				if tc.ensureError {
+				if tc.ensureError || tc.inviteError {
 					return unready
 				}
 				return nil
 			}
+			out := captureNotices(t)
 			sendChatDataUpgrade = func(_ context.Context, _ *spaceconfig.Bootstrap, request chatDataUpgradeRequest, out, _ io.Writer) error {
 				calls = append(calls, "migrate")
 				if request.RecordVMRetirement || len(request.Targets) != 1 || !request.Targets[0].Retired || request.Targets[0].Running != tc.running {
@@ -409,6 +412,10 @@ func TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant(t *te
 				t.Fatalf("successful upgrade did not consume the checkpoint: %v, checkpoint %v", err, checkpointErr)
 			} else if handled[member.Name] != member.BoxID || !slices.Equal(got, notStarted) {
 				t.Fatalf("migrated %v, not started %+v", handled, got)
+			}
+			warning := "The boxes are not invited back to their channels yet: room unavailable. Run yoloctl chat ensure --space work."
+			if strings.Contains(out.String(), warning) != tc.inviteError {
+				t.Fatalf("invite error %t: %s", tc.inviteError, out)
 			}
 		})
 	}

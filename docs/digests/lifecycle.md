@@ -115,7 +115,7 @@ Native commands use the local sandbox SSH launch path.
 container or declaration cleanup. An unavailable space or failed container listing
 aborts, including with `--force` or `--keep-manifest`; it cannot become successful
 declaration-only deletion. A confirmed absent container still permits normal
-cleanup. For legacy and privileged boxes, removal looks up the name again.
+cleanup, also when the declaration can't be read. For legacy and privileged boxes, removal looks up the name again.
 If removal fails, cleanup of data and the declaration proceeds only when
 that lookup confirms the named container is absent. After runtime and data
 cleanup, destroy removes the conversation record before the declaration. An
@@ -148,6 +148,8 @@ bundle. Ordinary operations require it running. Mount changes require a running
 controller, reject revoked grants used by valid declarations, confirm a restart,
 drain, recheck dependents and publish new boot settings/generation. Declining
 changes no declaration or host directory. Box starts remain explicit afterward.
+`space mount add`, `space create` and `space import` refuse a file before they
+change anything: a VM shares only folders.
 [8](#source-8) [9](#source-9)
 
 [FACT] Stop persists controller maintenance and drains setup, performs
@@ -197,15 +199,15 @@ physical power loss.
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L237-L286) — `Diff`; `recreateCauses` at L354-L442.
-2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L81-L249) — `Inspect` and `liveWorkdirMount`, lines 76–229.
+2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L82-L250) — `Inspect` and `liveWorkdirMount`, lines 76–229.
 3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L297) — managed session cleanup.
 4. <a id="source-4"></a> [internal/agentbox/readiness.go](../../internal/agentbox/readiness.go#L24-L62) — `WaitForSandboxSocket`: SSH readiness and container exit probe, space controller only; verified at `e4aeb915` and accompanying changes.
 5. <a id="source-5"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native setup locks and streaming release.
 6. <a id="source-6"></a> [internal/spacelock/lock.go](../../internal/spacelock/lock.go#L17-L43) — stable lock, wait notification and cancellation.
 7. <a id="source-7"></a> [Controller evidence](controller.md) — transport, editor revisions, receipt recovery and drain.
-8. <a id="source-8"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L79-L322) — create/start/recreate/destroy orchestration.
-9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L37) — dependent checks and mount lifecycle.
-10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L492-L627) — `stopControllerSpace`, `spaceDrain`, `reopenStoppedSpace`: drain, box stop and VM stop; space_stop_busy_test.go.
+8. <a id="source-8"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L79-L328) — create/start/recreate/destroy orchestration.
+9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L45) — dependent checks and mount lifecycle.
+10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L510-L645) — `stopControllerSpace`, `spaceDrain`, `reopenStoppedSpace`: drain, box stop and VM stop; space_stop_busy_test.go.
 11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L327-L355) — `deleteSpaceRuntime`: verified runtime deletion.
 12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L163) — staged publication, checksums and activation.
 13. <a id="source-13"></a> [Archive lifecycle](../../cmd/yoloctl/space_archive.go#L1) — export/import and recovery.
@@ -216,16 +218,16 @@ physical power loss.
 17. <a id="source-17"></a> [scripts/smoke/box-stop.sh](../../scripts/smoke/box-stop.sh#L1) — isolated graceful shutdown acceptance.
 18. <a id="source-18"></a> [internal/sandbox/stop_test.go](../../internal/sandbox/stop_test.go#L18) — SSH request, timeout and fallback tests.
 19. <a id="source-19"></a> [OpenShell v0.0.72 process runner](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/run.rs) — supervised entrypoint wait/cleanup.
-20. <a id="source-20"></a> [cmd/yoloctl/agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L52-L187) — `newAgentboxDestroyCmd` checks the inventory and the removal result before data and declaration cleanup; `cmd/yoloctl/agentbox.go:3234–3246`, `removeAgentboxConfig`; `cmd/yoloctl/agentbox_destroy_manifest_test.go:15`, `TestDestroyReportsManifestRemovalFailure`.
+20. <a id="source-20"></a> [cmd/yoloctl/agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L52-L192) — `newAgentboxDestroyCmd` checks the inventory and the removal result before data and declaration cleanup; `cmd/yoloctl/agentbox.go:3234–3246`, `removeAgentboxConfig`; `cmd/yoloctl/agentbox_destroy_manifest_test.go:15`, `TestDestroyReportsManifestRemovalFailure`; `TestDestroyRemovesAnUnreadableBoxWithoutAContainer`.
 21. <a id="source-21"></a> [cmd/yoloctl/agentbox_test.go](../../cmd/yoloctl/agentbox_test.go#L30) — `TestAgentboxDestroyUncertainRuntimePreservesDeclaration`: inventory failures, force/keep-manifest combinations.
 22. <a id="source-22"></a> [Inspector regressions](../../internal/agentbox/live_inspect_test.go#L21) — convergence, drift and refusal.
-23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L739-L870) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;
+23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L762-L895) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
 24. <a id="source-24"></a> [nerdctl v2.4.5](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L99) — `ReconcileForStart`, `CheckStart`, shared planning.
 26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L939-L944) — running start.
     [detached session tail](../../cmd/yoloctl/agentbox.go#L336-L350) and [holder reuse](../../cmd/yoloctl/session_client.go#L468-L504).
-    [Restart preflight](../../cmd/yoloctl/agentbox.go#L2965-L3010), [pre-native stop and refusal](../../cmd/yoloctl/legacy_runtime.go#L57-L76), [restart entry](../../cmd/yoloctl/agentbox.go#L3057-L3132).
+    [Restart preflight](../../cmd/yoloctl/agentbox.go#L2990-L3035), [pre-native stop and refusal](../../cmd/yoloctl/legacy_runtime.go#L57-L76), [restart entry](../../cmd/yoloctl/agentbox.go#L3082-L3157).
 27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L29) — early/late drift refusal and teardown ordering.
 
 28. <a id="source-28"></a> [Interrupted-outcome recovery](controller-recovery.md) — durable proofs, interrupted closing without holds and deferred records.
@@ -235,8 +237,8 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L228) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L927-L1208) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1470–1484.
-35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L226-L320) — corrective edit before the requested-change plan and common apply.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L931-L1212) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1470–1484.
+35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L230-L332) — corrective edit before the requested-change plan and common apply.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 
@@ -246,8 +248,8 @@ physical power loss.
 40. <a id="source-40"></a> [Helper exit code](../../helpers/openshell-go/_src/internal/openshell/runtime_manifest_linux.go#L19-L34) — `projectedRuntimeResult`.
 41. <a id="source-41"></a> [Generation status](../../helpers/openshell-go/_src/internal/openshell/runtime_status_linux.go#L81-L114) — child wait results and the retained observation.
 42. <a id="source-42"></a> [Busy unmount mark](../../internal/openshell/namespace_retire_linux.go#L421-L428) — `markStoppedRunMountBusy` at both unmounts of `preparePinRetirementWith` (L543, L563); `StoppedRunMountBusy` in effects.go; controller_shutdown_test.go `TestSpaceShutdownCountsOnlyABusyNamespaceUnmountAsStopped`. The failure returns before `completeNativeStopEndpoint` (internal/agentbox/openshell_stop.go) and the session-state step of `completeNativeCallerStop`; the next same-boot retirement resumes after its own Stop in namespace_recovery_linux.go `runPinRecovery`, and a different boot leaves the old kernel identities alone (namespace_stop_linux.go `runStalePinStop`).
-43. <a id="source-43"></a> [Inspect records](../../internal/container/container.go#L978-L998) — tmpfs `DetailMount` built from the `inspectBind` record and its `Type`; `recordedTmpfsSize` at L914.
-44. <a id="source-44"></a> [Observation and comparison](../../internal/agentbox/live.go#L169-L177) — inspector tmpfs case; `verifyPreparedMounts` at L538; `extraMountsRecreateReason` in diff.go compares with `SameMount`.
+43. <a id="source-43"></a> [Inspect records](../../internal/container/container.go#L1003-L1029) — tmpfs `DetailMount` built from the `inspectBind` record and its `Type`; `recordedTmpfsSize` at L914.
+44. <a id="source-44"></a> [Observation and comparison](../../internal/agentbox/live.go#L170-L178) — inspector tmpfs case; `verifyPreparedMounts` at L538; `extraMountsRecreateReason` in diff.go compares with `SameMount`.
 
 45. <a id="source-45"></a> [Requested changes](../../internal/agentbox/change.go#L171-L195) — `PlanChange`, `TeamModeChange`.
     [Role installation deferral](../../cmd/yoloctl/agentbox_reconcile.go#L1140-L1152), [role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1224-L1242).
@@ -255,10 +257,10 @@ physical power loss.
 47. <a id="source-47"></a> [Requested reconciliation](../../internal/agentbox/reconcile.go#L261-L322) — `planRequestedReconcile`.
 48. <a id="source-48"></a> [Mixed switch refusal](../../internal/agentbox/change.go#L262-L286) — `TeamSwitchRecreateError`.
 49. <a id="source-49"></a> [Team membership admission](../../cmd/yoloctl/chat_team_membership.go#L335-L370) — `prepareTeamBoxChange`.
-50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1358-L1378) — `applySetOptions`.
+50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1362-L1382) — `applySetOptions`.
 
 51. <a id="source-51"></a> [Team apply failure](../../cmd/yoloctl/chat_team_membership.go#L443-L483) — `warnRetainedTeamPermissions`, `teamAllocationFailure`; caller `applyBoxChange` records the successful enrollment hook and allocation.
-52. <a id="source-52"></a> [Named lookup](../../internal/container/container.go#L639-L652) — `Client.Remove` calls `ResolveContainerID` in target.go L26–41.
+52. <a id="source-52"></a> [Named lookup](../../internal/container/container.go#L662-L675) — `Client.Remove` calls `ResolveContainerID` in target.go L26–41.
 53. <a id="source-53"></a> [Absence check](../../cmd/yoloctl/box_missing.go#L80-L91) — `containerAbsenceProven` accepts named absence or the selector's typed prefix-only result. `TestBoxDestroyNeedsProofOfContainerAbsence` in agentbox_destroy_failure_test.go covers both.
 54. <a id="source-54"></a> [Managed replacement order](../../cmd/yoloctl/managed_applier.go#L236-L264) — `managedApplier.Recreate`.
 55. <a id="source-55"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L55-L118) — `PreflightRecreate`, `validateReplacementProjectionMounts`; `addBoxSkillMounts` in skills.go and `validateObservationMountTargets` in observe.go; `TestReplacementPreflightRejectsProjectedMountOverlaps`.

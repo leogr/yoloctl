@@ -34,51 +34,10 @@ func upgradeFixtureBytes(t *testing.T, name string) []byte {
 	return raw
 }
 
-func TestPreviousBuildCapabilityFromCapturedVersionReplies(t *testing.T) {
-	for _, tc := range []struct{ name, bundle string }{
-		{"base/version.json", strings.Repeat("a", 32)},
-		{"release/version.json", strings.Repeat("b", 32)},
-	} {
-		raw := upgradeFixtureBytes(t, tc.name)
-		if old, err := previousBuildNeedsTeam(raw, tc.bundle); err != nil || !old {
-			t.Fatalf("old version: %v %v", old, err)
-		}
-		raw = bytes.TrimSpace(raw)
-		for _, item := range []struct {
-			field  string
-			old    bool
-			failed bool
-		}{
-			{`,"yolo_team":true`, false, false},
-			{`,"yolo_team":false`, false, true},
-			{`,"yolo_team":null`, false, true},
-			{`,"yolo_team":"true"`, false, true},
-		} {
-			answer := append(append(bytes.Clone(raw[:len(raw)-1]), []byte(item.field)...), '}')
-			old, err := previousBuildNeedsTeam(answer, tc.bundle)
-			if old != item.old || (err != nil) != item.failed {
-				t.Fatalf("capability %s: %v %v", item.field, old, err)
-			}
-		}
-		for _, bad := range [][]byte{raw[:len(raw)-1], []byte(`{}`), append(bytes.Clone(raw), []byte(`{}`)...)} {
-			if old, err := previousBuildNeedsTeam(bad, tc.bundle); old || err == nil {
-				t.Fatalf("invalid version established absence of marker: %v %v", old, err)
-			}
-		}
-		if old, err := previousBuildNeedsTeam(raw, "different"); old || err == nil {
-			t.Fatal("mismatched bundle authorized addition")
-		}
-		dev := bytes.Replace(raw, []byte(`"v0.5.0-608-gdf91933d7"`), []byte(`"dev"`), 1)
-		if old, err := previousBuildNeedsTeam(dev, tc.bundle); !old || err != nil {
-			t.Fatalf("local build did not use capability: %v %v", old, err)
-		}
-	}
-}
-
 func TestUpgradeSourceSelectionBoundOnce(t *testing.T) {
 	oldRead := readInstalledUpgradeVersion
 	t.Cleanup(func() { readInstalledUpgradeVersion = oldRead })
-	source := &spaceconfig.Bootstrap{Name: "work", DiskID: "disk", DiskUUID: "uuid", Bundle: strings.Repeat("a", 32), Generation: "source"}
+	source := &spaceconfig.Bootstrap{Name: "work", DiskID: "disk", DiskUUID: "uuid", Bundle: strings.Repeat("b", 32), Generation: "source"}
 	var reader retainedChatReader
 	calls := 0
 	readInstalledUpgradeVersion = func(_ context.Context, b *spaceconfig.Bootstrap, _ io.Writer) ([]byte, error) {
@@ -86,50 +45,37 @@ func TestUpgradeSourceSelectionBoundOnce(t *testing.T) {
 		if !sameUpgradeVMSelection(source, b) {
 			t.Fatal("version read on wrong guest")
 		}
-		return upgradeFixtureBytes(t, "base/version.json"), nil
+		return upgradeFixtureBytes(t, "release/version.json"), nil
 	}
 	for range 2 {
-		if err := reader.observeSource(t.Context(), source, "current", io.Discard); err != nil {
+		if err := reader.observeSource(t.Context(), source, "current"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if calls != 1 || !reader.upgradeAddTeam {
-		t.Fatalf("probe calls=%d needs team=%v", calls, reader.upgradeAddTeam)
+	if calls != 1 || reader.upgradeVersion != "v0.5.0" || !reader.upgradeRelease {
+		t.Fatalf("calls=%d, version %q, release %v", calls, reader.upgradeVersion, reader.upgradeRelease)
 	}
 	changed := *source
 	changed.Generation = "someone-else"
-	if err := reader.observeSource(t.Context(), &changed, "current", io.Discard); err == nil {
+	if err := reader.observeSource(t.Context(), &changed, "current"); err == nil {
 		t.Fatal("source selection change accepted")
 	}
 	ctx := context.WithValue(t.Context(), retainedChatInventoryKey{}, &reader)
-	if add, err := upgradeTeamDecision(ctx, source); add || err == nil {
-		t.Fatal("unbound source decision used")
-	}
 	target := *source
 	target.Bundle, target.Generation = "current", "target"
 	if err := bindUpgradeSelection(ctx, &target); err != nil {
 		t.Fatal(err)
 	}
-	if add, err := upgradeTeamDecision(ctx, &target); !add || err != nil {
-		t.Fatalf("target decision: %v %v", add, err)
-	}
-	if err := reader.observeSource(ctx, &target, "current", io.Discard); err != nil || calls != 1 {
+	if err := reader.observeSource(ctx, &target, "current"); err != nil || calls != 1 {
 		t.Fatalf("probed selected target: %d %v", calls, err)
 	}
 	target.Generation = "later"
-	if add, err := upgradeTeamDecision(ctx, &target); add || err == nil {
-		t.Fatal("source decision used on another target")
+	if err := reader.observeSource(ctx, &target, "current"); err == nil {
+		t.Fatal("another target accepted")
 	}
 	reader = retainedChatReader{}
-	if err := reader.observeSource(t.Context(), source, source.Bundle, io.Discard); err != nil || reader.upgradeAddTeam || calls != 1 {
-		t.Fatal("matching build was probed or gained team")
-	}
-	reader = retainedChatReader{}
-	readInstalledUpgradeVersion = func(context.Context, *spaceconfig.Bootstrap, io.Writer) ([]byte, error) {
-		return nil, io.ErrUnexpectedEOF
-	}
-	if err := reader.observeSource(t.Context(), source, "current", io.Discard); err == nil || reader.upgradeSource != nil || reader.upgradeAddTeam {
-		t.Fatal("failed probe became a source decision")
+	if err := reader.observeSource(t.Context(), source, source.Bundle); err != nil || calls != 1 {
+		t.Fatalf("matching build was probed: %d %v", calls, err)
 	}
 }
 
@@ -145,8 +91,8 @@ func TestUpgradeDeclarationPublicationAndRepeat(t *testing.T) {
 	}
 	admissions := 0
 	admit := func() error { admissions++; return nil }
-	row, err := upgradeOneDeclaration(t.Context(), "work", "released", managedchat.Box{}, nil, false, admit)
-	if err != nil || row.Kept != "" || !row.UnknownSettings || row.ID != "" || admissions != 1 {
+	row, err := upgradeOneDeclaration(t.Context(), "work", "released", managedchat.Box{}, nil, admit)
+	if err != nil || row.Kept != "" || !row.AddedTeam || row.ID != "" || admissions != 1 {
 		t.Fatalf("upgrade result: %+v %v admissions=%d", row, err, admissions)
 	}
 	current, err := manifestio.Read(path)
@@ -154,11 +100,11 @@ func TestUpgradeDeclarationPublicationAndRepeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := agentbox.ParseManifest(current)
-	if err != nil || cfg.ID != "" || len(cfg.Features) != 1 || cfg.Features[0] != "yolo.chat.skill" {
+	if err != nil || cfg.ID != "" || !slices.Equal(cfg.Features, []string{"yolo.chat.skill", "yolo.team"}) {
 		t.Fatalf("current declaration: %+v %v", cfg, err)
 	}
-	row, err = upgradeOneDeclaration(t.Context(), "work", "released", managedchat.Box{}, nil, false, admit)
-	if err != nil || row.UnknownSettings || row.Kept != "" || admissions != 1 {
+	row, err = upgradeOneDeclaration(t.Context(), "work", "released", managedchat.Box{}, nil, admit)
+	if err != nil || row.AddedTeam || row.UnknownSettings || row.Kept != "" || admissions != 1 {
 		t.Fatalf("repeat %+v %v admissions=%d", row, err, admissions)
 	}
 	after, err := manifestio.Read(path)
@@ -171,7 +117,7 @@ func TestUpgradeDeclarationPublicationAndRepeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed := append(bytes.Clone(raw), []byte("resources: {cpus: '2'}\n")...)
-	row, err = upgradeOneDeclaration(t.Context(), "work", "released", managedchat.Box{}, nil, false, func() error { return manifestio.Write(path, changed, 0600) })
+	row, err = upgradeOneDeclaration(t.Context(), "work", "released", managedchat.Box{}, nil, func() error { return manifestio.Write(path, changed, 0600) })
 	if err != nil || row.Kept == "" || row.AddedTeam || row.UnknownSettings {
 		t.Fatalf("changed declaration report %+v %v", row, err)
 	}
@@ -182,8 +128,8 @@ func TestUpgradeDeclarationPublicationAndRepeat(t *testing.T) {
 	oldWriter := writeUpgradedDeclaration
 	t.Cleanup(func() { writeUpgradedDeclaration = oldWriter })
 	writeUpgradedDeclaration = func(string, []byte, os.FileMode) error { return errors.New("fixture write failure") }
-	row, err = upgradeOneDeclaration(t.Context(), "work", "released", managedchat.Box{}, nil, false, admit)
-	if err != nil || row.Kept == "" || row.UnknownSettings {
+	row, err = upgradeOneDeclaration(t.Context(), "work", "released", managedchat.Box{}, nil, admit)
+	if err != nil || row.Kept == "" || row.AddedTeam || row.UnknownSettings {
 		t.Fatalf("failed publication result %+v %v", row, err)
 	}
 	now, _ = manifestio.Read(path)
@@ -234,7 +180,7 @@ func TestUpgradePrivateWorkerMethodsRefuseOperators(t *testing.T) {
 			t.Fatalf("%s operation allows operators: %+v", method, op)
 		}
 	}
-	req := controller.Request{Method: upgradeDeclarationsMethod, Space: "work", Flags: map[string][]string{addTeamUpgradeFlag: {"true"}}}
+	req := controller.Request{Method: upgradeDeclarationsMethod, Space: "work"}
 	if err := runControllerDeclarationUpgrade(ctx, req, io.Discard, io.Discard); err == nil {
 		t.Fatal("operator declaration upgrade accepted")
 	}
@@ -425,7 +371,7 @@ func TestUpgradeCustomFeatureCollisionRepair(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := upgradeOneDeclaration(ctx, "work", cfg.Name, managedchat.Box{}, user, false, func() error { return nil })
+	row, err := upgradeOneDeclaration(ctx, "work", cfg.Name, managedchat.Box{}, user, func() error { return nil })
 	if err != nil || row.Kept != "" || row.AddedTeam || row.UnknownSettings {
 		t.Fatalf("retry changed renamed custom feature: %+v %v", row, err)
 	}
@@ -459,7 +405,7 @@ func TestUpgradePreviousSessionWritersOnDisk(t *testing.T) {
 				}
 				writes := 0
 				for attempt := 0; attempt < 2; attempt++ {
-					row, err := upgradeOneDeclaration(t.Context(), "work", name, managedchat.Box{}, nil, false, func() error { writes++; return nil })
+					row, err := upgradeOneDeclaration(t.Context(), "work", name, managedchat.Box{}, nil, func() error { writes++; return nil })
 					if err != nil || row.Kept != "" || row.UnknownSettings || writes != 1 {
 						t.Fatalf("%s attempt %d: %+v writes=%d %v", name, attempt, row, writes, err)
 					}
@@ -513,7 +459,7 @@ func TestUpgradeKeepsAnOpenCodeModelWithAHash(t *testing.T) {
 	}
 	const notice = "Box keep needs an OpenCode model in the form provider/model without a # sign. Run yoloctl box set keep --space work --model=PROVIDER/MODEL with the provider and model you want."
 	for range 2 {
-		row, err := upgradeOneDeclaration(t.Context(), "work", "keep", managedchat.Box{}, nil, false, func() error { return nil })
+		row, err := upgradeOneDeclaration(t.Context(), "work", "keep", managedchat.Box{}, nil, func() error { return nil })
 		if err != nil || row.Kept != "" || row.ModelNotice != notice {
 			t.Fatalf("upgrade: %+v %v", row, err)
 		}

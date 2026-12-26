@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/strictyaml"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 const (
@@ -359,6 +360,16 @@ func (c *Config) GrantFor(path string) (Mount, bool) {
 		return Mount{}, false
 	}
 	return c.Mounts[best], true
+}
+
+// GuestPath returns where name, a path on the computer, lies in the space's VM,
+// or "" when no grant covers it.
+func (c *Config) GuestPath(name string) string {
+	shares := make([]string, len(c.Mounts))
+	for i, m := range c.Mounts {
+		shares[i] = m.Source
+	}
+	return vmapi.GuestPath(shares, name)
 }
 
 // AddMount adds a grant for source, or updates an existing grant's writable

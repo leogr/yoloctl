@@ -17,7 +17,8 @@ import (
 // Config.Validate at Save.
 func TestBuildAgentboxConfig_DevcontainerPortDedupe(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	wd := t.TempDir()
+	wd := canonicalTempDir(t)
+	saveSpaceForTest(t, "default", wd)
 	if err := os.MkdirAll(filepath.Join(wd, ".devcontainer"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -53,7 +54,8 @@ func TestBuildAgentboxConfig_DevcontainerPortDedupe(t *testing.T) {
 // either side stay.
 func TestCreateKeepsTheValidDevcontainerPorts(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	wd := t.TempDir()
+	wd := canonicalTempDir(t)
+	saveSpaceForTest(t, "default", wd)
 	if err := os.WriteFile(filepath.Join(wd, ".devcontainer.json"), []byte(`{"forwardPorts": [3000, "db:5432", "8080:80"]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -71,13 +73,13 @@ func TestCreateKeepsTheValidDevcontainerPorts(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	t.Cleanup(bindCLITestLogger(t, &logs))
-	warnSkippedDevcontainerPorts(opts)
+	warnSkippedDevcontainerPorts(t.Context(), opts)
 	if want := `devcontainer.json: skipped forwardPorts[1]; only port numbers such as 3000 or "8080:3000" work. The other ports are kept.`; strings.Count(logs.String(), want) != 1 {
 		t.Errorf("warning = %q", logs.String())
 	}
 	opts.skipDevcontainerPorts = true // box copy reads no devcontainer.json
 	logs.Reset()
-	if warnSkippedDevcontainerPorts(opts); logs.Len() != 0 {
+	if warnSkippedDevcontainerPorts(t.Context(), opts); logs.Len() != 0 {
 		t.Errorf("a copy warned: %q", logs.String())
 	}
 }
@@ -86,7 +88,8 @@ func TestCreateKeepsTheValidDevcontainerPorts(t *testing.T) {
 // declaration only after this validation.
 func TestCreateSkipsImpossibleDevcontainerPorts(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	wd := t.TempDir()
+	wd := canonicalTempDir(t)
+	saveSpaceForTest(t, "default", wd)
 	workdir, _, err := agentbox.NewHostWorkdir(wd)
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +111,7 @@ func TestCreateSkipsImpossibleDevcontainerPorts(t *testing.T) {
 		}
 		var logs bytes.Buffer
 		restore := bindCLITestLogger(t, &logs)
-		warnSkippedDevcontainerPorts(opts)
+		warnSkippedDevcontainerPorts(t.Context(), opts)
 		restore()
 		if n := strings.Count(logs.String(), "devcontainer.json: skipped forwardPorts["); n != 2 {
 			t.Errorf("%s: %d warnings: %q", entries, n, logs.String())

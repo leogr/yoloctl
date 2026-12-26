@@ -79,7 +79,7 @@ boxes change only through an explicit rebuild/recreate.
 7. <a id="source-7"></a> [Real-input check](../../internal/firecracker/assemble_linux_test.go#L125) — `verifyImageContents` from `TestPortableImageAssembly`.
 8. <a id="source-8"></a> [Lima provisioning](../../assets/lima/yoloctl.yaml.tmpl#L98-L125) — minimum CA release, upgrade and failure.
 9. <a id="source-9"></a> [Provisioning tests](../../internal/lima/provision_test.go#L125) — `TestCACertificatesProvisioningUpgrade`.
-10. <a id="source-10"></a> [Lima templates](../../cmd/yoloctl/space.go#L691-L725) — create-time template; a missing instance is created at L775-L784.
+10. <a id="source-10"></a> [Lima templates](../../cmd/yoloctl/space.go#L707-L741) — create-time template; a missing instance is created at L775-L784.
 11. <a id="source-11"></a> [nerdctl v2.4.5 release](https://github.com/containerd/nerdctl/releases/tag/v2.4.5) — archive inventory and included tool versions; `go version -m` on the pinned binary members.
 12. <a id="source-12"></a> [Guest containerd configuration](../../internal/firecracker/assemble_linux.go#L796).
 13. <a id="source-13"></a> [Guest BuildKit configuration](../../internal/vmguest/buildkit_linux.go#L24).
@@ -92,7 +92,7 @@ boxes change only through an explicit rebuild/recreate.
 20. <a id="source-20"></a> [Composed identity](../../internal/agentboximage/composed.go#L79) — hash inputs; an existing tag is reused at L128-L133.
 21. <a id="source-21"></a> [Forced rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L226) — `runRebuild`.
 22. <a id="source-22"></a> [Refresh notice](../../cmd/yoloctl/image.go#L126).
-23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L3275-L3304).
+23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L3302-L3331).
 24. <a id="source-24"></a> [Ubuntu source package](https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ca-certificates/20261130ubuntu0.24.04.1/ca-certificates_20261130ubuntu0.24.04.1.tar.xz) — `update-ca-certificates` and maintainer scripts (sha256 42e724f3…).
 25. <a id="source-25"></a> [AIRC rc.6 verifier](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L1407-L1410) — rustls-webpki version/checksum.
 26. <a id="source-26"></a> [AIRC rc.6 roots](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L2077-L2080) — webpki-roots version/checksum.

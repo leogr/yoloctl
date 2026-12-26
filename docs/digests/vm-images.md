@@ -79,11 +79,11 @@ before teardown; mismatched bytes are rejected. [6](#source-6) [8](#source-8)
 `space recreate --update-vm-image` selects this build's image and controller;
 `--vm-image DIR` explicitly replaces them using verified media. Both discard the
 disposable VM runtime, retaining the existing native disk/UUID and declarations;
-boxes need explicit starts. Verification precedes old-VM teardown. On Firecracker
-every recreation that deletes a VM, plain ones too, first opens each granted
-folder as the new VM's helper will. It creates a missing one again, empty, as
-every Firecracker boot does and as Lima does itself; if one can't be opened, the
-command ends and the old VM stays. A host-locked,
+boxes need explicit starts. Verification precedes old-VM teardown. Every
+recreation that deletes a VM, plain ones too, first
+[looks at the shared folders](folder-mounts.md) and asks about missing ones. On
+Firecracker it then opens each as the new VM's helper will. If a folder stays
+missing or can't be opened, the command ends and the old VM stays. A host-locked,
 fsynced bootstrap checkpoint records previous/target image, build and phase.
 `prepared` retries termination-proof deletion; `selected` resumes boot/deployment
 without deleting its replacement VM. [8](#source-8) [9](#source-9)
@@ -175,6 +175,9 @@ first 512 bytes and indicates empty or truncated output. Both checks send
 discarded stdout directly to the null device. After child exit, inherited
 stderr has a two-minute drain fail-safe. Caller cancellation ends the drain
 earlier. [32](#source-32)
+When SSH can't reach a Lima VM (exit 255), the error names `space stop` and
+`space start` instead of the check, or during an upgrade `space stop` and
+`space upgrade`. [32](#source-32)
 
 ## Sources
 
@@ -185,15 +188,15 @@ earlier. [32](#source-32)
 5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L666) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L32) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
-8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L22) — `recreateSpaceImage`, `replaceSpaceImage`.
+8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L21) — `recreateSpaceImage`, `replaceSpaceImage`.
 9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L30) — flags, host lock, dispatch.
 10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.
 11. <a id="source-11"></a> [Installer tests](../../internal/firecracker/images_linux_test.go#L44) — lazy install, failure/retry, cancellation, restored-file verification, identity, archives.
 12. <a id="source-12"></a> [Update tests](../../cmd/yoloctl/space_image_update_test.go#L47) — publication/teardown/boot boundaries, recovery and admission.
-13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L112) — rejected image, replacement and retained native bytes.
+13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L114) — rejected image, replacement and retained native bytes.
 14. <a id="source-14"></a> [Packaging](../../scripts/vm/firecracker/package.py#L1) — `package`.
 15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L152) — host, Linux companions, init hash linkage and cgo settings.
-16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L172-L181) — pending-image gate, drain/state proof and start.
+16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L182-L191) — pending-image gate, drain/state proof and start.
 17. <a id="source-17"></a> [Recipe tests](../../internal/firecracker/recipe_linux_test.go#L16) — all inputs, default isolation and retained media.
 18. <a id="source-18"></a> [Linux 7 recipe and gate](../../scripts/vm/firecracker/linux7.py#L50-L92) — `check_recipe`, `verify_bundled` at L65, `kernel`, `smoke` at L78 with no image selector and the checked digest; two object-directory builds via `--reproduce`; the guard in scripts/smoke/linux7.sh L6-L10 and its comparison at L26 through `smoke_expect_image_kernel` (common.sh L219, the image in the space's `vm.image`, decoded by scripts/smoke/space-image.go with yaml.v3), with `test_live_gate_refuses_a_space_that_boots_another_kernel` for a plain and a quoted path; verified at `fec8b391` and accompanying changes, the decoder at `76cd46c0` and accompanying changes.
 19. <a id="source-19"></a> [Runtime probe](../../scripts/smoke/linux7.sh#L28) — Landlock, controllers and telemetry before the full gate.
@@ -208,12 +211,12 @@ earlier. [32](#source-32)
 28. <a id="source-28"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `space_vm_compatibility.go`, `internal/lima/openshell_compatibility.go`, Lima template marker (sol lima-vm-preflight tree `84a754b7`; nftables package and marker v2 from lima-nft-package tree `f018d8b8`).
 29. <a id="source-29"></a> [Init link](../../Makefile#L148-L153) — `build-vm-init` with `-buildid=`; `TestBoxOnlyAssetEditKeepsVMImageIdentity` in `internal/firecracker/init_identity_linux_test.go`.
 30. <a id="source-30"></a> [Lima hostname provisioning](../../assets/lima/yoloctl.yaml.tmpl#L49-L74) — `add_local_hostname`.
-31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L142-L173) — `SetInstanceMounts` preserves provisioning.
-32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L130) — both guest invocations, context errors and bounded stderr.
+31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L170-L201) — `SetInstanceMounts` preserves provisioning.
+32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L136) — both guest invocations, context errors and bounded stderr.
 33. <a id="source-33"></a> [VM pins](../../assets/vm/firecracker/pins.json#L10-L13) — `nerdctl.tgz` URL and digest.
 34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L732) — remaps the archive without `bin/buildg`.
 35. <a id="source-35"></a> [Image downloads](../../internal/firecracker/download_linux.go#L1) — `imageDownloadClient` used by `fetchImageInput` (assemble_linux.go) and the VM image release download (images_linux.go); `internal/callerhttp` `Shared`, `Dial`; tests `download_linux_test.go`, `download_sites_linux_test.go`, and `callerhttp/transport_test.go` for the one-request and shared transports.
 36. <a id="source-36"></a> [AIRC archive](../../internal/firecracker/airc_linux.go#L20) — the shared `internal/aircrelease` pin and selected guest files.
 37. <a id="source-37"></a> [Init dependencies](../../internal/firecracker/init_identity_linux_test.go#L18-L29) — `TestVMInitDoesNotDependOnFeatures`.
 38. <a id="source-38"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `dropPython` and its call after the package loop in `assembleLocalImage` (L720); `imageRecipeVersion` 5 in recipe_linux.go; `TestAssemblyDropsPython`; verified at `fec8b391` and accompanying changes.
-39. <a id="source-39"></a> [Inspect record](../../internal/container/container.go#L852-L887) — `inspectBind` embedded in `inspectEntry.Mounts`; init SHA256 `ed6c0b713fcfebee69f739c67e48a163e9acdc4ae25f5c9c93fdf3f1640681d7` on `a95644f7856d929890704d80f6652933cad1ff4e` and with the accompanying changes, built with the Makefile `build-vm-init` flags.
+39. <a id="source-39"></a> [Inspect record](../../internal/container/container.go#L877-L912) — `inspectBind` embedded in `inspectEntry.Mounts`; init SHA256 `ed6c0b713fcfebee69f739c67e48a163e9acdc4ae25f5c9c93fdf3f1640681d7` on `a95644f7856d929890704d80f6652933cad1ff4e` and with the accompanying changes, built with the Makefile `build-vm-init` flags.

@@ -33,14 +33,15 @@ func (a *participantApplier) Create(ctx context.Context, cfg *agentbox.Config, _
 // Two running participants were approved for one chat data migration and their
 // old containers are already retired. When the first one's agent cannot start
 // (an expired login, for example), its replacement is done, so the second one
-// must still get its replacement and its agent. Any other error ends the
-// migration at once and keeps the reason of the agent that did not start.
+// must still get its replacement and its agent. The same holds when the first
+// one's shared folder is missing: it gets no replacement. Any other error ends
+// the migration at once and keeps the reason of the agent that did not start.
 func TestChatDataUpgradeContinuesAfterOneAgentCannotStart(t *testing.T) {
 	const child = "YOLOCTL_TEST_CHAT_UPGRADE_SESSION_FAILURE"
 	scenario, isChild := os.LookupEnv(child)
 	if !isChild {
 		// The native controller context is process-wide.
-		for _, name := range []string{"both start", "agent fails", "replacement fails", "agent, then replacement fails"} {
+		for _, name := range []string{"both start", "agent fails", "folder is gone", "replacement fails", "agent, then replacement fails"} {
 			t.Run(name, func(t *testing.T) {
 				cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestChatDataUpgradeContinuesAfterOneAgentCannotStart$")
 				cmd.Env = append(os.Environ(), child+"="+name)
@@ -112,7 +113,12 @@ func TestChatDataUpgradeContinuesAfterOneAgentCannotStart(t *testing.T) {
 	swapBinarySeams(t, false, false, func(context.Context, *container.Client) error { return nil })
 	verifyChatDataUpgradeStorage = func(context.Context) error { return nil }
 	preflightChatDataReplacement = func(context.Context, *container.Client, *agentbox.Config, []byte) error { return nil }
-	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config) (func(bool) error, error) { return nil, nil }
+	preflightManagedReconcile = func(_ context.Context, _ *container.Client, cfg *agentbox.Config) (func(bool) error, error) {
+		if scenario == "folder is gone" && cfg.Name == "coder" {
+			return nil, container.RefuseFolder(&container.FolderError{Path: "/code/app"}, cfg.Space, cfg.Name, "workdir")
+		}
+		return nil, nil
+	}
 	connectStartedChatParticipantFn = func(context.Context, *agentbox.Config, io.Writer) {}
 	var replaced, launched []string
 	full := errors.New("no space left on device")
@@ -145,6 +151,9 @@ func TestChatDataUpgradeContinuesAfterOneAgentCannotStart(t *testing.T) {
 		wantReplaced = names
 	case "agent fails":
 		wantReplaced, wantNotStarted = names, []chatAgentNotStarted{{Box: "coder", Reason: reason}}
+	case "folder is gone":
+		wantReplaced, wantNotStarted = names[1:], []chatAgentNotStarted{{Box: "coder", Folder: true,
+			Reason: "box coder: \"/code/app\" is unavailable in space work. Check that it's in place on the computer.\n  If you moved the project and the box still has the old path saved, update it for the next start with: yoloctl box edit coder --space work\n  If you replaced or restored the shared folder itself while the space was running, restart the space on the computer when it's safe to stop all its boxes: yoloctl space stop work && yoloctl space start work\n  Then run: yoloctl box start coder --space work"}}
 	case "agent, then replacement fails":
 		wantReplaced = names[:1]
 	}

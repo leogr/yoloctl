@@ -5,9 +5,9 @@ Rename handling verified on tree `60d129869719` and accompanying changes.
 Directory modes verified on tree `440effadc2a8` and accompanying changes.
 Read access with creation verified on tree `7fbe6ff097ae` and accompanying changes.
 
-[FACT] Each host grant has its own `os.Root` and SFTP server. The guest mounts
-SSHFS 3.7.3 with attribute/content caching disabled and normal guest permission
-checks. Read-only grants reject mutations on both pathname and handle APIs.
+[FACT] Each host grant has its own `os.Root` and SFTP server. The guest mounts it
+at [its place](folder-mounts.md), with SSHFS 3.7.3, without attribute/content
+caching and with normal guest permission checks. Read-only grants reject mutations on both pathname and handle APIs.
 Absolute/escaping symlinks are unsupported. These shares carry projects and
 read-only catalogs; native accounts/declarations remain on ext4. Open descriptors
 retain their original objects across host renames, as with `os.Root`.
@@ -93,12 +93,12 @@ start it with `yoloctl space start SPACE --update-controller`.
 12. <a id="source-12"></a> [Mounted-filesystem smoke](../../scripts/smoke/vm-probe.go#L151-L235) — guest operations, `shares` in the VM probe.
 13. <a id="source-13"></a> [Guest runtime pins](../../assets/vm/firecracker/runtime-pins.json#L14) — SSHFS 3.7.3 package.
 14. <a id="source-14"></a> [Count-bounds changes](https://github.com/pkg/sftp/pull/649/commits/a422f1388530aaa616ebe3de224d9f6bb6a313cb) — upstream patch source.
-15. <a id="source-15"></a> [Host verification](../../scripts/smoke/space-lifecycle.sh#L74) — guest probe plus host bytes/modes.
+15. <a id="source-15"></a> [Host verification](../../scripts/smoke/space-lifecycle.sh#L76) — guest probe plus host bytes/modes.
 16. <a id="source-16"></a> [macOS unit/race verification](../../scripts/check-vmshare-macos.sh#L1) — umask matrix and recorded toolchain/architecture; no mounted-filesystem qualification.
 17. <a id="source-17"></a> [Share transport](../../internal/vmguest/share_linux.go#L1) — `startShareTransport`, `blockingCopy`, `awaitShare`; share_linux_test.go.
 18. <a id="source-18"></a> [Host inactivity watch](../../internal/firecracker/boot_activity_linux.go#L41) — `bootActivity.observe`.
-19. <a id="source-19"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L31).
-20. <a id="source-20"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L44).
+19. <a id="source-19"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L45).
+20. <a id="source-20"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L54).
 21. <a id="source-21"></a> [Rename operands](../../internal/vmshare/namespace.go#L87-L99) — `Share.rename` serves `Rename` and `POSIXRename` in share.go. See `TestRenameTrailingSlash` in namespace_test.go.
 22. <a id="source-22"></a> [Directory modes](../../internal/vmshare/share.go#L176-L198) — `chmodMode` and `fileHandle.SetStat`, also `Share.SetStat` and `Share.Mkdir` below. See `TestSFTPStickyDirectory` in protocol_test.go.
 23. <a id="source-23"></a> [Open flags](../../internal/vmshare/share.go#L87-L131) — `Share.Open` separates write access from creation. See `TestSFTPReadWithCreate` and `TestV2AllReadOnlyPathsRejectMutation` in validation_test.go.

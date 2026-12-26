@@ -177,7 +177,7 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 	if restoreBeforeStart {
 		defer restoreVMState()
 	}
-	if err := startControllerSpace(cmd.Context(), boot, false, nil, cmd.ErrOrStderr()); err != nil {
+	if err := startControllerSpace(askAboutFolders(cmd), boot, false, nil, cmd.ErrOrStderr()); err != nil {
 		return err
 	}
 	if !restoreBeforeStart {
@@ -615,6 +615,9 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 		}
 		if !exists {
 			return nil, fmt.Errorf("host grant %s is missing; use --mount-map OLD=NEW", mount.Source)
+		}
+		if err := requireFolderToShare(canonical); err != nil {
+			return nil, err
 		}
 		if canonical != mount.Source {
 			return nil, errors.New("import grant resolves through a different host alias; map it explicitly")

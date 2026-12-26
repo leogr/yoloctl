@@ -1303,7 +1303,7 @@ When this command creates an agent container, it tries to start the agent sessio
 			if err := validateCreateSession(opts, launchOptions(cmd)); err != nil {
 				return err
 			}
-			wd, err := resolveCreateWorkdir(opts.Space, opts.Workdir, opts.WorkdirMode, opts.template == nil && !teamBoxPreview(cmd.Context()), opts.template == nil && teamBoxPreview(cmd.Context()))
+			wd, err := resolveCreateWorkdir(cmd.Context(), opts.Space, opts.Workdir, opts.WorkdirMode, opts.template == nil && !teamBoxPreview(cmd.Context()), opts.template == nil && teamBoxPreview(cmd.Context()))
 			if err != nil {
 				return err
 			}
@@ -1665,11 +1665,11 @@ func parseEnvFlags(specs []string) (map[string]agentbox.EnvVar, error) {
 // missing space is a hard error, since box creation never invents a space's
 // default. The resolved host path is NOT yet checked against the space's
 // grants; preflight does that before anything is saved.
-func resolveEffectiveWorkdir(spaceName, workdirFlag, workdirMode string, notice io.Writer) (agentbox.Workdir, error) {
-	return resolveCreateWorkdir(spaceName, workdirFlag, workdirMode, true)
+func resolveEffectiveWorkdir(ctx context.Context, spaceName, workdirFlag, workdirMode string, notice io.Writer) (agentbox.Workdir, error) {
+	return resolveCreateWorkdir(ctx, spaceName, workdirFlag, workdirMode, true)
 }
 
-func resolveCreateWorkdir(spaceName, workdirFlag, workdirMode string, create bool, allowMissing ...bool) (agentbox.Workdir, error) {
+func resolveCreateWorkdir(ctx context.Context, spaceName, workdirFlag, workdirMode string, create bool, allowMissing ...bool) (agentbox.Workdir, error) {
 	switch workdirMode {
 	case "", agentbox.WorkdirModeHost:
 		// fall through to host resolution below.
@@ -1698,10 +1698,10 @@ func resolveCreateWorkdir(spaceName, workdirFlag, workdirMode string, create boo
 		// The host's "using space:" line already named the space.
 		cliNotice(logging.Box, "default workdir %s (override with --workdir PATH or --workdir-mode ephemeral)", workdir)
 	}
-	return resolveHostWorkdir(workdir, create, allowMissing...)
+	return resolveHostWorkdir(ctx, spaceName, workdir, create, allowMissing...)
 }
 
-func resolveHostWorkdir(workdir string, create bool, allowMissing ...bool) (agentbox.Workdir, error) {
+func resolveHostWorkdir(ctx context.Context, spaceName, workdir string, create bool, allowMissing ...bool) (agentbox.Workdir, error) {
 	expanded, err := expandUserPath(workdir)
 	if err != nil {
 		return agentbox.Workdir{}, asUserError(err)
@@ -1710,9 +1710,21 @@ func resolveHostWorkdir(workdir string, create bool, allowMissing ...bool) (agen
 	if err != nil {
 		return agentbox.Workdir{}, asUserError(err)
 	}
+	if spaceenv.Native() {
+		if exists, err = workdirExists(ctx, spaceName, wd.Canonical); err != nil {
+			return agentbox.Workdir{}, err
+		}
+	}
 	if !exists && create {
-		if err := os.MkdirAll(wd.Canonical, 0o755); err != nil {
-			return agentbox.Workdir{}, asUserError(fmt.Errorf("create workdir %s: %w", wd.Canonical, err))
+		spacecfg, err := effectiveSpaceConfig(spaceName)
+		if err != nil {
+			return agentbox.Workdir{}, err
+		}
+		if err := requireBindGrant(spaceName, spacecfg, wd.Canonical, false, "workdir"); err != nil {
+			return agentbox.Workdir{}, err
+		}
+		if err := container.MakeFolderFn(ctx, spacecfg, wd.Canonical); err != nil {
+			return agentbox.Workdir{}, container.RefuseFolder(err, spaceName, "", "workdir")
 		}
 		cliNotice(logging.Box, "created host workdir %s (will mount at /workdir)", wd.Canonical)
 	}
@@ -1720,6 +1732,18 @@ func resolveHostWorkdir(workdir string, create bool, allowMissing ...bool) (agen
 		return agentbox.Workdir{}, asUserError(fmt.Errorf("workdir %s does not exist on a live space mount", wd.Canonical))
 	}
 	return wd, nil
+}
+
+// workdirExists asks in the VM for a folder of the computer. Whatever else is
+// wrong with it, the caller's check says.
+func workdirExists(ctx context.Context, space, folder string) (bool, error) {
+	shares, err := effectiveSpaceConfig(space)
+	if err != nil {
+		return false, err
+	}
+	var refused *container.FolderError
+	gone := errors.As(container.CheckFolderFn(ctx, shares, folder, false), &refused) && *refused == (container.FolderError{Path: folder})
+	return !gone, nil
 }
 
 // flagChanged is cmd.Flag(name).Changed with a nil-safety net for
@@ -2011,7 +2035,7 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 	// explicit flag outranks discovery.
 	ports := append([]agentbox.Port(nil), opts.Ports...)
 	if !opts.skipDevcontainerPorts && opts.workdir.IsHost() {
-		if dcfg, err := devcontainer.FindForWorkdir(opts.workdir.MountSource()); err == nil && dcfg != nil {
+		if dcfg, err := workdirDevcontainer(ctx, opts); err == nil && dcfg != nil {
 			for _, m := range dcfg.ForwardPorts {
 				p := agentbox.Port{
 					Published: m.Published,
@@ -2221,17 +2245,29 @@ func ignoredWorkdirSourceText(box, source string) string {
 // warnSkippedDevcontainerPorts names the forwardPorts entries that
 // buildAgentboxConfig left out. It runs beside noticeEphemeralWorkdir, in the
 // pass that creates the box, so a pass that only prepares its image is silent.
-func warnSkippedDevcontainerPorts(opts agentboxCreateOptions) {
+func warnSkippedDevcontainerPorts(ctx context.Context, opts agentboxCreateOptions) {
 	if opts.skipDevcontainerPorts || !opts.workdir.IsHost() {
 		return
 	}
-	dcfg, err := devcontainer.FindForWorkdir(opts.workdir.MountSource())
+	dcfg, err := workdirDevcontainer(ctx, opts)
 	if err != nil || dcfg == nil {
 		return
 	}
 	for _, i := range dcfg.SkippedPorts {
 		cliWarn(logging.Box, `devcontainer.json: skipped forwardPorts[%d]; only port numbers such as 3000 or "8080:3000" work. The other ports are kept.`, i)
 	}
+}
+
+// workdirDevcontainer reads the workdir's devcontainer.json by the rule for the
+// box's folders. It is nil when there is none.
+func workdirDevcontainer(ctx context.Context, opts agentboxCreateOptions) (*devcontainer.Config, error) {
+	shares, err := effectiveSpaceConfig(opts.Space)
+	if err != nil {
+		return nil, err
+	}
+	return devcontainer.FindForWorkdir(func(rel string) ([]byte, error) {
+		return container.ReadFileFn(ctx, shares, filepath.Join(opts.workdir.MountSource(), rel))
+	})
 }
 
 func noticeEphemeralWorkdir(cfg *agentbox.Config) {
@@ -2360,7 +2396,7 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 			}
 		}
 		noticeEphemeralWorkdir(cfg)
-		warnSkippedDevcontainerPorts(opts)
+		warnSkippedDevcontainerPorts(ctx, opts)
 		warnTemplatePreview(preview)
 		if preview.ChatFolders != nil {
 			applier := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
@@ -2417,7 +2453,7 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 
 	// Warming may unwind and re-enter create; only announce after it succeeds.
 	noticeEphemeralWorkdir(cfg)
-	warnSkippedDevcontainerPorts(opts)
+	warnSkippedDevcontainerPorts(ctx, opts)
 	warnTemplatePreview(preview)
 
 	// Persist under the account lock; the space guard covers runtime setup.
@@ -2514,14 +2550,7 @@ func validateAgentboxRuntime(ctx context.Context, c *container.Client, cfg *agen
 	if err := agentbox.ValidateDataMountDeclaration(cfg); err != nil {
 		return runtimePreparation{}, asUserError(err)
 	}
-	userMountChanged, err := canonicalizeUserMountSources(cfg)
-	if err != nil {
-		return runtimePreparation{}, err
-	}
-	if err := requireWorkdirInPlace(cfg); err != nil {
-		return runtimePreparation{}, err
-	}
-	// Grant-authority guard BEFORE the liveness probes: an ordinary bind may
+	// Grant-authority guard BEFORE a share is opened: an ordinary bind may
 	// never intersect the managed account-state root.
 	if err := rejectAccountRootBinds(cfg); err != nil {
 		return runtimePreparation{}, err
@@ -2536,13 +2565,11 @@ func validateAgentboxRuntime(ctx context.Context, c *container.Client, cfg *agen
 	if err != nil {
 		return runtimePreparation{}, err
 	}
-	// Native account binds do not enter the host mount grant/probe path.
-	for _, hm := range agentboxHostMounts(cfg) {
-		if err := ensureBindGranted(ctx, cfg.Space, spacecfg, hm.Path, hm.Writable, bindLabel(cfg, hm.Path)); err != nil {
-			return runtimePreparation{}, err
-		}
+	// Native account binds do not enter the host mount grant/open path.
+	if err := requireBoxFolders(ctx, cfg, spacecfg); err != nil {
+		return runtimePreparation{}, err
 	}
-	return runtimePreparation{stateMount: stateMount, normalized: persisted && (stateMountChanged || userMountChanged)}, nil
+	return runtimePreparation{stateMount: stateMount, normalized: persisted && stateMountChanged}, nil
 }
 
 // preflightAgentboxRuntime validates account selection and host grants,

@@ -13,7 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/followview"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -252,7 +254,6 @@ func runControllerCompletionInto(ctx context.Context, p controller.Principal, re
 }
 
 func completeOperatorPaths(ctx context.Context, p controller.Principal, req controller.Request, query completionRequest) error {
-	result := completionResult{Directive: cobra.ShellCompDirectiveNoFileComp}
 	details, err := operatorRuntime(ctx, p)
 	if err != nil {
 		return err
@@ -261,11 +262,18 @@ func completeOperatorPaths(ctx context.Context, p controller.Principal, req cont
 	if err != nil {
 		return err
 	}
+	return json.NewEncoder(os.Stdout).Encode(operatorPaths(query, req.Cwd, details.Mounts, grants))
+}
+
+func operatorPaths(query completionRequest, cwd string, mounts []container.DetailMount, grants *spaceconfig.Config) completionResult {
+	result := completionResult{Directive: cobra.ShellCompDirectiveNoFileComp}
 	if strings.Contains(query.Prefix, ":") || strings.HasPrefix(query.Prefix, "~") {
-		return json.NewEncoder(os.Stdout).Encode(result)
+		return result
 	}
 	var roots []rootCandidate
+	var shares []string
 	for _, m := range grants.Mounts {
+		shares = append(shares, m.Source)
 		if query.Flag == "workdir" && !m.Writable {
 			continue
 		}
@@ -274,15 +282,23 @@ func completeOperatorPaths(ctx context.Context, p controller.Principal, req cont
 	prefix := query.Prefix
 	translated := ""
 	if prefix != "" {
-		translated, err = mapOperatorPath(prefix, req.Cwd, details.Mounts, grants)
-		if err != nil {
-			return json.NewEncoder(os.Stdout).Encode(result)
+		var err error
+		if translated, err = mapOperatorPath(prefix, cwd, mounts, grants); err != nil {
+			return result
 		}
 		if strings.HasSuffix(prefix, "/") {
 			translated += "/"
 		}
 	}
-	result.Values, result.Directive = listPathCandidates(translated, query.Flag == "workdir", roots)
+	result.Values, result.Directive = listPathCandidatesMatching(translated, query.Flag == "workdir", roots, nil, func(path string) ([]os.DirEntry, error) {
+		return followview.ReadSharedDir(shares, path)
+	})
+	if translated != "" && grants.GuestPath(filepath.Dir(translated)) == "" {
+		// This is a share's own name. The folder that it lies in on the computer
+		// isn't in the VM.
+		seeded := slices.DeleteFunc(roots, func(r rootCandidate) bool { return r.path != translated })
+		result.Values, result.Directive = seedRootCandidates(seeded), cobra.ShellCompDirectiveNoFileComp|cobra.ShellCompDirectiveNoSpace
+	}
 	if prefix != "" {
 		// Preserve the caller's spelling, including relative paths. Only
 		// mapped descendants are offered; a helper cannot complete VM roots.
@@ -303,5 +319,5 @@ func completeOperatorPaths(ctx context.Context, p controller.Principal, req cont
 		}
 		result.Values = projected
 	}
-	return json.NewEncoder(os.Stdout).Encode(result)
+	return result
 }

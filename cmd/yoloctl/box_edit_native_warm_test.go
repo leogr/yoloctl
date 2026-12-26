@@ -108,8 +108,8 @@ func TestNativeBoxPolicyAndPortEditsPrepareBeforeAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workdir, exists, err := agentbox.NewHostWorkdir(space.DefaultWorkdir)
-	if err != nil || !exists {
+	workdir, _, err := agentbox.NewHostWorkdir(space.DefaultWorkdir)
+	if err != nil {
 		t.Fatalf("fixture workdir: %v", err)
 	}
 	for _, tc := range []struct {

@@ -99,7 +99,7 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 1. <a id="source-1"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L44-L320) — `ComposePolicy` through `compilePolicy`, including `AgentNpmPackage`.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L167) — `Feature`, builtin install and capability declarations.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L344-L425) — `lintReadWriteDevSymlink` through `lintHostPattern`.
-4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L355) — runtime options, bind mounts and environment.
+4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L356) — runtime options, bind mounts and environment.
 5. <a id="source-5"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L26) — GID-zero guard and identity alignment.
 
 6. <a id="source-6"></a> [assets/embed.go](../../assets/embed.go#L1) — embedded assets; the v0.0.72 `SandboxVersion` pins and legacy Rego embed are removed by the retirement (tree `3cc5e841`), the native runtime, its Rego and the generated qualification selection are embedded through `internal/nativeartifacts` (`embedded/selection/`, git-ignored, written by `make build`); `assets/native_openshell.go` keeps an empty default; `assets/sandbox/sandbox-policy.rego` stays only as a test fixture.
@@ -125,4 +125,4 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 24. <a id="source-24"></a> [Pinned OpenShell policy](../../third_party/openshell/sandbox-policy-0.1.13.rego#L107-L125) — `endpoint_allowed` uses dot-delimited matching.
 25. <a id="source-25"></a> [Rust environment](rust.md) — `network.rust` grants and their limits.
 26. <a id="source-26"></a> [Tmpfs policy regressions](../../internal/agentbox/policy_golden_test.go#L420-L477) — covered, uncovered, both orders, sibling prefix and PATH refusal in `TestPolicyGrantsDeclaredExtraMounts`.
-27. <a id="source-27"></a> [Tmpfs argv](../../internal/container/container.go#L85-L93) — `tmpfsSpec`: `size`, `uid`, `gid`, `mode=0700`, `exec`, `nosuid`, `nodev`.
+27. <a id="source-27"></a> [Tmpfs argv](../../internal/container/container.go#L87-L95) — `tmpfsSpec`: `size`, `uid`, `gid`, `mode=0700`, `exec`, `nosuid`, `nodev`.

@@ -44,3 +44,19 @@ func TestFirecrackerAdmissionDetectsLimaOrphanInRecordedHome(t *testing.T) {
 		t.Fatalf("declared destination available with retained Lima orphan %s: found=%v instance=%+v error=%v", orphan, found, inst, err)
 	}
 }
+
+// A person's shell in the VM starts where Lima puts it, not in a folder of the
+// computer that the VM has under another name.
+func TestAShellInLimaDoesNotFollowTheCaller(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "limactl"), []byte("#!/bin/sh\npwd\necho \"$*\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	for want, args := range map[string][]string{"shell yolo-work": nil, "shell yolo-work -- ls app": {"ls", "app"}} {
+		if out, err := (limaDriver{}).InteractiveShell(t.Context(), "work", args).Output(); err != nil || string(out) != "/\n"+want+"\n" {
+			t.Errorf("%q: %q, %v", args, out, err)
+		}
+	}
+}

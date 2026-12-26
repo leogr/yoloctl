@@ -115,7 +115,7 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 
 ## Sources
 
-1. <a id="source-1"></a> [Role synchronization](../../cmd/yoloctl/chat_roles.go#L28) — `desiredChatOperators`, `synchronizeChatRoles`, `syncNativeChatRoles`; `reloadChatService`, `chatServiceControlForProcess` in chat_service.go and `waitManagedServer` in chat_runtime.go.
+1. <a id="source-1"></a> [Role synchronization](../../cmd/yoloctl/chat_roles.go#L26) — `desiredChatOperators`, `synchronizeChatRoles`, `syncNativeChatRoles`; `reloadChatService`, `chatServiceControlForProcess` in chat_service.go and `waitManagedServer` in chat_runtime.go.
 2. <a id="source-2"></a> [Native settings](../../internal/managedchat/settings.go#L26) — `SetHumanNickname`, `SetOperators`.
 3. <a id="source-3"></a> [Mutation guard](../../cmd/yoloctl/space_operation.go#L57) — `releaseSpaceOperation`, `registerSpaceOperations`.
 4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L21) — `observeManagedChat`.
@@ -127,7 +127,7 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 10. <a id="source-10"></a> [Real AIRC fixture](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`.
 11. <a id="source-11"></a> [Renderer](../../internal/managedchat/render.go#L193) — private nick/role metadata and `VerifyPublished`.
 12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L249) — `Reidentify`.
-13. <a id="source-13"></a> [Editor](../../cmd/yoloctl/controller_documents.go#L150) — deferred synchronization.
+13. <a id="source-13"></a> [Editor](../../cmd/yoloctl/controller_documents.go#L154) — deferred synchronization.
 14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L65) — `runControllerChatRuntime`.
 15. <a id="source-15"></a> [Header regression](../../internal/chatstream/settings_test.go#L9).
 16. <a id="source-16"></a> [Attachment regressions](../../cmd/yoloctl/chat_attach_test.go#L26).

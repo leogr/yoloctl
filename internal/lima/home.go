@@ -76,7 +76,11 @@ func Command(ctx context.Context, args ...string) *exec.Cmd {
 // CommandForSpace overrides LIMA_HOME only in this child. A single process may
 // operate legacy and newly placed spaces concurrently without global env races.
 func CommandForSpace(ctx context.Context, space string, args ...string) *exec.Cmd {
-	return New().spaceCommand(ctx, space, args...)
+	cmd := New().spaceCommand(ctx, space, args...)
+	// A shell changes into the caller's folder in the VM, by its path on the
+	// computer. A share isn't there, and "cd" would complain.
+	cmd.Dir = "/"
+	return cmd
 }
 
 func failedCommand(ctx context.Context, err error) *exec.Cmd {

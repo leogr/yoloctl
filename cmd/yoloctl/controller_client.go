@@ -366,7 +366,11 @@ func editThroughController(cmd *cobra.Command, target controllerTarget, method s
 		return nil
 	}
 	if method == "box.edit" && !target.Operator {
-		if doc.Workdir, err = resolveEditedWorkdir(doc.Data, edited, target.DiskID, target.Mounts...); err != nil {
+		doc.Workdir, err = resolveEditedWorkdir(doc.Data, edited, target.DiskID, target.Mounts...)
+		if err == nil {
+			doc.Mounts, err = resolveEditedMounts(doc.Data, edited, target.DiskID, target.Mounts...)
+		}
+		if err != nil {
 			retain = true
 			return fmt.Errorf("edits kept at %s: %w", path, err)
 		}

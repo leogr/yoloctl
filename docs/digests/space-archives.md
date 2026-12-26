@@ -158,7 +158,8 @@ empty chat client store, so no box would join by itself. The same metadata
 records that invitations are due, also when an interrupted earlier run had
 already remapped the database. As its last step, `chat ensure` invites each
 enrolled, declared box again to every active channel it has a grant for. It
-adds no grant and skips revoked members and members without a box. Then it
+adds no grant and skips revoked members and members without a box. A member
+whose declaration is invalid is noted for a later `chat ensure`. Then it
 removes the record; after a failure the next `chat ensure` repeats the step.
 A box that had left a channel but kept its grant is invited too, since the
 archive holds grants and not who was joined. Spaces imported by earlier builds
@@ -223,5 +224,5 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 30. <a id="source-30"></a> [Declaration checks](../../internal/controller/store.go#L77) — `StoreBundle.Documents`; `requireAccountForLifecycle` in cmd/yoloctl/agentauth.go refuses the start.
 31. <a id="source-31"></a> [Export stop](../../cmd/yoloctl/stop_workloads.go#L83) — `stopWorkloadsRequest.stop`, verified at `b2a4c8191` with these changes.
 32. <a id="source-32"></a> [Native export](../../cmd/yoloctl/space_archive_internal.go#L92) — `checkExportSchema`, verified at `b2a4c8191` with these changes.
-33. <a id="source-33"></a> [Invitations after an import](../../cmd/yoloctl/chat_import_invites.go#L12-L59) — `inviteImportedMembers`, called at the end of `chat.ensure` in chat_runtime.go; `TestImportedBoxesAreInvitedOnceToTheChannelsTheyHaveAGrantFor` and `TestChatEnsureInvitesImportedBoxesLast`. Verified on `4870cc3d` and accompanying changes.
+33. <a id="source-33"></a> [Invitations after an import](../../cmd/yoloctl/chat_import_invites.go#L19-L34) — `inviteImportedMembers`, called at the end of `chat.ensure` in chat_runtime.go; `TestImportedBoxesAreInvitedOnceToTheChannelsTheyHaveAGrantFor` and `TestChatEnsureInvitesImportedBoxesLast`. Verified on `4870cc3d` and accompanying changes; the note, `noteMovedInvite`, on `7ef70a2d2623` and accompanying changes, with `TestInvitationWaitsForAnUnreadableBox`.
 34. <a id="source-34"></a> [Killed commands](../../cmd/yoloctl/space_archive_killed_test.go#L1) — nothing named while an archive is unpacked; the native stage in `TestInterruptedImportAcceptsOnlyIdenticalPartialState`.

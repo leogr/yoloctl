@@ -133,7 +133,13 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				if err := validateInstancePaths(boot.VM.Backend, space); err != nil {
 					return asUserError(err)
 				}
-				repaired, err := prepareCommandVMCompatibility(cmd, space)
+				repaired := false
+				if update && boot.ImageUpdate == nil {
+					repaired, err = renewVMAtOldPlaces(cmd, boot)
+				}
+				if err == nil && !repaired {
+					repaired, err = prepareCommandVMCompatibility(cmd, space)
+				}
 				if err != nil {
 					return err
 				}
@@ -200,7 +206,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					}
 					reader.closeOn(boot)
 				}
-				if err := startControllerSpace(cmd.Context(), boot, update, seed, cmd.ErrOrStderr()); err != nil {
+				if err := startControllerSpace(askAboutFolders(cmd), boot, update, seed, cmd.ErrOrStderr()); err != nil {
 					var mismatch *spaceVMCompatibilityError
 					if !errors.As(err, &mismatch) {
 						return err
@@ -298,7 +304,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					if err := vmhost.New().RequireAccountDisk(cmd.Context(), space, boot.DiskID); err != nil {
 						return err
 					}
-					if err := requireReplacementMounts(boot); err != nil {
+					if err := requireReplacementMounts(askAboutFolders(cmd), boot); err != nil {
 						return err
 					}
 				}
@@ -327,7 +333,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 						if haltSpaceUpgrade(err) {
 							return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w", err)
 						}
-						return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w. To replace it, %s", err, limaChatReplacementRemedy(space))
+						return limaChatRetirementError(cmd.Context(), space, err)
 					}
 					resumeChat = resume
 				}
@@ -403,6 +409,9 @@ func createControllerSpace(cmd *cobra.Command, space string) error {
 	}
 	canonical, exists, err := canonicalizeTypedPath(workdir)
 	if err != nil {
+		return err
+	}
+	if err := requireFolderToShare(canonical); err != nil {
 		return err
 	}
 	legacy, err := spaceconfig.New(space, canonical, acct)

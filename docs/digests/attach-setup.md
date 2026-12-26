@@ -120,11 +120,11 @@ original view stays open. [25](#source-25)
 11. <a id="source-11"></a> [scripts/smoke/attach-interrupt.sh](../../scripts/smoke/attach-interrupt.sh#L1) — live kill and closed-pipe gate with receipt-traced phases; opt-in after-handoff stage.
 12. <a id="source-12"></a> [cmd/yoloctl/attach_signal_test.go](../../cmd/yoloctl/attach_signal_test.go#L1) — CLI-path signal regressions before and after handoff; `reportClientDetached`, `exitDetached` in `controller_client.go`/`main.go`.
 13. <a id="source-13"></a> [cmd/yoloctl/signals.go](../../cmd/yoloctl/signals.go#L20) — `commandSignalContext`: first signal forwarded, second cancels.
-14. <a id="source-14"></a> [Worker setup marker](../../cmd/yoloctl/controller_internal.go#L677-L682) — owned attach budget selection.
+14. <a id="source-14"></a> [Worker setup marker](../../cmd/yoloctl/controller_internal.go#L681-L686) — owned attach budget selection.
 15. <a id="source-15"></a> [Start inventory selector](../../internal/agentbox/openshell_start_inventory.go#L15-L65) — `nativeStartForwardInventory` selects the caller's context and `preflightDeclaredForwards` checks the resulting services.
 16. <a id="source-16"></a> [Initial and repeated qualification](../../internal/agentbox/openshell_policy_restart_linux.go#L79-L120) — saved-policy qualification reused by `NativePreparedStart`.
 17. <a id="source-17"></a> [Generation start preflight](../../internal/agentbox/openshell_generation_start_linux.go#L160-L187) — independent read; `readServiceInventory` in vmservice inventory_bounded.go owns the two-minute capture.
-18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L654-L666) — reconcile before session launch.
+18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L658-L670) — reconcile before session launch.
 19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L155-L176) — checks before reservation.
 20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L593-L601) — `preflightNativeCreateForwards` requires withdrawal of retained services.
 

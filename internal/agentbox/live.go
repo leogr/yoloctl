@@ -22,6 +22,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/openshell"
@@ -768,7 +769,11 @@ func buildMounts(c *Config) ([]container.Mount, error) {
 		{Source: sandbox.AgentboxPolicyHostPath(c.Name), Destination: sandbox.PolicyContainerYAMLPath, ReadOnly: true},
 		{Source: sandbox.PolicyHostRegoPath, Destination: sandbox.PolicyContainerRegoPath, ReadOnly: true},
 		{Source: sandbox.SocketDirHost(c.Name), Destination: sandbox.SocketDirContainer},
-		{Source: c.WorkdirSource(), Destination: c.Workdir.ContainerPath(), ReadOnly: !c.WorkdirWritable()},
+		{Source: c.WorkdirSource(), Destination: c.Workdir.ContainerPath(), ReadOnly: !c.WorkdirWritable(), Opened: c.Workdir.MountSource() != ""},
+	}
+	accounts, err := layout.AccountStateRoot()
+	if err != nil {
+		return nil, err
 	}
 	uid, gid := spaceenv.Identity()
 	for _, m := range c.Mounts {
@@ -784,6 +789,8 @@ func buildMounts(c *Config) ([]container.Mount, error) {
 			Source:      m.Source,
 			Destination: m.Target,
 			ReadOnly:    m.ReadOnly,
+			// An account's own folder is in the VM, below folders only root changes.
+			Opened: !pathWithin(m.Source, accounts),
 		})
 	}
 	return mounts, nil
