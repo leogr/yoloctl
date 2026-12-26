@@ -1,8 +1,8 @@
 package devcontainer
 
 import (
+	"fmt"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -44,14 +44,9 @@ func TestParseForwardPorts(t *testing.T) {
 			want: []PortMapping{{Published: 3000, Target: 3000}, {Published: 8080, Target: 8080}},
 		},
 	}
-	dir := t.TempDir()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(dir, tt.name+".json")
-			if err := os.WriteFile(path, []byte(tt.src), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			cfg, err := Parse(path)
+			cfg, err := Parse(tt.name, []byte(tt.src))
 			if err != nil {
 				t.Fatalf("Parse(%s) error: %v", tt.name, err)
 			}
@@ -62,40 +57,32 @@ func TestParseForwardPorts(t *testing.T) {
 	}
 }
 
-func TestFindForProject(t *testing.T) {
-	dir := t.TempDir()
-
-	// No file -> nil cfg, nil err.
-	cfg, err := FindForWorkdir(dir)
-	if err != nil {
-		t.Fatalf("FindForWorkdir(empty) error: %v", err)
+func TestFindForWorkdir(t *testing.T) {
+	files := map[string]string{}
+	read := func(rel string) ([]byte, error) {
+		if raw, ok := files[rel]; ok {
+			return []byte(raw), nil
+		}
+		return nil, os.ErrNotExist
 	}
-	if cfg != nil {
-		t.Fatalf("FindForWorkdir(empty) = %+v, want nil", cfg)
+	if cfg, err := FindForWorkdir(read); err != nil || cfg != nil {
+		t.Fatalf("without a file: %+v, %v", cfg, err)
 	}
-
-	// Place a file at .devcontainer/devcontainer.json — the first
-	// conventional path.
-	if err := os.MkdirAll(filepath.Join(dir, ".devcontainer"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	src := `{"forwardPorts": [5173]}`
-	if err := os.WriteFile(filepath.Join(dir, ".devcontainer", "devcontainer.json"), []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err = FindForWorkdir(dir)
-	if err != nil {
-		t.Fatalf("FindForWorkdir(with file) error: %v", err)
-	}
-	if cfg == nil || len(cfg.ForwardPorts) != 1 || cfg.ForwardPorts[0].Published != 5173 || cfg.ForwardPorts[0].Target != 5173 {
-		t.Fatalf("FindForWorkdir(with file) = %+v, want {published:5173,target:5173}", cfg)
+	// The one in the folder comes before the one beside it.
+	for _, step := range []struct {
+		file string
+		port int
+	}{{".devcontainer.json", 3000}, {".devcontainer/devcontainer.json", 5173}} {
+		files[step.file] = fmt.Sprintf(`{"forwardPorts": [%d]}`, step.port)
+		if cfg, err := FindForWorkdir(read); err != nil || cfg == nil || !slices.Equal(cfg.ForwardPorts, []PortMapping{{Published: step.port, Target: step.port}}) {
+			t.Errorf("with %s: %+v, %v", step.file, cfg, err)
+		}
 	}
 }
 
 // One entry this box can't serve, such as another container's port, no longer
 // costs the other ports.
 func TestParseSkipsUnusablePortEntries(t *testing.T) {
-	dir := t.TempDir()
 	for _, tt := range []struct {
 		name string
 		src  string
@@ -110,11 +97,7 @@ func TestParseSkipsUnusablePortEntries(t *testing.T) {
 		{"null", `{"forwardPorts": [3000, null, "8080:80"]}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(dir, tt.name+".json")
-			if err := os.WriteFile(path, []byte(tt.src), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			cfg, err := Parse(path)
+			cfg, err := Parse(tt.name, []byte(tt.src))
 			if err != nil {
 				t.Fatal(err)
 			}

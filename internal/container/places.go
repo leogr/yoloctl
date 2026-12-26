@@ -99,6 +99,7 @@ func (d *Details) MountAt(path string) *DetailMount {
 var (
 	CheckFolderFn = checkFolder
 	MakeFolderFn  = makeFolder
+	ReadFileFn    = readFile
 	MountPlacesFn = mountPlaces
 	ClearPlacesFn = clearPlaces
 	ownMounts     = withOwnMounts

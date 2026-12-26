@@ -201,6 +201,16 @@ func checkFolder(ctx context.Context, shares *spaceconfig.Config, folder string,
 	return nil
 }
 
+// readFile reads a file as openFolder opens it.
+func readFile(ctx context.Context, shares *spaceconfig.Config, name string) ([]byte, error) {
+	fd, _, err := openFolder(ctx, shares, name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return os.ReadFile(fmt.Sprintf("/proc/self/fd/%d", fd))
+}
+
 // makeFolder makes a new box's workdir, and what is missing above it, below its
 // share.
 func makeFolder(ctx context.Context, shares *spaceconfig.Config, folder string) error {

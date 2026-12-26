@@ -105,7 +105,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L686-L739).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L236).
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L394-L444).
-18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2854-L2856) — `VerifyDataMountRuntime`.
+18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2852-L2854) — `VerifyDataMountRuntime`.
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L25-L72).
 20. <a id="source-20"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L47-L78) — `RequiresCodexRequirements`.
 21. <a id="source-21"></a> [Creation](../../internal/agentbox/codex_projection.go#L336-L371) — `prepareCodexProjection`. `PrepareCodexAllocation` (L934–936) supplies the notice writer for privileged (`internal/agentbox/live.go:L473`) and ordinary (`internal/agentbox/openshell_create_linux.go:L84`) allocation. Verified on `5898f5a36` and accompanying changes.

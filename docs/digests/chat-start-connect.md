@@ -86,7 +86,7 @@ holder launch that can arm delivery after a tracked resume.
 14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L596) — `ChatClientPaths`.
 15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L668-L733) — fresh container branches call connect before holder launch; the living holder returns before the container start.
 16. <a id="source-16"></a> [Attach order fixture](../../cmd/yoloctl/agentbox_start_test.go#L247) — `TestAttachConnectsChatBeforeFreshHolder` checks stopped, holder-only and repeated-attach paths.
-17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3548-L3568) — connect after replacement while still inside the managed operation.
+17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3546-L3566) — connect after replacement while still inside the managed operation.
 18. <a id="source-18"></a> [Chat migration startup](../../cmd/yoloctl/controller_chat_data_upgrade.go#L253-L326) — `migrateOneChatDataBox` shares the recorded replacement run with `startDetachedAgent`.
 19. <a id="source-19"></a> [Exact allocation inspection](../../cmd/yoloctl/session_client.go#L430) — `inspectSessionRun` compares the current run with the recorded expectation before session startup.
 20. <a id="source-20"></a> [In-place revocation regression](../../cmd/yoloctl/revoke_session_test.go#L20) — `TestChatRevokeWorkerLeavesTheParticipantRunInPlace`.

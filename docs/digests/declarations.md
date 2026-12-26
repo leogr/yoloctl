@@ -142,9 +142,10 @@ ungranted project declarations may still defer grant checks. [10](#source-10)
 edit refuses a `ports` entry with another `protocol` or `host_ip`; an unchanged
 entry of a saved declaration stays, and explicit defaults are allowed. `box
 copy` inherits the source's ports unchecked, and so does the host edit that
-corrects an invalid declaration. Create skips a `devcontainer.json`
-`forwardPorts` entry that isn't a port from 1 to 65535, with a warning, and
-keeps the others. [49](#source-49)
+corrects an invalid declaration. Create reads a `devcontainer.json` and follows a
+relative symlink to it that stays inside the share; behind any other symlink there
+is none. It skips a `forwardPorts` entry that isn't a port from 1 to 65535, with a
+warning, and keeps the others. [49](#source-49)
 
 [FACT] A `mounts` entry is a host bind unless it says `type: tmpfs`; an
 absent type and `type: bind` mean the same thing, and existing bind YAML and
@@ -231,7 +232,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 12. <a id="source-12"></a> [cmd/yoloctl/agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L28) — copy merge and destination validation.
 13. <a id="source-13"></a> [internal/agentprofile/profile.go](../../internal/agentprofile/profile.go#L54) — adapter schema and lookup.
 14. <a id="source-14"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L279) — `expandControllerPaths` validates and canonicalizes host path flags.
-15. <a id="source-15"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2644) — `rejectAccountRootBinds` checks the native worker's path namespace.
+15. <a id="source-15"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2642) — `rejectAccountRootBinds` checks the native worker's path namespace.
 16. <a id="source-16"></a> [cmd/yoloctl/controller_client_test.go](../../cmd/yoloctl/controller_client_test.go#L18) — host alias, disk identity, project-path and pre-dispatch command regressions.
 17. <a id="source-17"></a> [resolved_image.go](../../internal/agentbox/resolved_image.go#L12) — image validation at resolution.
 18. <a id="source-18"></a> [agentbox_reconcile_test.go](../../cmd/yoloctl/agentbox_reconcile_test.go#L71) — reject invalid changes; repair a missing image.

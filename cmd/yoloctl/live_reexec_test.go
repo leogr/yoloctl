@@ -49,6 +49,9 @@ func TestMain(m *testing.M) {
 	// its own path, except where a test puts it elsewhere.
 	vmapi.SharePlace = func(share string) string { return share }
 	container.CheckFolderFn = func(context.Context, *spaceconfig.Config, string, bool) error { return nil }
+	container.ReadFileFn = func(_ context.Context, shares *spaceconfig.Config, name string) ([]byte, error) {
+		return os.ReadFile(shares.GuestPath(name))
+	}
 	container.MakeFolderFn = func(_ context.Context, _ *spaceconfig.Config, folder string) error { return os.MkdirAll(folder, 0o755) }
 	liveChatConfigHome = os.Getenv("XDG_CONFIG_HOME")
 	liveChatCacheHome = os.Getenv("XDG_CACHE_HOME")

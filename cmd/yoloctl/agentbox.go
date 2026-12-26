@@ -2035,7 +2035,7 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 	// explicit flag outranks discovery.
 	ports := append([]agentbox.Port(nil), opts.Ports...)
 	if !opts.skipDevcontainerPorts && opts.workdir.IsHost() {
-		if dcfg, err := workdirDevcontainer(opts); err == nil && dcfg != nil {
+		if dcfg, err := workdirDevcontainer(ctx, opts); err == nil && dcfg != nil {
 			for _, m := range dcfg.ForwardPorts {
 				p := agentbox.Port{
 					Published: m.Published,
@@ -2245,11 +2245,11 @@ func ignoredWorkdirSourceText(box, source string) string {
 // warnSkippedDevcontainerPorts names the forwardPorts entries that
 // buildAgentboxConfig left out. It runs beside noticeEphemeralWorkdir, in the
 // pass that creates the box, so a pass that only prepares its image is silent.
-func warnSkippedDevcontainerPorts(opts agentboxCreateOptions) {
+func warnSkippedDevcontainerPorts(ctx context.Context, opts agentboxCreateOptions) {
 	if opts.skipDevcontainerPorts || !opts.workdir.IsHost() {
 		return
 	}
-	dcfg, err := workdirDevcontainer(opts)
+	dcfg, err := workdirDevcontainer(ctx, opts)
 	if err != nil || dcfg == nil {
 		return
 	}
@@ -2258,18 +2258,16 @@ func warnSkippedDevcontainerPorts(opts agentboxCreateOptions) {
 	}
 }
 
-// workdirDevcontainer reads the workdir's devcontainer.json below its share's
-// place. It is nil when there is none.
-func workdirDevcontainer(opts agentboxCreateOptions) (*devcontainer.Config, error) {
+// workdirDevcontainer reads the workdir's devcontainer.json by the rule for the
+// box's folders. It is nil when there is none.
+func workdirDevcontainer(ctx context.Context, opts agentboxCreateOptions) (*devcontainer.Config, error) {
 	shares, err := effectiveSpaceConfig(opts.Space)
 	if err != nil {
 		return nil, err
 	}
-	place := shares.GuestPath(opts.workdir.MountSource())
-	if place == "" {
-		return nil, nil
-	}
-	return devcontainer.FindForWorkdir(place)
+	return devcontainer.FindForWorkdir(func(rel string) ([]byte, error) {
+		return container.ReadFileFn(ctx, shares, filepath.Join(opts.workdir.MountSource(), rel))
+	})
 }
 
 func noticeEphemeralWorkdir(cfg *agentbox.Config) {
@@ -2398,7 +2396,7 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 			}
 		}
 		noticeEphemeralWorkdir(cfg)
-		warnSkippedDevcontainerPorts(opts)
+		warnSkippedDevcontainerPorts(ctx, opts)
 		warnTemplatePreview(preview)
 		if preview.ChatFolders != nil {
 			applier := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
@@ -2455,7 +2453,7 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 
 	// Warming may unwind and re-enter create; only announce after it succeeds.
 	noticeEphemeralWorkdir(cfg)
-	warnSkippedDevcontainerPorts(opts)
+	warnSkippedDevcontainerPorts(ctx, opts)
 	warnTemplatePreview(preview)
 
 	// Persist under the account lock; the space guard covers runtime setup.

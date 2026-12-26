@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/leogr/yoloctl/internal/devcontainer"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/vmapi"
 )
@@ -164,6 +165,38 @@ func TestWhichFolderABoxGets(t *testing.T) {
 	}
 	if _, _, err := openFolder(t.Context(), newSharedFolders(t).shares, "/not/shared"); err == nil || errors.As(err, new(*FolderError)) {
 		t.Errorf("a folder that isn't shared: %v", err)
+	}
+}
+
+// The ports of a box come from a devcontainer.json that is opened like its folders.
+func TestDevcontainerBehindASymlink(t *testing.T) {
+	const beside = 3000
+	for name, test := range map[string]struct {
+		change func(f *sharedFolders)
+		port   int
+	}{
+		"its folder, inside the share": {func(f *sharedFolders) { f.link("/code/app/.devcontainer", "../real/.devcontainer") }, 5173},
+		"the file, inside the share": {func(f *sharedFolders) {
+			f.link("/code/app/.devcontainer.json", "../real/.devcontainer/devcontainer.json")
+		}, 5173},
+		"the box's folder, inside the share": {func(f *sharedFolders) { f.link("/code/app", "real") }, 5173},
+		"an absolute one":                    {func(f *sharedFolders) { f.link("/code/app/.devcontainer", "ROOT/code/real/.devcontainer") }, beside},
+		"out of the share":                   {func(f *sharedFolders) { f.link("/code/app/.devcontainer", "../../other/x/.devcontainer") }, beside},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newSharedFolders(t)
+			for file, port := range map[string]int{"/code/app/.devcontainer.json": beside, "/code/real/.devcontainer/devcontainer.json": 5173, "/other/x/.devcontainer/devcontainer.json": 6666} {
+				f.do(os.MkdirAll(filepath.Dir(f.vm+file), 0o755))
+				f.do(os.WriteFile(f.vm+file, fmt.Appendf(nil, `{"forwardPorts": [%d]}`, port), 0o644))
+			}
+			test.change(f)
+			got, err := devcontainer.FindForWorkdir(func(rel string) ([]byte, error) {
+				return readFile(t.Context(), f.shares, f.root+"/code/app/"+rel)
+			})
+			if err != nil || got == nil || len(got.ForwardPorts) != 1 || got.ForwardPorts[0].Published != test.port {
+				t.Errorf("%+v, %v, want port %d", got, err, test.port)
+			}
+		})
 	}
 }
 

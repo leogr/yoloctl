@@ -122,7 +122,7 @@ agent_session: {default: keep}
 4. <a id="source-4"></a> [Manifest and merge](../../internal/boxtemplate/variants.go#L24).
 5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L124).
 6. <a id="source-6"></a> [Variant completion](../../cmd/yoloctl/box_template_catalog.go#L128).
-7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2281-L2343).
+7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2279-L2341).
 8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L230).
 9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L186-L189).
 10. <a id="source-10"></a> [Role value](../../internal/boxrole/role.go#L22-L39) — `Validate` and `RetiredName`.

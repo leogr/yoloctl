@@ -72,7 +72,7 @@ func TestDevcontainerPortsComeFromTheSharesPlace(t *testing.T) {
 		if err := shares.Save(); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := workdirDevcontainer(opts); err != nil || got == nil || !slices.Equal(got.ForwardPorts, []devcontainer.PortMapping{{Published: port, Target: port}}) {
+		if got, err := workdirDevcontainer(t.Context(), opts); err != nil || got == nil || !slices.Equal(got.ForwardPorts, []devcontainer.PortMapping{{Published: port, Target: port}}) {
 			t.Errorf("ports %+v, %v", got, err)
 		}
 		shares.Mounts = append(shares.Mounts, spaceconfig.Mount{Source: computer + "/code"})
@@ -80,11 +80,11 @@ func TestDevcontainerPortsComeFromTheSharesPlace(t *testing.T) {
 	if err := os.RemoveAll(vm + "/share-code/app/.devcontainer"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := workdirDevcontainer(opts); err != nil || got != nil {
+	if got, err := workdirDevcontainer(t.Context(), opts); err != nil || got != nil {
 		t.Errorf("without a file: %+v, %v", got, err)
 	}
 	opts.workdir.Canonical = computer + "/other"
-	if got, err := workdirDevcontainer(opts); err != nil || got != nil {
+	if got, err := workdirDevcontainer(t.Context(), opts); err != nil || got != nil {
 		t.Errorf("in no share: %+v, %v", got, err)
 	}
 }

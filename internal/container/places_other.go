@@ -18,6 +18,10 @@ func checkFolder(context.Context, *spaceconfig.Config, string, bool) error {
 
 func makeFolder(context.Context, *spaceconfig.Config, string) error { return errPlacesNeedLinux }
 
+func readFile(context.Context, *spaceconfig.Config, string) ([]byte, error) {
+	return nil, errPlacesNeedLinux
+}
+
 func mountPlaces(context.Context, string, []Place, func(Place) bool) error {
 	return errPlacesNeedLinux
 }
