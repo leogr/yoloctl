@@ -3,7 +3,7 @@
 Verification: `9ab39bd2608c860aff19de02b54a721a738f0df7` and accompanying changes.
 
 [FACT] Host-only `yoloctl follow PATH [--space SPACE] [--format auto|text|markdown]`
-opens one live pane. Default mode pins the selected space and absolute VM path;
+opens one live pane. Default mode pins the selected space and absolute path;
 relative paths search the pinned default workdir, covered declared host workdirs and space grant roots. A unique match pins its path and root; a tie shows full paths. An unresolved command searches again on the one-second cadence or refresh. A literal parent-relative operand outside every grant returns an explicit refusal with the shared-folder remedy. Losing a grant during a multi-root lookup keeps the unresolved view available for refresh; on a link click it asks for a link refresh and opens nothing. A completed search with no bases displays “No shared folders to search”. A lost explicit choice waits for refresh. After selection, refresh reads the same pinned file. [18](#source-18) A literal `~name` is
 workdir-relative. The forms `~` and `~/...` expand to the host user's home.
 Each read or completion rechecks the running VM and current bootstrap grants. It never boots a VM,
@@ -55,7 +55,8 @@ picture reads each use a finite command. [14](#source-14) [15](#source-15) Direc
 handles walk the grant and selected path with no-follow opens; every symlink
 component and nonregular leaf is refused. Linux ancestors use search-only
 handles, while listing opens only the selected directory for reading. A refusal
-suggests a direct path within a current grant. Host mode uses ordinary symlink
+suggests a direct path within a current grant. One for a share that isn't in the
+VM names the share and the space's restart instead. Host mode uses ordinary symlink
 semantics but refuses nonregular files. VM completion with an empty token offers merged relative children of the same search bases, followed by the absolute grant roots. Typed
 relative prefixes keep their spelling, and a leading dot in the current
 component reveals hidden names. VM and host completion leave out names that

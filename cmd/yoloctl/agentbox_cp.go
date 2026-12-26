@@ -164,7 +164,11 @@ or account-path filtering is applied. box copy copies settings; box cp copies fi
 			options.BeforePublish = func(child string) error { return checkPresentedCPDestination(destination, resolve, child) }
 		}
 		err = boxexport.Copy(cmd.Context(), destination, options, produce)
-		if exit := knownMissingBoxExit(err); exit != nil {
+		exit := knownMissingBoxExit(err)
+		if refused := new(controller.ExitError); errors.As(err, &refused) && refused.State == "" && refused.Remedy == controller.FolderRemedy {
+			exit = refused
+		}
+		if exit != nil {
 			return settleMissingBoxStream(err, exit, nil)
 		}
 		return err

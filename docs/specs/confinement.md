@@ -50,6 +50,10 @@ identity), allows executables, and is refused where it would mask or be masked
 by the workdir, another mount or yoloctl's infrastructure. Under `/tmp` it
 changes no policy; elsewhere it adds its own `read_write` entry. [1](#source-1)
 
+[FACT] A host folder reaches a box as the folder that yoloctl opened below its
+share. Relative symlinks that stay inside the share are followed, no others.
+[25](#source-25)
+
 [FACT] A box data mount grants the named leaf under
 `/var/lib/yoloctl/box-data`. Its bind and Landlock grant both use the declared
 read-only or writable mode. When data folders are selected, the shared mount
@@ -252,3 +256,4 @@ private chat folders. The human and server control leaves stay private.
 22. <a id="source-22"></a> [Mode and skill sets](../../internal/agentbox/skills.go#L19-L42) — `Mode` and `boxSkillMounts`.
 23. <a id="source-23"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L68-L70) — `RequiresCodexRequirements`.
 24. <a id="source-24"></a> [Rust environment](../digests/rust.md) — rustup layout, retained caches and the `network.rust` grant.
+25. <a id="source-25"></a> [Mounting a box's host folders](../digests/folder-mounts.md).

@@ -85,6 +85,9 @@ func correctiveBoxEdit(ctx context.Context, space, name string, original []byte,
 	if err := agentbox.SelectEditedRole(previous, cfg); err != nil {
 		return true, asUserError(err)
 	}
+	if _, err := canonicalizeUserMountSources(cfg); err != nil {
+		return true, err
+	}
 	if err := validateUpgradeDeclaration(ctx, cfg); err != nil {
 		return true, err
 	}

@@ -107,7 +107,7 @@ func roleSource(c *Config) (string, string) {
 				if pathWithin(source, grant.Source) {
 					rel, err := filepath.Rel(grant.Source, filepath.Join(source, strings.TrimPrefix(file, target)))
 					if err == nil {
-						return grant.Source, rel
+						return native.GuestPath(grant.Source), rel
 					}
 				}
 			}

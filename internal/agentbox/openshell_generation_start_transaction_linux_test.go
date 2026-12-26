@@ -224,6 +224,7 @@ func TestNativeGenerationStartActualAdapterFailedStartDoesNotInspectCleanOrActiv
 set -eu
 printf '%s\n' "$*" >> "$YOLOCTL_NATIVE_CLEANUP_FIXTURE/commands.log"
 case "$*" in
+ 'shell yolo-fixture -- sudo nerdctl inspect --type container ` + g.cid + `') echo '[{"Id":"` + g.cid + `"}]' ;;
  'shell yolo-fixture -- sudo nerdctl start ` + g.cid + `') exit "$YOLOCTL_NATIVE_CLEANUP_STOP_STATUS" ;;
  *) exit 97 ;;
 esac
@@ -265,7 +266,7 @@ esac
 				t.Fatal("actual Start ACK lost", err, events)
 			}
 			commands, err := os.ReadFile(log)
-			if err != nil || string(commands) != "shell yolo-fixture -- sudo nerdctl start "+g.cid+"\n" {
+			if err != nil || string(commands) != "shell yolo-fixture -- sudo nerdctl inspect --type container "+g.cid+"\nshell yolo-fixture -- sudo nerdctl start "+g.cid+"\n" {
 				t.Fatal("Start replayed/looked up/removed container", string(commands), err)
 			}
 		})

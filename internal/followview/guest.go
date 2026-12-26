@@ -17,6 +17,9 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // GuestReaderArgument selects the VM Follow reader in the yoloctl companion
@@ -169,9 +172,13 @@ func guestAnswer(data []byte, numbered bool, dog *watchdog) []byte {
 		result, err = handleGuest(req)
 	}
 	if err != nil {
+		text := err.Error()
+		if !errors.As(err, new(*container.FolderError)) {
+			text += "; use the direct path within a current grant (symlink components are refused)"
+		}
 		result = struct {
 			Error string `json:"error"`
-		}{err.Error() + "; use the direct path within a current grant (symlink components are refused)"}
+		}{text}
 	}
 	encoded, err := json.Marshal(result)
 	if err == nil && numbered {
@@ -209,10 +216,10 @@ func inside(p, root string) bool {
 	return p == root || strings.HasPrefix(p, strings.TrimRight(root, "/")+"/")
 }
 
-// guestOpen opens req.Path below its longest containing grant, and inside
-// the navigation root when one is given, by pinned descriptors that refuse
-// every symlink component. Only a listing may open a directory, the grant
-// itself included.
+// guestOpen opens req.Path below the place of its longest containing grant, and
+// inside the navigation root when one is given, by pinned descriptors that
+// refuse every symlink component. Only a listing may open a directory, the
+// grant itself included.
 func guestOpen(req guestRequest, directory bool) (*os.File, error) {
 	path, boundary := req.Path, req.NavigationRoot
 	if boundary != "" && (!cleanAbsolute(boundary) || !inside(path, boundary)) {
@@ -250,9 +257,15 @@ func guestOpen(req guestRequest, directory bool) (*os.File, error) {
 			_ = unix.Close(fd)
 		}
 	}()
-	for _, part := range strings.Split(root, "/") {
+	for _, part := range strings.Split(vmapi.GuestPath(req.Roots, root), "/") {
 		if part != "" {
-			if err := walk(part, navigationDirectoryFlags()); err != nil {
+			if err := walk(part, navigationDirectoryFlags()); errors.Is(err, unix.ENOENT) {
+				missing := &container.FolderError{Space: req.Space, Label: "file", Path: path, Share: root, NotLive: true}
+				if directory {
+					missing.Label = "folder"
+				}
+				return nil, missing
+			} else if err != nil {
 				return nil, err
 			}
 		}
@@ -283,6 +296,17 @@ func guestOpen(req guestRequest, directory bool) (*os.File, error) {
 	f := os.NewFile(uintptr(fd), path)
 	fd = -1
 	return f, nil
+}
+
+// ReadSharedDir lists path, a folder of the computer in one of shares, below its
+// share's place in the VM. It follows no symlink.
+func ReadSharedDir(shares []string, path string) ([]os.DirEntry, error) {
+	f, err := guestOpen(guestRequest{Path: path, Roots: shares}, true)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return f.ReadDir(-1)
 }
 
 // guestRegular opens req.Path as a regular file.

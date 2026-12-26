@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -321,22 +320,16 @@ func validateUpgradeDeclaration(ctx context.Context, cfg *agentbox.Config) error
 	if err := validateUpgradeDeclarationSettings(ctx, cfg); err != nil {
 		return err
 	}
-	// Do not change the stored mounts when checking the currently granted paths.
-	check := *cfg
-	check.Mounts = slices.Clone(cfg.Mounts)
-	if _, err := canonicalizeUserMountSources(&check); err != nil {
+	if err := rejectAccountRootBinds(cfg); err != nil {
 		return err
 	}
-	if err := rejectAccountRootBinds(&check); err != nil {
-		return err
-	}
-	if mounts := agentboxHostMounts(&check); len(mounts) > 0 {
+	if mounts := agentboxHostMounts(cfg); len(mounts) > 0 {
 		grants, err := effectiveSpaceConfig(cfg.Space)
 		if err != nil {
 			return err
 		}
 		for _, mount := range mounts {
-			if err := ensureBindGranted(ctx, cfg.Space, grants, mount.Path, mount.Writable, bindLabel(cfg, mount.Path)); err != nil {
+			if err := requireBindGrant(cfg.Space, grants, mount.Path, mount.Writable, bindLabel(cfg, mount.Path)); err != nil {
 				return err
 			}
 		}

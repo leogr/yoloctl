@@ -57,6 +57,7 @@ func TestEngineCallsFollowTheNativeStartTransaction(t *testing.T) {
 		g.startAttempted, g.startAcknowledged = false, false
 		id := strings.Repeat("a", 64)
 		script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$YOLOCTL_NATIVE_CLEANUP_FIXTURE/commands.log\"\ncase \"$*\" in\n" +
+			" 'shell yolo-fixture -- sudo nerdctl inspect --type container " + g.cid + "') echo '[{\"Id\":\"" + g.cid + "\"}]' ;;\n" +
 			" 'shell yolo-fixture -- sudo nerdctl start " + g.cid + "') exit 0 ;;\n" +
 			" 'shell yolo-fixture -- sudo nerdctl stop --time 30 " + id + "') exit \"$YOLOCTL_NATIVE_CLEANUP_STOP_STATUS\" ;;\n" +
 			" *) exit 97 ;;\nesac\n"

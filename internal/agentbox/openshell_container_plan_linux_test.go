@@ -232,7 +232,7 @@ func TestNativeContainerPlanRefusesInfrastructureAliasesAndPolicyMismatch(t *tes
 		t.Fatal(err)
 	}
 	for _, mount := range c.Mounts {
-		if !slices.Contains(options.Mounts, container.Mount{Source: mount.Source, Destination: mount.Target, ReadOnly: mount.ReadOnly}) {
+		if !slices.Contains(options.Mounts, container.Mount{Source: mount.Source, Destination: mount.Target, ReadOnly: mount.ReadOnly, Opened: true}) {
 			t.Fatal("ordinary extra mount was silently removed")
 		}
 	}
@@ -334,7 +334,7 @@ func TestNativeContainerPlanCarriesTmpfs(t *testing.T) {
 		uint32(options.Mounts[at].Tmpfs.UID) != plan.uid || uint32(options.Mounts[at].Tmpfs.GID) != plan.gid {
 		t.Fatalf("native tmpfs = %+v", options.Mounts)
 	}
-	if !slices.Contains(options.Mounts, container.Mount{Source: "/host/ref", Destination: "/ref", ReadOnly: true}) {
+	if !slices.Contains(options.Mounts, container.Mount{Source: "/host/ref", Destination: "/ref", ReadOnly: true, Opened: true}) {
 		t.Fatal("native plan lost the read-only bind")
 	}
 	c.Mounts = []Mount{{Type: MountTypeTmpfs, Target: openshell.HelperDirectory, Size: "1g"}}

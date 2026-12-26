@@ -55,7 +55,7 @@ func rejectManagedHostPathWith(path string, limaHomes func() ([]string, error), 
 		protectedPaths = append(protectedPaths, homes...)
 	}
 	for _, protected := range protectedPaths {
-		canonical, _, err := agentbox.CanonicalizeWorkdir(protected)
+		canonical, _, err := agentbox.ResolveFolder(protected)
 		if err != nil {
 			return err
 		}
@@ -66,8 +66,8 @@ func rejectManagedHostPathWith(path string, limaHomes func() ([]string, error), 
 	return nil
 }
 
-// Host paths retain their names in the guest. Reject both native account
-// aliases (and their ancestors) before a share can shadow the data disk.
+// A share may not have a name of yoloctl's own storage in the VM, or of a folder
+// above it.
 func rejectSpaceHostPath(path string, cfg *spaceconfig.Config) error {
 	return rejectSpaceHostPathWith(path, cfg, limaHomesForNewGrants, hostPathsIntersect)
 }
@@ -108,7 +108,7 @@ func rejectSpaceHostPathWith(path string, cfg *spaceconfig.Config, limaHomes fun
 	for _, reserved := range roots {
 		// Check the literal guest name as well as the host canonical name:
 		// a host symlink must not hide a collision with a guest mountpoint.
-		resolved, _, err := agentbox.CanonicalizeWorkdir(reserved)
+		resolved, _, err := agentbox.ResolveFolder(reserved)
 		if err != nil {
 			return err
 		}

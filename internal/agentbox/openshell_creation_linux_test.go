@@ -70,6 +70,10 @@ func TestPrivilegedReplacementStaysUnstartedUntilExplicitStart(t *testing.T) {
 	for _, mount := range opts.Mounts {
 		mounts = append(mounts, map[string]any{"Source": mount.Source, "Destination": mount.Destination, "RW": !mount.ReadOnly})
 	}
+	mountPlaces, clearPlaces := container.MountPlacesFn, container.ClearPlacesFn
+	t.Cleanup(func() { container.MountPlacesFn, container.ClearPlacesFn = mountPlaces, clearPlaces })
+	container.MountPlacesFn = func(context.Context, string, []container.Place, func(container.Place) bool) error { return nil }
+	container.ClearPlacesFn = func(string) error { return nil }
 	client, log := nativeImageClientFixture(t, "[]", 0)
 	root := filepath.Dir(log)
 	for _, running := range []bool{false, true} {

@@ -90,13 +90,13 @@ through the operator helper mount. [16](#source-16)
 2. <a id="source-2"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L1-L250) — `ServeGuest`, `runGuest`, `openGuestAccountState`, `bindAccountState`, `isMountpoint`, `removeTree`; `openRegular`, `guestWrite` and `storageErr` at L397–L479; `openDirectory`, `openAccountDisk` and `checkLiveBind` in native_linux.go; the action in cmd/yoloctl/controller_internal.go `runControllerInternal`.
 3. <a id="source-3"></a> [internal/accountstate/state.go](../../internal/accountstate/state.go#L122) — `ExecuteForDisk`, `accountStateCommand`, `nativeGuestCommand`; `vmbinary.Path`.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L483-L499) — pending identity publication before allocation; `TestCanceledSpaceCreateNamesTheCommandThatFinishesIt`.
-5. <a id="source-5"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L197-L235) — `installAndInitializeDisk` (companion before initialization), `startControllerSpaceImpl`; controller_disk_bootstrap_test.go.
+5. <a id="source-5"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L198-L236) — `installAndInitializeDisk` (companion before initialization), `startControllerSpaceImpl`; controller_disk_bootstrap_test.go.
 6. <a id="source-6"></a> [internal/lima/disk_blank.go](../../internal/lima/disk_blank.go#L23-L139) — `AccountDiskBlank` through `openAccountQCOW2`.
 7. <a id="source-7"></a> [internal/lima/disk_yaml.go](../../internal/lima/disk_yaml.go#L16-L86) — `setInstanceAccountDisk`.
 8. <a id="source-8"></a> [internal/lima/disk_qcow2_test.go](../../internal/lima/disk_qcow2_test.go#L1-L155) — `TestAccountDiskBlankQCOW2`, `TestAccountDiskBlankWithQEMUTools`.
 9. <a id="source-9"></a> [scripts/smoke/agent-state.sh](../../scripts/smoke/agent-state.sh#L1-L154) — `history_probe`, native storage and replacement phases.
 10. <a id="source-10"></a> [scripts/smoke/native-large-append.py](../../scripts/smoke/native-large-append.py#L1-L86) — `record`, `verify`, `append_batch`, `main`.
-11. <a id="source-11"></a> [internal/agentbox/workdir.go](../../internal/agentbox/workdir.go#L1-L164) — `Workdir`, `CanonicalizeWorkdir`, `ContainerPath`.
+11. <a id="source-11"></a> [internal/agentbox/workdir.go](../../internal/agentbox/workdir.go#L1-L179) — `Workdir`, `CanonicalizeWorkdir`, `ContainerPath`.
 12. <a id="source-12"></a> [internal/accountstate/history_test.go](../../internal/accountstate/history_test.go#L20-L73) — `TestSyntheticHistoryResumesAcrossProcesses` through `TestSyntheticHistoryRejectsCorruptionBeforeResume`.
 
 13. <a id="source-13"></a> [Firecracker disks](../../internal/firecracker/disk_linux.go#L1) — `AccountDiskBlank`, `blank`, `formatDisk`.

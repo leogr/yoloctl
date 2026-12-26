@@ -68,6 +68,10 @@ const MissingBoxRemedy = "missing-box"
 // AgentSessionRemedy identifies a failed session step after a known box action.
 const AgentSessionRemedy = "agent-session"
 
+// FolderRemedy identifies what was refused for one of the box's shared folders:
+// its start, or a copy from it.
+const FolderRemedy = "folder"
+
 // clientLogStreams picks where relayed records go when the caller chose no
 // sink: the same place the command's stderr frames go. Process stderr gets
 // the process Logger (and, with an interactive steps block, a stderr that
@@ -473,7 +477,7 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 				remedy, missingBoxMessage, failedMessage = "", "", ""
 				if outcome == string(prettylog.OutcomeFailed) {
 					remedy, failedMessage = structure.Remedy, record.Message
-					if remedy == AgentSessionRemedy && structure.Err != "" {
+					if (remedy == AgentSessionRemedy || remedy == FolderRemedy) && structure.Err != "" {
 						failedMessage = structure.Err
 					}
 					if remedy == MissingBoxRemedy {

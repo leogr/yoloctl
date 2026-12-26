@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,6 +122,10 @@ var actualPrepareNativeExistingStart = prepareNativeExistingStart
 
 func chatOutputFixture(t *testing.T, action string) (*agentbox.Config, string) {
 	t.Helper()
+	mountPlaces, clearPlaces := container.MountPlacesFn, container.ClearPlacesFn
+	t.Cleanup(func() { container.MountPlacesFn, container.ClearPlacesFn = mountPlaces, clearPlaces })
+	container.MountPlacesFn = func(context.Context, string, []container.Place, func(container.Place) bool) error { return nil }
+	container.ClearPlacesFn = func(string) error { return nil }
 	calls := setupExistingStartFixture(t, "before start")
 	cfg, err := agentbox.Load("default", "coder")
 	if err != nil {

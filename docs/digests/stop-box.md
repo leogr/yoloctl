@@ -117,9 +117,9 @@ nothing here was run on a VM. [7](#source-7) [9](#source-9) [14](#source-14) [15
 
 1. <a id="source-1"></a> [internal/openshell/launcher_capability_linux.go](../../internal/openshell/launcher_capability_linux.go#L1) — `LauncherCapabilityName`, `ContainerLauncherCapable`.
 2. <a id="source-2"></a> [internal/openshell/reserve_linux.go](../../internal/openshell/reserve_linux.go#L73) — `reserveOwnedContainerAt` writes the record after `origin.json`; `reservation_cleanup_linux.go` `reservationMember` admits it; tests in `reserve_linux_test.go` and `reservation_cleanup_linux_test.go`.
-3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L468-L593) — `ensureAgentSession` and the marker checks.
+3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L468-L597) — `ensureAgentSession` and the marker checks.
 4. <a id="source-4"></a> [internal/agentbox/launcher_linux.go](../../internal/agentbox/launcher_linux.go#L31) — `launcherSupport`; `main_session_probe_linux.go` defines `ProbeMainSession`; verified at `ae8cc5a2` and accompanying changes.
-5. <a id="source-5"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1436-L1459) — `sessionStartModeOf`.
+5. <a id="source-5"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1440-L1463) — `sessionStartModeOf`.
 6. <a id="source-6"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L1) — reasons, `ProbeSession`, `deriveDisplay`.
 7. <a id="source-7"></a> [cmd/yoloctl/launcher_warning.go](../../cmd/yoloctl/launcher_warning.go#L1) — `registerStartModeWarnings`, `startModeWarning` (the one choice) and `agentbox.OlderProgramSet`; tests in `launcher_warning_test.go`, `expected_run_test.go`, `start_old_programs_warning_test.go`; on a damaged copy `agentbox.RecreateWarningFor` (internal/agentbox/launcher.go) and the offer's warning (`TestRecreateOfferWarnsInsteadOfPromptingOnDamage` in program_set_damage_test.go), verified at `5f61fa11` and accompanying changes.
 8. <a id="source-8"></a> [cmd/yoloctl/recreate_offer.go](../../cmd/yoloctl/recreate_offer.go#L1) — `launcherRecreateOffered`, `recreateLaunchesPrivileged`, `sendRecreateWithContext`; `recreate_offer_test.go`.

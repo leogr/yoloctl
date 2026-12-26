@@ -10,6 +10,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 func TestRoleSelectionAndEdits(t *testing.T) {
@@ -135,6 +136,20 @@ func TestRoleSelectionUsesOnlyGrantedSources(t *testing.T) {
 	must(SelectRole(c))
 	if *c.RoleText != "project" {
 		t.Fatal("wrong bind")
+	}
+	// The role is read at the share's place. The VM has another one at the
+	// share's name.
+	vm := t.TempDir()
+	vmapi.SharePlace = func(share string) string { return vm + strings.TrimPrefix(share, grant) }
+	must(os.Mkdir(filepath.Join(vm, "project"), 0700))
+	must(os.WriteFile(filepath.Join(vm, "project", "ROLE.md"), []byte("shared"), 0600))
+	must(SelectRole(c))
+	if *c.RoleText != "shared" {
+		t.Fatal("read the VM's own role: " + *c.RoleText)
+	}
+	must(os.Remove(filepath.Join(vm, "project", "ROLE.md")))
+	if err := SelectRole(c); err == nil || strings.Contains(err.Error(), vm) {
+		t.Fatalf("a role that is only in the VM: %v", err)
 	}
 	c.Mounts[0].Source = filepath.Dir(file)
 	if err := SelectRole(c); err == nil {

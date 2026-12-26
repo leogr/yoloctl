@@ -69,6 +69,10 @@ declaration mount must be moved or removed. Saving a mount correction through
 in sync; earlier recreation drift retains its own remedy.
 [35](#source-35) [41](#source-41)
 
+[FACT] Each start opens the box's host folders anew below their shares and mounts
+what it opened. A symlink that leaves its share, a missing folder or a share that
+is not mounted refuses the start before the engine is called. [48](#source-48)
+
 [FACT] `box stop` and `box start` decide only from a read of the container after
 one attempt: stop runs each cleanup step once and reports leftovers without
 failing; a start that submitted an engine start rolls a failure back with stop's
@@ -231,7 +235,8 @@ chat data migration keeps a participant's prior state only with proof that
 the upgrade retired the approved runtime. For an approved running agent,
 chat data migration requests its detached session after allocating the
 replacement and attempting the normal chat connection. An agent that does not
-start leaves its box outstanding and the migration continues. An accepted
+start, or a shared folder that is refused, leaves its box outstanding and the
+migration continues. An accepted
 stopped replacement prepares its new container and leaves its task stopped. The
 exact reserved chat server declaration is excluded from ordinary box
 review. See [VM chat service](../digests/chat-service.md) for backup and
@@ -446,7 +451,8 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
 44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L126-L216) — detached startup after an actual agent container allocation.
-45. <a id="source-45"></a> [Set and edit apply](../../cmd/yoloctl/agentbox_reconcile.go#L927-L1255) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1470.
+45. <a id="source-45"></a> [Set and edit apply](../../cmd/yoloctl/agentbox_reconcile.go#L931-L1259) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1470.
 46. <a id="source-46"></a> [Agent conversations and detached startup](../digests/agent-conversations.md) — ports, create, copy and the pre-native remedy.
 
 47. <a id="source-47"></a> [Team-mode chat membership](../digests/team-chat-membership.md).
+48. <a id="source-48"></a> [Mounting a box's host folders](../digests/folder-mounts.md).

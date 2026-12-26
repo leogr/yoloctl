@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"sync/atomic"
+
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 const (
@@ -80,6 +82,16 @@ func Configure(c Context) error {
 		return errors.New("VM execution context already configured")
 	}
 	return nil
+}
+
+// GuestPath returns where name, a path on the computer, lies in this VM, or ""
+// when no share covers it.
+func (c *Context) GuestPath(name string) string {
+	shares := make([]string, len(c.Mounts))
+	for i, m := range c.Mounts {
+		shares[i] = m.Source
+	}
+	return vmapi.GuestPath(shares, name)
 }
 
 func RequireSpace(space string) error {

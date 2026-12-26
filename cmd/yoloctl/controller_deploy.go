@@ -37,6 +37,7 @@ func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 		}
 		mounts = append(mounts, vmhost.Mount{Location: m.Source, Writable: m.Writable})
 	}
+	mounts = placeShares(mounts)
 	root, err := layout.ConfigRoot()
 	if err != nil {
 		return nil, err

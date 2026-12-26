@@ -65,7 +65,8 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, o
 }
 
 // runChatDataUpgradeLocked returns the migrated boxes whose agent did not
-// start. Their replacement is done, so the other boxes are migrated too.
+// start, or whose shared folder is missing. Their chat data has moved, so the
+// other boxes are migrated too.
 func runChatDataUpgradeLocked(ctx context.Context, space string, request chatDataUpgradeRequest, store managedchat.Store, retirements managedchat.UpgradeRetirements, notice io.Writer) ([]chatAgentNotStarted, error) {
 	var notStarted []chatAgentNotStarted
 	err := migrateChatData(ctx, space, request, store, retirements, notice, &notStarted)
@@ -204,8 +205,13 @@ func migrateChatData(ctx context.Context, space string, request chatDataUpgradeR
 			}
 			if err := migrateOneChatDataBox(ctx, client, store, room, members[target.Box], plan, target, cfg, details, retirements, notice); err != nil {
 				var start *agentSessionStartError
-				if errors.As(err, &start) {
-					*notStarted = append(*notStarted, chatAgentNotStarted{Box: target.Box, Reason: err.Error()})
+				var folder *container.FolderError
+				if errors.As(err, &start) || errors.As(err, &folder) {
+					reason := err.Error()
+					if folder != nil {
+						reason += fmt.Sprintf("\n  Then run: yoloctl box start %s --space %s", target.Box, space)
+					}
+					*notStarted = append(*notStarted, chatAgentNotStarted{Box: target.Box, Reason: reason, Folder: folder != nil})
 					continue
 				}
 				return fmt.Errorf("migrate chat data for box %s: %w", target.Box, err)
@@ -218,7 +224,7 @@ func migrateChatData(ctx context.Context, space string, request chatDataUpgradeR
 func applyChatDataUpgrade(ctx context.Context, client *container.Client, replacements []*agentbox.Config, intent controller.EffectIntent, preview func(*agentbox.Config) error, migrate func() error) error {
 	if state, _ := ctx.Value(warmKey{}).(*imageWarmState); state != nil && state.enabled {
 		for _, cfg := range replacements {
-			if err := state.checkBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true, agentbox.RuntimeFeatures); err != nil {
+			if err := state.checkBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true, agentbox.RuntimeFeatures); err != nil && !errors.As(err, new(*container.FolderError)) {
 				return fmt.Errorf("prepare replacement for %s: %w", cfg.Name, err)
 			}
 		}

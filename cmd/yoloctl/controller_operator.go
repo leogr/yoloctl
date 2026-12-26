@@ -434,8 +434,8 @@ func warnBoxOperator(cfg *agentbox.Config) {
 }
 
 // mapOperatorPath uses actual bind destinations, not a claimed box name or
-// project directory. Canonicalization and live-grant checks still run in the
-// shared box service after translation.
+// project directory. Live-grant checks still run in the shared box service after
+// translation. A symlink in the name stays: only the computer could resolve it.
 func mapOperatorPath(raw, cwd string, mounts []container.DetailMount, grants *spaceconfig.Config) (string, error) {
 	if raw == "" {
 		return "", nil

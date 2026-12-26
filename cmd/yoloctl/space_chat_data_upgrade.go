@@ -53,9 +53,15 @@ type chatDataUpgradeRequest struct {
 // chatAgentNotStarted is a migrated box whose agent did not start.
 type chatAgentNotStarted struct {
 	Box, Reason string
+	// Folder: a shared folder is missing, so there is no new container yet
+	// either. Reason says all of it.
+	Folder bool `json:",omitempty"`
 }
 
 func (b chatAgentNotStarted) outstanding() string {
+	if b.Folder {
+		return b.Reason
+	}
 	return fmt.Sprintf("%s (agent session startup failed): %s", b.Box, b.Reason)
 }
 

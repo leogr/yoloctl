@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -32,6 +33,9 @@ type editDocument struct {
 	Data     []byte `json:"data"`
 	// Workdir is a changed host workdir as the host resolved it.
 	Workdir string `json:"workdir,omitempty"`
+	// Mounts are the sources that an edit named anew, each with its path as the
+	// host resolved it.
+	Mounts map[string]string `json:"mounts,omitempty"`
 }
 
 type authImportDocument struct {
@@ -253,7 +257,7 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 			saved, _ = agentbox.ReadCorrectiveWorkdir(doc.Data)
 		}
 	}
-	if err := settleEditedBinds(saved, cfg, edited.Workdir); err != nil {
+	if err := settleEditedBinds(saved, cfg, edited.Workdir, edited.Mounts); err != nil {
 		return true, err
 	}
 	if handled, err := correctiveBoxEdit(ctx, req.Space, name, doc.Data, previous, cfg, parseErr); handled || err != nil {
@@ -267,6 +271,13 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	}
 	if err := checkEditedPorts(previous, cfg); err != nil {
 		return true, err
+	}
+	// A workdir that the edit names is made, before the plan asks for the box's
+	// folders. One that the box had is not.
+	if folder := cfg.Workdir.MountSource(); filepath.IsAbs(cfg.Workdir.Source) && folder != previous.Workdir.MountSource() && !teamBoxPreview(ctx) {
+		if _, err := resolveHostWorkdir(ctx, req.Space, folder, true); err != nil {
+			return true, err
+		}
 	}
 	if err := agentbox.SelectEditedRole(previous, cfg); err != nil {
 		return true, asUserError(err)
@@ -306,7 +317,8 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	}
 
 	// Permission precedes the save, the reconcile and the deferred role
-	// publication; a refused or canceled gate changes nothing.
+	// publication; a refused or canceled gate changes nothing, and leaves a new
+	// workdir empty.
 	if err := controller.BeginScopedEffects(ctx, boxEditIntent(ctx, req.Space, cfg)); err != nil {
 		return true, err
 	}

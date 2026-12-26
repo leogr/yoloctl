@@ -218,20 +218,6 @@ func (c *Client) CheckExpectedRun(ctx context.Context, box, next string) (*Detai
 	return d, runs.Check(box, d, next)
 }
 
-// startedBox is, for an operation that keeps a record, the box a container
-// start is for: read before the engine start (no effect yet when the read
-// fails), so a run that cannot be read back afterwards is still bound to it.
-func (c *Client) startedBox(ctx context.Context, target string) (string, error) {
-	if ExpectedRunsFrom(ctx) == nil || len(target) != 64 {
-		return target, nil
-	}
-	d, err := c.Inspect(ctx, target)
-	if err != nil {
-		return "", fmt.Errorf("read container %s before its start: %w", target, err)
-	}
-	return d.Name, nil
-}
-
 // recordStarted records the run the client just started for box. A run that
 // cannot be read back is recorded without its start time, so every later
 // check of that box fails instead of passing unbound.

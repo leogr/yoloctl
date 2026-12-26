@@ -67,6 +67,8 @@ type Mount struct {
 	Destination  string
 	ReadOnly     bool
 	NonRecursive bool // bind just the directory, excluding nested mounts
+	// Opened mounts what yoloctl opens at Source, below the share it lies in.
+	Opened bool
 	// Tmpfs selects a `--tmpfs` at Destination instead of a bind; Source,
 	// ReadOnly and NonRecursive do not apply to it.
 	Tmpfs Tmpfs
@@ -240,6 +242,7 @@ func (c *Client) createOrRun(ctx context.Context, opts RunOptions, start bool, s
 	if err := tmpfsConflict(opts.Mounts); err != nil {
 		return err
 	}
+	var places []Place
 	for _, m := range opts.Mounts {
 		if m.IsTmpfs() {
 			spec, err := tmpfsSpec(m)
@@ -249,7 +252,16 @@ func (c *Client) createOrRun(ctx context.Context, opts RunOptions, start bool, s
 			args = append(args, "--tmpfs", spec)
 			continue
 		}
-		spec := fmt.Sprintf("%s:%s", m.Source, m.Destination)
+		source := m.Source
+		if m.Opened {
+			place := Place{Folder: m.Source, box: opts.Name, number: len(places)}
+			places = append(places, place)
+			for _, label := range place.labels() {
+				args = append(args, "--label", label)
+			}
+			source = place.path()
+		}
+		spec := fmt.Sprintf("%s:%s", source, m.Destination)
 		var modes []string
 		if m.NonRecursive {
 			modes = append(modes, "bind")
@@ -286,11 +298,13 @@ func (c *Client) createOrRun(ctx context.Context, opts RunOptions, start bool, s
 		// Engine failures may contain environment data. Only return status.
 		stderr = io.Discard
 	}
-	if !start {
+	err = c.withPlaces(ctx, places, func() error {
+		if start {
+			markEngineStart(ctx)
+		}
 		return vmhost.RunWithFilteredStderr(cmd, stderr)
-	}
-	markEngineStart(ctx)
-	if err := vmhost.RunWithFilteredStderr(cmd, stderr); err != nil {
+	})
+	if err != nil || !start {
 		return err
 	}
 	c.recordStarted(ctx, opts.Name, opts.Name)
@@ -316,19 +330,28 @@ func (c *Client) privateEnvironmentKey(entry string) (string, error) {
 
 // Start re-launches a stopped container.
 func (c *Client) Start(ctx context.Context, name string) error {
-	id, err := c.ResolveContainerID(ctx, name)
+	if len(name) == 64 {
+		if err := ValidateContainerID(name); err != nil {
+			return err
+		}
+	}
+	// The record names the folders to mount and the box the start is for. No
+	// effect yet when it cannot be read.
+	d, err := c.Inspect(ctx, name)
+	if err != nil {
+		return fmt.Errorf("read container %s before its start: %w", name, err)
+	}
+	if err := ValidateContainerID(d.ID); err != nil {
+		return err
+	}
+	err = c.withPlaces(ctx, d.places(), func() error {
+		markEngineStart(ctx)
+		return c.nerdctlEcho(ctx, "start", d.ID)
+	})
 	if err != nil {
 		return err
 	}
-	box, err := c.startedBox(ctx, id)
-	if err != nil {
-		return err
-	}
-	markEngineStart(ctx)
-	if err := c.nerdctlEcho(ctx, "start", id); err != nil {
-		return err
-	}
-	c.recordStarted(ctx, id, box)
+	c.recordStarted(ctx, d.ID, d.Name)
 	return nil
 }
 
@@ -792,6 +815,7 @@ func (d *Details) BridgeIP() string { return d.bridgeIP }
 // DetailMount is one mount from a Details struct: a bind, or a tmpfs when the
 // runtime recorded that type. A tmpfs has no host source.
 type DetailMount struct {
+	// Source is the folder's name, also when the runtime recorded a place.
 	Source      string
 	Destination string
 	ReadOnly    bool
@@ -799,6 +823,7 @@ type DetailMount struct {
 	// TmpfsSize is the exact size in bytes from the recorded options, or 0
 	// when the record shows no single readable size.
 	TmpfsSize int64
+	place     *Place
 }
 
 // ContainerIP returns the agentbox container's CNI bridge IPv4 address
@@ -988,8 +1013,14 @@ func (e inspectEntry) details(name string) (*Details, error) {
 			})
 			continue
 		}
+		source := m.Source
+		place := recordedPlace(m.Source, e.Config.Labels)
+		if place != nil {
+			source = place.Folder
+		}
 		mounts = append(mounts, DetailMount{
-			Source:      m.Source,
+			Source:      source,
+			place:       place,
 			Destination: m.Destination,
 			// nerdctl populates either RW (bool) or Mode (e.g. "ro").
 			// Treat either as read-only-when-RW-false-or-mode-ro.

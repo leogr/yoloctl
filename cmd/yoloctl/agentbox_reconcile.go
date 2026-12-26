@@ -256,7 +256,11 @@ func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer,
 		return result, fmt.Errorf("rebuild composed image: %w", err)
 	}
 	// The preflight ran before the build, which can take minutes.
-	if err := requireWorkdirInPlace(cfg); err != nil {
+	spacecfg, err := effectiveSpaceConfig(cfg.Space)
+	if err != nil {
+		return result, err
+	}
+	if err := requireBoxFolders(ctx, cfg, spacecfg); err != nil {
 		return result, err
 	}
 	actual, err := inspector.Inspect(ctx, cfg)
@@ -516,7 +520,7 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 		return err
 	}
 	previous, _ := agentbox.ParseManifest(pre)
-	if err := settleEditedBinds(previous, edited, ""); err != nil {
+	if err := settleEditedBinds(previous, edited, "", nil); err != nil {
 		return err
 	}
 	if err := checkEditedPorts(previous, edited); err != nil {

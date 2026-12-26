@@ -627,10 +627,14 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (re
 		}
 		if err != nil {
 			if reason := agentSessionFailureReason(ctx, err); r.kind == agentSession && reason != "" {
-				addOutstanding(r.box.Name, chatAgentNotStarted{r.box.Name, reason}.outstanding())
+				addOutstanding(r.box.Name, chatAgentNotStarted{Box: r.box.Name, Reason: reason}.outstanding())
 				continue
 			}
 			var exit *controller.ExitError
+			if errors.As(err, &exit) && exit.State == "" && exit.Remedy == controller.FolderRemedy && ctx.Err() == nil {
+				addOutstanding(r.box.Name, exit.Outcome) // the other boxes don't wait for this one's folder
+				continue
+			}
 			legacyRefused := action == upgradeRestart && errors.As(err, &exit) && exit.State == "" && exit.Remedy == remedyLegacyRecreate && ctx.Err() == nil
 			if !haltSpaceUpgrade(err) && ctx.Err() == nil {
 				reportSpaceUpgradeRecovery(space, r, legacyRefused)

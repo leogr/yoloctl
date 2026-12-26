@@ -16,13 +16,32 @@ import (
 // snapshot. Only a full CID is accepted: removal never switches to a new box.
 // The caller verifies ownership immediately before this command. No task is
 // started, no mount grant is added, and stdout is the producer's unchanged tar.
-func (c *Client) CopyArchive(ctx context.Context, cid, source string, out io.Writer) error {
-	if err := ValidateContainerID(cid); err != nil {
+//
+// nerdctl reads a mounted folder at the source in the container's record. For a
+// box's folders that is a place, so the copy mounts them, seen by nobody else.
+// A folder that cannot be opened is left out, unless source is in it.
+func (c *Client) CopyArchive(ctx context.Context, d *Details, source string, out io.Writer) error {
+	if err := ValidateContainerID(d.ID); err != nil {
 		return err
 	}
 	if source == "" || strings.ContainsRune(source, 0) {
 		return errors.New("copy needs a container source path")
 	}
+	places := d.places()
+	if len(places) == 0 {
+		return c.copyArchive(ctx, d.ID, source, out)
+	}
+	return ownMounts(func() error {
+		asked := d.MountAt(source)
+		spare := func(p Place) bool { return asked == nil || asked.place == nil || *asked.place != p }
+		if err := MountPlacesFn(ctx, c.env, places, spare); err != nil {
+			return RefuseFolder(err, c.env, d.Name, "folder")
+		}
+		return c.copyArchive(ctx, d.ID, source, out)
+	})
+}
+
+func (c *Client) copyArchive(ctx context.Context, cid, source string, out io.Writer) error {
 	cmd := c.command(ctx, "sudo", "nerdctl", "cp", "--", cid+":"+source, "-")
 	cmd.Stdout = out
 	notices := &tarNotices{out: c.stderr}

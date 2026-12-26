@@ -49,7 +49,7 @@ type rootCandidate struct {
 // user can type from / down to a deep grant — and seeds the roots themselves
 // for an empty token, since every valid value lies under one of them.
 func listPathCandidates(toComplete string, dirsOnly bool, roots []rootCandidate) ([]cobra.Completion, cobra.ShellCompDirective) {
-	return listPathCandidatesMatching(toComplete, dirsOnly, roots, nil)
+	return listPathCandidatesMatching(toComplete, dirsOnly, roots, nil, nil)
 }
 
 // listPathCandidatesMatching is listPathCandidates with an optional relation
@@ -58,12 +58,14 @@ func listPathCandidates(toComplete string, dirsOnly bool, roots []rootCandidate)
 // writability while still allowing directory steps toward a deeper writable
 // grant. A non-nil relates marks the result as constrained even when it has no
 // eligible roots, so an all-read-only space never degrades to unconstrained
-// host completion.
+// host completion. A non-nil readDir lists the folders instead of the host, and
+// a symlink then stays one: nothing asks where it leads.
 func listPathCandidatesMatching(
 	toComplete string,
 	dirsOnly bool,
 	roots []rootCandidate,
 	relates func(path string, isDir bool) bool,
+	readDir func(path string) ([]os.DirEntry, error),
 ) ([]cobra.Completion, cobra.ShellCompDirective) {
 	constrained := len(roots) > 0 || relates != nil
 	if constrained && toComplete == "" {
@@ -95,7 +97,11 @@ func listPathCandidatesMatching(
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
-	entries, err := os.ReadDir(lookupDir)
+	list := readDir
+	if list == nil {
+		list = os.ReadDir
+	}
+	entries, err := list(lookupDir)
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
@@ -119,7 +125,7 @@ func listPathCandidatesMatching(
 		}
 		full := filepath.Join(lookupDir, name)
 		isDir := entry.IsDir()
-		if !isDir && entry.Type()&os.ModeSymlink != 0 {
+		if readDir == nil && !isDir && entry.Type()&os.ModeSymlink != 0 {
 			fi, err := os.Stat(full)
 			if err != nil {
 				continue // dangling symlink: nothing completable behind it

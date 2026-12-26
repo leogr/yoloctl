@@ -136,8 +136,8 @@ func (f *fileContainerFixture) Inspect(_ context.Context, target string) (*conta
 	d := *f.d
 	return &d, nil
 }
-func (f *fileContainerFixture) CopyArchive(_ context.Context, cid, source string, out io.Writer) error {
-	f.copied = cid + ":" + source
+func (f *fileContainerFixture) CopyArchive(_ context.Context, d *container.Details, source string, out io.Writer) error {
+	f.copied = d.ID + ":" + source
 	_, err := io.WriteString(out, "archive")
 	return err
 }

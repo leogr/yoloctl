@@ -13,7 +13,7 @@ import (
 
 type boxFileContainer interface {
 	Inspect(context.Context, string) (*container.Details, error)
-	CopyArchive(context.Context, string, string, io.Writer) error
+	CopyArchive(context.Context, *container.Details, string, io.Writer) error
 }
 
 func runControllerBoxFiles(ctx context.Context, req controller.Request, out, errw io.Writer) error {
@@ -102,5 +102,5 @@ func exportRetainedBox(ctx context.Context, space string, r boxFilesRequest, cli
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return client.CopyArchive(ctx, cid, r.Source, out)
+	return client.CopyArchive(ctx, current, r.Source, out)
 }

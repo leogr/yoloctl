@@ -120,14 +120,14 @@ cancellation; the orphan ledger is separate from receipt retention. See
 6. <a id="source-6"></a> [maintenance.go](../../internal/controller/maintenance.go#L9) — admission.
 7. <a id="source-7"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L55) — `collectImages`, `nativeStorageCollector`, `collect`, `cleanupRemovalError`, `beforeBuild`.
 8. <a id="source-8"></a> [policy.go](../../internal/storagegc/policy.go#L46) — retention.
-9. <a id="source-9"></a> [container.go](../../internal/container/container.go#L403) — build/pull guards.
+9. <a id="source-9"></a> [container.go](../../internal/container/container.go#L426) — build/pull guards.
 10. <a id="source-10"></a> [policy_test.go](../../internal/storagegc/policy_test.go#L11) — policy tests.
 11. <a id="source-11"></a> [storage-gc.sh](../../scripts/smoke/storage-gc.sh#L1) — isolated smoke.
 12. <a id="source-12"></a> [policy.go](../../internal/storagegc/policy.go#L19) — measured disk budgets.
-13. <a id="source-13"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L172) — deployment.
+13. <a id="source-13"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L173) — deployment.
 14. <a id="source-14"></a> [server.go](../../internal/controller/server.go#L160) — `Drain`. Foreground mutation admission cancels background maintenance at L266–L292.
 15. <a id="source-15"></a> [storage.go](../../internal/container/storage.go#L31) — snapshot/batch inspection, exact unnamed-container image and snapshot references.
-16. <a id="source-16"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L881) — build guard.
+16. <a id="source-16"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L910) — build guard.
 17. <a id="source-17"></a> [image_prune_test.go](../../cmd/yoloctl/image_prune_test.go#L112) — complete inventories.
 18. <a id="source-18"></a> [storage_gc_test.go](../../cmd/yoloctl/storage_gc_test.go#L18) — pressure/remeasurement.
 19. <a id="source-19"></a> [buildkit_gc_test.go](../../cmd/yoloctl/buildkit_gc_test.go#L16) — rollback/markers.
@@ -149,4 +149,4 @@ cancellation; the orphan ledger is separate from receipt retention. See
 35. <a id="source-35"></a> [Subprocess controls](../../cmd/yoloctl/controller_preflight_result_test.go#L1) — returned refusal and interrupted-result boundaries.
 36. <a id="source-36"></a> [Request regression](../../internal/controller/image_failure_test.go#L30) — known-failure propagation without build or retry advice.
 37. <a id="source-37"></a> [Explicit prune](../../cmd/yoloctl/image.go#L70) — `runImagePrune` logs removed refs at info and reports the total on success.
-38. <a id="source-38"></a> [Worker stderr](../../cmd/yoloctl/controller_internal.go#L788-L804) — `controllerInternalStatus` reports the returned error and retains its classified exit status.
+38. <a id="source-38"></a> [Worker stderr](../../cmd/yoloctl/controller_internal.go#L795-L811) — `controllerInternalStatus` reports the returned error and retains its classified exit status.

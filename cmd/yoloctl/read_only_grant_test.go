@@ -2,7 +2,7 @@ package main
 
 import (
 	"io"
-	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +15,7 @@ import (
 // A box that cannot write its workdir needs only a read-only grant for it.
 func TestReadOnlyGrantServesAReadOnlyBox(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	log := fakeVMCommands(t)
+	fakeVMCommands(t)
 	def, dir := canonicalTempDir(t), canonicalTempDir(t)
 	grant := func(writable bool) []spaceconfig.Mount {
 		return []spaceconfig.Mount{{Source: def, Writable: true}, {Source: dir, Writable: writable}}
@@ -33,27 +33,26 @@ func TestReadOnlyGrantServesAReadOnlyBox(t *testing.T) {
 	readOnly := box(func(*agentbox.Config) {})
 	writable := box(func(c *agentbox.Config) { c.Capabilities = []string{capabilities.WorkdirWriteCapability} })
 	for name, tc := range map[string]struct {
-		cfg   *agentbox.Config
-		probe string // "" when the grant is refused
+		cfg     *agentbox.Config
+		refused bool
 	}{
-		"read-only":           {readOnly, "-r"},
-		"writable":            {writable, ""},
-		"second writable use": {box(func(c *agentbox.Config) { c.Mounts = []agentbox.Mount{{Source: dir, Target: "/srv/data"}} }), ""},
+		"read-only":           {readOnly, false},
+		"writable":            {writable, true},
+		"second writable use": {box(func(c *agentbox.Config) { c.Mounts = []agentbox.Mount{{Source: dir, Target: "/srv/data"}} }), true},
 		"second read-only use": {box(func(c *agentbox.Config) {
 			c.Mounts = []agentbox.Mount{{Source: dir, Target: "/srv/data", ReadOnly: true}}
-		}), "-r"},
+		}), false},
 	} {
-		_ = os.Remove(log)
+		opened := checkFolders(t, "", nil)
 		_, err := validateAgentboxRuntime(t.Context(), container.NewWithOutput("work", io.Discard, io.Discard), tc.cfg, false)
-		if tc.probe == "" {
+		if tc.refused {
 			if err == nil || !strings.Contains(err.Error(), "needs write access but its space") {
 				t.Errorf("%s: %v", name, err)
 			}
 			continue
 		}
-		asked, _ := os.ReadFile(log)
-		if err != nil || !strings.Contains(string(asked), "test "+tc.probe+" "+dir) {
-			t.Errorf("%s: %v, asked the VM:\n%s", name, err, asked)
+		if err != nil || !slices.Contains(*opened, dir) {
+			t.Errorf("%s: %v, opened %q", name, err, *opened)
 		}
 	}
 	// A grant may become read-only under the first box, not under the second:

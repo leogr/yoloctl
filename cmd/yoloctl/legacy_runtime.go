@@ -80,6 +80,12 @@ func refuseLegacyRun(ctx context.Context, c *container.Client, space, name strin
 // for a known pre-native refusal whose box a read showed stopped.
 const remedyLegacyRecreate = "legacy-recreate"
 
+// folderRefused: the box, or a copy from it, was refused for one of its shared
+// folders.
+func folderRefused(err error) bool {
+	return errors.As(err, new(*container.FolderError))
+}
+
 // outcomeRemedy returns the typed remedy on a known worker failure.
 func outcomeRemedy(err error) []slog.Attr {
 	if err == nil || cliUncertain(err) || workerEffectsUncertain(err) {
@@ -91,6 +97,9 @@ func outcomeRemedy(err error) []slog.Attr {
 		if _, ok := cause.(*agentSessionStartError); ok {
 			return []slog.Attr{slog.String(prettylog.KeyRemedy, controller.AgentSessionRemedy)}
 		}
+	}
+	if folderRefused(err) {
+		return []slog.Attr{slog.String(prettylog.KeyRemedy, controller.FolderRemedy)}
 	}
 	var refusal *legacyRuntimeRefusal
 	if !errors.As(err, &refusal) || !refusal.stopped {

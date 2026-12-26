@@ -100,7 +100,7 @@ fakes; no live VM update was run. [4](#source-4)
 4. <a id="source-4"></a> [Restart offer regressions](../../cmd/yoloctl/controller_sessions_test.go#L1) — with `TestReadStatsClassifiesOnlyExplicitBuildAnswers` and `TestMarkerIdentityNeedsPIDAndStart` in session/stats_test.go L323-L408, and `TestSessionBuildFollowsTheHolderAnswer` in boxstate_test.go L211.
 5. <a id="source-5"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L336-L417) — `maybeAutoAttachOrStartSession`.
 6. <a id="source-6"></a> [Startup sampling](../../cmd/yoloctl/session_observe.go#L332-L354) — launch-scoped observation. `trackedLaunch.launch` uses it before releasing the box lock.
-7. <a id="source-7"></a> [Typed worker failure](../../cmd/yoloctl/controller_internal.go#L756-L779) — publishes the startup cause and remedy. `agentSessionFailureReason` in controller_sessions.go recognizes the result.
-8. <a id="source-8"></a> [Relayed startup diagnostic](../../internal/controller/client.go#L470-L516) — retains the worker's diagnostic on the known failure.
+7. <a id="source-7"></a> [Typed worker failure](../../cmd/yoloctl/controller_internal.go#L760-L789) — publishes the startup cause and remedy. `agentSessionFailureReason` in controller_sessions.go recognizes the result.
+8. <a id="source-8"></a> [Relayed startup diagnostic](../../internal/controller/client.go#L474-L520) — retains the worker's diagnostic on the known failure.
 9. <a id="source-9"></a> [Restart after an override](../../cmd/yoloctl/session_override_integration_test.go#L92-L154) — `TestRestartOfferUsesSavedDefaultAfterTrackedOverride` compares the notice, restart flags and resolved policy.
 10. <a id="source-10"></a> [Saved target](../../cmd/yoloctl/saved_conversation_test.go#L13-L96) — `TestSavedConversationIndependentOfLastHolder` and `TestRestartNoteForImplicitKeep` check the displayed ID, restart target and default.

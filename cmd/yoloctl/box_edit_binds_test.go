@@ -140,7 +140,7 @@ func TestHostResolvesAnEditedWorkdir(t *testing.T) {
 	}
 	// What the host resolved wins over what the controller would find.
 	cfg := &agentbox.Config{Workdir: agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: "/var/project"}}
-	if err := settleEditedBinds(&agentbox.Config{}, cfg, second); err != nil || cfg.Workdir != (agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: "/var/project", Canonical: second}) {
+	if err := settleEditedBinds(&agentbox.Config{}, cfg, second, nil); err != nil || cfg.Workdir != (agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: "/var/project", Canonical: second}) {
 		t.Errorf("settled %+v %v", cfg.Workdir, err)
 	}
 }
@@ -320,8 +320,9 @@ func TestCorrectiveEditReplacesTheRemovedGeminiAgent(t *testing.T) {
 
 // Mounts that cannot be read hide nothing else: the same edit that repairs
 // them can change the workdir. The box never keeps the old folder in silence.
+// A further folder is resolved once, as by every command that saves one.
 func TestCorrectiveEditOfUnreadableMountsChangesTheWorkdir(t *testing.T) {
-	log := fakeVMCommands(t)
+	fakeVMCommands(t)
 	first, second := canonicalTempDir(t), canonicalTempDir(t)
 	link := filepath.Join(canonicalTempDir(t), "link")
 	if err := os.Symlink(second, link); err != nil {
@@ -347,8 +348,12 @@ func TestCorrectiveEditOfUnreadableMountsChangesTheWorkdir(t *testing.T) {
 		if err := os.WriteFile(path, []byte(stored), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		f.cfg.Workdir.Source, f.cfg.Mounts = link, []agentbox.Mount{{Source: link, Target: "/srv/data"}}
+		if body, err = strictyaml.Marshal(f.cfg); err != nil {
+			t.Fatal(err)
+		}
 		apply, effects := editFixture(t, []byte(stored))
-		err = apply(controller.Principal{}, []byte(strings.Replace(string(body), "source: "+first, "source: "+link, 1)))
+		err = apply(controller.Principal{}, body)
 		if !granted {
 			if after, _ := os.ReadFile(path); err == nil || !strings.Contains(err.Error(), second) || string(after) != stored || *effects != 0 {
 				t.Fatalf("a folder that is not shared: %v, effects %d, saved:\n%s", err, *effects, after)
@@ -365,8 +370,8 @@ func TestCorrectiveEditOfUnreadableMountsChangesTheWorkdir(t *testing.T) {
 		if want := (agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: link, Canonical: second}); saved.Workdir != want || saved.ID != f.cfg.ID {
 			t.Fatalf("saved %+v, want %+v", saved.Workdir, want)
 		}
-		if checked, err := os.ReadFile(log); err != nil || !strings.Contains(string(checked), second) || strings.Contains(string(checked), first) {
-			t.Fatalf("the VM checked another folder (%v):\n%s", err, checked)
+		if !slices.Contains(saved.Mounts, agentbox.Mount{Source: second, Target: "/srv/data"}) {
+			t.Fatalf("saved mounts %+v", saved.Mounts)
 		}
 	}
 }

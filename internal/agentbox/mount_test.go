@@ -295,7 +295,7 @@ func TestBuildMountsAllocatesTmpfsForTheBoxUser(t *testing.T) {
 	mounts := mustBuildMounts(c)
 	uid, gid := os.Getuid(), os.Getgid()
 	tail := mounts[len(mounts)-2:]
-	if tail[0] != (container.Mount{Source: "/h", Destination: "/data", ReadOnly: true}) ||
+	if tail[0] != (container.Mount{Source: "/h", Destination: "/data", ReadOnly: true, Opened: true}) ||
 		tail[1] != (container.Mount{Destination: "/tmp/yolo-ci", Tmpfs: container.Tmpfs{Size: 8589934592, UID: uid, GID: gid}}) {
 		t.Fatalf("mounts = %+v", tail)
 	}
@@ -325,7 +325,7 @@ func TestRunOptionsGiveTmpfsToTheMappedBoxUser(t *testing.T) {
 			if m.IsTmpfs() {
 				tmpfs = append(tmpfs, m)
 			}
-			bind = bind || m == (container.Mount{Source: "/h", Destination: "/ref", ReadOnly: true})
+			bind = bind || m == (container.Mount{Source: "/h", Destination: "/ref", ReadOnly: true, Opened: true})
 		}
 		if len(tmpfs) != 2 || !bind || tmpfs[0].Tmpfs.Size != 8589934592 || tmpfs[1].Tmpfs.Size != 1073741824 {
 			t.Fatalf("privileged=%v mounts = %+v", endpoint != nil, opts.Mounts)
@@ -363,5 +363,26 @@ func TestStoppedReplacementVerifiesPreparedTmpfs(t *testing.T) {
 				t.Fatalf("accepted %s: %v", name, err)
 			}
 		})
+	}
+}
+
+// The person's folders are mounted from what yoloctl opened. What lies in the VM
+// below folders only root changes keeps its path.
+func TestBuildMountsOpensThePersonsFolders(t *testing.T) {
+	c := validConfig()
+	c.Workdir = Workdir{Mode: WorkdirModeHost, Source: "/h/project", Canonical: "/h/project"}
+	c.Mounts = []Mount{{Source: "/h/data", Target: "/data"}, {Source: "/var/lib/yoloctl/account-state/me/claude", Target: "/home/sandbox/.claude"}}
+	var opened []string
+	for _, m := range mustBuildMounts(c) {
+		if m.Opened {
+			opened = append(opened, m.Source)
+		}
+	}
+	if !slices.Equal(opened, []string{"/h/project", "/h/data"}) {
+		t.Fatalf("opened %q", opened)
+	}
+	c.Workdir, c.Mounts = NewEphemeralWorkdir(), nil
+	if slices.ContainsFunc(mustBuildMounts(c), func(m container.Mount) bool { return m.Opened }) {
+		t.Fatal("an ephemeral workdir lies in the VM")
 	}
 }

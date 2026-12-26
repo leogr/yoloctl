@@ -558,7 +558,7 @@ func TestResolveEffectiveWorkdir(t *testing.T) {
 	}
 
 	// No --workdir, host mode → space default workdir (host mode).
-	hostWd, err := resolveEffectiveWorkdir("default", "", agentboxcfg.WorkdirModeHost, io.Discard)
+	hostWd, err := resolveEffectiveWorkdir(t.Context(), "default", "", agentboxcfg.WorkdirModeHost, io.Discard)
 	if err != nil {
 		t.Fatalf("resolveEffectiveWorkdir(default): %v", err)
 	}
@@ -567,7 +567,7 @@ func TestResolveEffectiveWorkdir(t *testing.T) {
 	}
 
 	// --workdir-mode ephemeral → VM-local, no host source.
-	ephemeral, err := resolveEffectiveWorkdir("default", "", agentboxcfg.WorkdirModeEphemeral, io.Discard)
+	ephemeral, err := resolveEffectiveWorkdir(t.Context(), "default", "", agentboxcfg.WorkdirModeEphemeral, io.Discard)
 	if err != nil {
 		t.Fatalf("resolveEffectiveWorkdir(ephemeral): %v", err)
 	}
@@ -576,7 +576,7 @@ func TestResolveEffectiveWorkdir(t *testing.T) {
 	}
 
 	// Unconfigured space → hard error (box commands never invent a default).
-	if _, err := resolveEffectiveWorkdir("ghost", "", agentboxcfg.WorkdirModeHost, io.Discard); err == nil {
+	if _, err := resolveEffectiveWorkdir(t.Context(), "ghost", "", agentboxcfg.WorkdirModeHost, io.Discard); err == nil {
 		t.Error("expected an error for an unconfigured space's default workdir")
 	}
 }
@@ -837,8 +837,7 @@ func restoreSpaceMountLifecycle(
 	})
 }
 
-// classifyBindGrant is the pure, config-only half of ensureBindGranted (the
-// live `test -w/-r` probe needs a real VM). Grant authority comes from the
+// classifyBindGrant is the pure half of requireBindGrant. Grant authority comes from the
 // space config — the source of truth — so a path that isn't granted is
 // rejected regardless of whether it happens to be live in the VM.
 func TestClassifyBindGrant(t *testing.T) {

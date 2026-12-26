@@ -17,7 +17,8 @@ import (
 // Config.Validate at Save.
 func TestBuildAgentboxConfig_DevcontainerPortDedupe(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	wd := t.TempDir()
+	wd := canonicalTempDir(t)
+	saveSpaceForTest(t, "default", wd)
 	if err := os.MkdirAll(filepath.Join(wd, ".devcontainer"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -53,7 +54,8 @@ func TestBuildAgentboxConfig_DevcontainerPortDedupe(t *testing.T) {
 // either side stay.
 func TestCreateKeepsTheValidDevcontainerPorts(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	wd := t.TempDir()
+	wd := canonicalTempDir(t)
+	saveSpaceForTest(t, "default", wd)
 	if err := os.WriteFile(filepath.Join(wd, ".devcontainer.json"), []byte(`{"forwardPorts": [3000, "db:5432", "8080:80"]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +88,8 @@ func TestCreateKeepsTheValidDevcontainerPorts(t *testing.T) {
 // declaration only after this validation.
 func TestCreateSkipsImpossibleDevcontainerPorts(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	wd := t.TempDir()
+	wd := canonicalTempDir(t)
+	saveSpaceForTest(t, "default", wd)
 	workdir, _, err := agentbox.NewHostWorkdir(wd)
 	if err != nil {
 		t.Fatal(err)

@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"os"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/testhome"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // liveReexecEnv marks the children of an opt-in live test. Its real VM
@@ -41,6 +45,11 @@ func TestMain(m *testing.M) {
 	// Ordinary tests and their re-exec children use host routing by default.
 	// Tests that exercise operator routing install their own client.
 	loadOperatorClient = func() (*controller.OperatorClient, error) { return nil, nil }
+	// A share is a mount of the space's VM. Here every folder stands for one, at
+	// its own path, except where a test puts it elsewhere.
+	vmapi.SharePlace = func(share string) string { return share }
+	container.CheckFolderFn = func(context.Context, *spaceconfig.Config, string, bool) error { return nil }
+	container.MakeFolderFn = func(_ context.Context, _ *spaceconfig.Config, folder string) error { return os.MkdirAll(folder, 0o755) }
 	liveChatConfigHome = os.Getenv("XDG_CONFIG_HOME")
 	liveChatCacheHome = os.Getenv("XDG_CACHE_HOME")
 	testhome.Run(m)

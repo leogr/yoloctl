@@ -75,7 +75,7 @@ conversation resumes or validate login/provider behavior.
 6. <a id="source-6"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L177-L444) — `plan`, `launch`, owner/preflight ordering and ordinary allocation;
     [settlement](../../cmd/yoloctl/session_identity.go#L449-L493) through `settle` and `settleAttached`. Verified at `821c3af0d2fa`.
 7. <a id="source-7"></a> [Presence request](../../cmd/yoloctl/session_resume_file.go#L17) — `resumeFilePresent`.
-8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L677-L682) — worker context marks owned attach setup.
+8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L681-L686) — worker context marks owned attach setup.
 9. <a id="source-9"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L1019) — `resumeFilePresent`, `projectHolds`, `accountOperation`, descriptor helpers.
 10. <a id="source-10"></a> [Conversation record](../../internal/agentsession/record.go#L76-L86) — replacement reason, validation (L632), `retire` (L761), `save` (L744).
 11. <a id="source-11"></a> [Shared status](../../internal/agentsession/status.go#L268-L278) — `PreviousView.Text`, the replacement note of `DescribeLaunchContext` at L678.

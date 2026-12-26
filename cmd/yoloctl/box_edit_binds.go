@@ -22,7 +22,36 @@ func resolveEditedWorkdir(before, after []byte, diskID string, grants ...spaceco
 	if err != nil || !edited.Workdir.Unresolved(previous.Workdir) || !filepath.IsAbs(edited.Workdir.Source) {
 		return "", nil
 	}
-	path, _, err := canonicalizeTypedPath(edited.Workdir.Source, grants...)
+	return resolveEditedPath(edited.Workdir.Source, diskID, grants)
+}
+
+// resolveEditedMounts does the same for the further mounts whose source the
+// edit named anew. The result is keyed by the text that was typed.
+func resolveEditedMounts(before, after []byte, diskID string, grants ...spaceconfig.Mount) (map[string]string, error) {
+	edited, err := agentbox.ReadCorrectiveBinds(after)
+	if err != nil {
+		return nil, nil // the controller refuses this text
+	}
+	previous, err := agentbox.ReadCorrectiveBinds(before)
+	if err != nil {
+		previous = &agentbox.Config{}
+	}
+	own, _ := generatedStateMount(edited)
+	resolved := map[string]string{}
+	for _, m := range edited.Mounts {
+		saved := slices.ContainsFunc(previous.Mounts, func(p agentbox.Mount) bool { return p.Source == m.Source })
+		if saved || m.IsTmpfs() || m.Source == own.Source || !filepath.IsAbs(m.Source) {
+			continue
+		}
+		if resolved[m.Source], err = resolveEditedPath(m.Source, diskID, grants); err != nil {
+			return nil, err
+		}
+	}
+	return resolved, nil
+}
+
+func resolveEditedPath(path, diskID string, grants []spaceconfig.Mount) (string, error) {
+	path, _, err := canonicalizeTypedPath(path, grants...)
 	if err != nil {
 		return "", err
 	}
@@ -31,8 +60,9 @@ func resolveEditedWorkdir(before, after []byte, diskID string, grants ...spaceco
 
 // settleEditedBinds completes what an edit changed about a box's binds before
 // anything previews, checks or saves them. previous is the saved declaration, nil
-// when it cannot be read. workdir is what resolveEditedWorkdir returned on the host.
-func settleEditedBinds(previous, cfg *agentbox.Config, workdir string) error {
+// when it cannot be read. workdir and mounts are what resolveEditedWorkdir and
+// resolveEditedMounts returned on the host.
+func settleEditedBinds(previous, cfg *agentbox.Config, workdir string, mounts map[string]string) error {
 	if previous == nil {
 		previous = &agentbox.Config{}
 	}
@@ -45,6 +75,11 @@ func settleEditedBinds(previous, cfg *agentbox.Config, workdir string) error {
 			return asUserError(fmt.Errorf("canonicalize workdir %s: %w", cfg.Workdir.Source, err))
 		}
 		cfg.Workdir.Canonical = canonical
+	}
+	for i := range cfg.Mounts {
+		if m := &cfg.Mounts[i]; mounts[m.Source] != "" {
+			m.Source = mounts[m.Source]
+		}
 	}
 	// The next agent has its own state folder: the last one's mount would stay
 	// as an ordinary bind of account storage, which no box may have.

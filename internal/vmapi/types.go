@@ -3,10 +3,9 @@ package vmapi
 
 type Mount struct {
 	// Location is the canonical host path shared into the VM.
-	// The default guest destination is the same absolute path.
 	Location string
-	// MountPoint overrides the guest destination for read-only infrastructure
-	// catalogs. Ordinary project grants retain their original host paths.
+	// MountPoint is the guest destination: a share's place (GuestPath) or a
+	// catalog's folder.
 	MountPoint string
 	// Uncached gives request snapshots fresh host catalog replacements.
 	// Lima ignores the 9p transport options when another mount type is selected.
