@@ -152,7 +152,10 @@ func TestTypedPathCannotReachManagedStorage(t *testing.T) {
 		if err := boot.Save(); err != nil {
 			t.Fatal(err)
 		}
-		callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, _ controller.Request, streams controller.ClientIO) error {
+		callControllerView = func(ctx context.Context, boot *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+			if req.Method == "space.validate-grants" {
+				return callHostController(ctx, boot, req, streams)
+			}
 			return json.NewEncoder(streams.Out).Encode(spaceconfig.Config{Name: "before", DefaultWorkdir: elsewhere, DefaultAccount: "personal", AccountDiskID: boot.DiskID})
 		}
 		cmd := &cobra.Command{}
