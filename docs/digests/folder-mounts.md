@@ -8,7 +8,9 @@ the first 32 hexadecimal digits of the SHA-256 of the outermost share's path. A
 share inside another one lies below the outer one's place. The VM can have
 anything else at the computer's path. So whatever reads a shared file there asks
 for its place: the opening below, a box's role file, its `devcontainer.json`,
-Follow with chat links, and an operator's Tab. [8](#source-8) [9](#source-9)
+Follow with chat links, and an operator's Tab. yoloctl runs `limactl shell` for a
+space in `/`: Lima changes into the caller's folder in the VM, by its path. So
+`space ssh` starts in the VM's default folder. [8](#source-8) [9](#source-9)
 
 [FACT] A command that starts or restarts a space first looks at every saved
 share on the computer. The name itself must be a real folder: a file or a symlink
@@ -96,6 +98,6 @@ skips.
 5. <a id="source-5"></a> [Copy](../../internal/container/copy.go#L1) — `CopyArchive`; `MountAt` in places.go, `withOwnMounts` and `onOwnThread` in places_linux.go.
 6. <a id="source-6"></a> [Real mounts](../../internal/container/places_mount_linux_test.go#L1) — `TestPlacesWithRealMounts`; the rest in places_test.go, places_linux_test.go and cmd/yoloctl/box_folders_test.go.
 7. <a id="source-7"></a> [Upgrade](../../cmd/yoloctl/space_upgrade.go#L628-L637) — `runSpaceUpgrade`, with `FolderRemedy` in internal/controller/client.go, `outcomeRemedy` in legacy_runtime.go and `finishMissingBoxWorker` in controller_internal.go; `migrateChatData` and `applyChatDataUpgrade` in controller_chat_data_upgrade.go.
-8. <a id="source-8"></a> [A share's place](../../internal/vmapi/place.go#L1) — `SharePlace`, `GuestPath`; `placeShares` in cmd/yoloctl/space.go gives it to both VM drivers.
+8. <a id="source-8"></a> [A share's place](../../internal/vmapi/place.go#L1) — `SharePlace`, `GuestPath`; `placeShares` in cmd/yoloctl/space.go gives it to both VM drivers; `CommandForSpace` in internal/lima/home.go.
 9. <a id="source-9"></a> [Readers](../../cmd/yoloctl/share_place_test.go#L1) — `workdirDevcontainer` in agentbox.go, `operatorPaths` in controller_completion.go, `SelectRole` in internal/agentbox/role.go, `guestOpen` and `ReadSharedDir` in internal/followview/guest.go.
 10. <a id="source-10"></a> [Shares before a start](../../cmd/yoloctl/shared_folders.go#L1) — `checkSharedFolders`, `askAboutFolders`, `onlyLookAtFolders`; called in controller_deploy.go, controller_lifecycle.go, controller_mounts.go, space_archive.go, space_image_update.go and space_upgrade_retained.go; shared_folders_test.go.
