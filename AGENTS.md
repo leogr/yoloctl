@@ -80,8 +80,11 @@ entity decoding, atomic writes with file/directory fsync, and stable locks.
 Formatting an existing account disk is forbidden except the explicit pending-initialization recovery path,
 which proves that all guest-visible data is zero before retrying.
 
-Host workdirs are canonicalized and mirrored under `/workdir`; ephemeral
-workdirs are VM-local and disposable. Box binds must fit live space grants.
+Host workdirs are canonicalized on the computer and mirrored under `/workdir`;
+ephemeral workdirs are VM-local and disposable. In the VM a share lies at the
+place `vmapi.GuestPath` gives. Code there never resolves or opens a computer's
+path by itself: it asks for the place and opens below the share. Box binds must
+fit live space grants.
 Never widen VM mounts from a box command. Preserve rejection of config-root
 and infrastructure/data-disk intersections, including the disk mount alias.
 `box copy` copies settings; it does not copy files or identities across spaces.
@@ -187,6 +190,18 @@ assembly logic changes without changing those inputs. See [VM images](docs/diges
 `space destroy` removes VM, disk and bundle; host projects survive. Failure
 must retain enough declaration data for safe recovery. Verify VM termination
 before deleting account disks.
+
+When `space upgrade` finds the space's VM with shared folders still at the
+computer's paths, it asks once and makes the VM new; without a yes the space
+keeps its build. `space start --update-controller` on such a VM names
+`space upgrade`. No container outlives that change, so no code handles one from
+before.
+
+When a command will start or restart a space, check its saved shared folders
+before draining, stopping, replacing or booting its VM. Recreate missing folders
+empty only with the person's yes at a terminal on the computer. Without it,
+cancel the start or restart. A saved shared folder must itself be a real folder
+at every start: for a file or a symlink there, name it and ask nothing.
 
 Host lifecycle locks serialize boot authority; native VM locks serialize
 controller declaration/runtime apply. Controller-owned image preparation runs
