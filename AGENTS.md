@@ -407,7 +407,7 @@ Helpers that fail nothing (Tab completion, a Mermaid drawing shown as source)
 may keep short limits but must never block the user.
 
 Before every commit or push, run `make check` (docs, script tests, vet,
-Darwin and Linux arm64 cross-vet, tests and lint).
+Darwin arm64 and Linux arm64/amd64 cross-vet, tests and lint).
 Run `make check-native-reproducible` only for a stated purpose, such as
 investigating a change in helper bytes after a toolchain update.
 Keep this proof out of routine gates.
