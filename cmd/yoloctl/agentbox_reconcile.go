@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentboximage"
@@ -562,6 +563,13 @@ func runEditor(ctx context.Context, path string) error {
 		editor = "vi"
 	}
 	cmd := exec.CommandContext(ctx, editor, path)
+	if strings.ContainsAny(editor, "|&;<>()$`\\\"' \t\n*?[#~=%") {
+		_, err := exec.LookPath(editor)
+		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) ||
+			errors.Is(err, syscall.ENAMETOOLONG) {
+			cmd = exec.CommandContext(ctx, "/bin/sh", "-c", editor+` "$@"`, "sh", path)
+		}
+	}
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

@@ -5,6 +5,7 @@ Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c
 Worker drain and opening-exchange fail-safes verified on `608fe76786cd0cd7bfa4ea8ad3c436d60c048356` and accompanying changes.
 Storage verification route re-read at `b467b7db965825f46b0de9b3b48b992269595df8` and accompanying changes.
 Exec input handling verified at `5e00f928a404fb7027186acd35df045a548ff1c8` and accompanying changes.
+Editor launch verified on `755fbebe8a10` and accompanying changes.
 
 Catalog load reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes. Editor recovery re-read on `1287d0b6c342fdb78f67f396aedc27af67296bbc` and accompanying changes.
 
@@ -113,6 +114,10 @@ the local box editor exits with an error or the edited copy cannot be read, the
 client dispatches no apply. It retains a remaining regular file that differs
 from the original and reports its path. Account editor local failures still
 remove the temporary copy. [9](#source-9) [10](#source-10) [11](#source-11) [47](#source-47)
+
+[FACT] The shared editor launcher runs an executable path directly when it
+resolves. For an `EDITOR` command with arguments, the shell reads the command
+and receives the edit file as one argument. [48](#source-48)
 
 [FACT] The worker lazily shares one custom capability load across effective-set
 additions and OCI folder grant calculations. Install planning lazily shares one
@@ -236,3 +241,4 @@ this test seam does not change server authorization. [19](#source-19)
 45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 46. <a id="source-46"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.
 47. <a id="source-47"></a> [Local editor recovery](../../cmd/yoloctl/controller_client.go#L321-L397) — `editThroughController`; `controller_edit_recovery_test.go`.
+48. <a id="source-48"></a> [Shared editor launcher](../../cmd/yoloctl/agentbox_reconcile.go#L557) — `runEditor`; `TestRunEditorCommand` in agentbox_reconcile_test.go.

@@ -379,6 +379,48 @@ func TestBoxSetSavesThenReconciles(t *testing.T) {
 	}
 }
 
+func TestRunEditorCommand(t *testing.T) {
+	dir := t.TempDir()
+	editor := filepath.Join(dir, "editor with spaces")
+	input := filepath.Join(dir, "edit 'with spaces' $(literal).yaml")
+	if err := os.WriteFile(editor, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$TEST_EDITOR_ARGS\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(editor, filepath.Join(dir, "code")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TEST_EDITOR_BINARY", editor)
+	longLabel := strings.Repeat("x", 256)
+	for _, test := range []struct {
+		name, editor, want string
+	}{
+		{name: "executable path", editor: editor, want: input + "\n"},
+		{name: "shell command", editor: "code --wait --label 'two words'", want: "--wait\n--label\ntwo words\n" + input + "\n"},
+		{
+			name:   "absolute command with long arguments",
+			editor: `/bin/sh -c 'exec "$TEST_EDITOR_BINARY" "$@"' sh --wait --label ` + longLabel,
+			want:   "--wait\n--label\n" + longLabel + "\n" + input + "\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			argsFile := filepath.Join(dir, test.name+".args")
+			t.Setenv("EDITOR", test.editor)
+			t.Setenv("TEST_EDITOR_ARGS", argsFile)
+			if err := runEditor(t.Context(), input); err != nil {
+				t.Fatal(err)
+			}
+			args, err := os.ReadFile(argsFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(args) != test.want {
+				t.Fatalf("editor arguments = %q, want %q", args, test.want)
+			}
+		})
+	}
+}
+
 // `box edit` shares the rule: an edit naming an unknown capability fails
 // before the save, the previous manifest stands, and no VM work starts.
 func TestBoxEditRejectsUnknownCapability(t *testing.T) {
