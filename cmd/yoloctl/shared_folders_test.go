@@ -437,8 +437,11 @@ func TestSpaceMountAsksAboutTheSharedFoldersThatStay(t *testing.T) {
 					t.Fatalf("a no: %v\n%q\n%s", err, s.events, s.said())
 				}
 			}
-			// No controller answers here, so the drain ends the command.
-			if err := s.run("y\n", "mount", tc.args[0], "fixture", path, "--yes"); err == nil || !strings.Contains(err.Error(), "handshake") || s.asked() != questions || s.gone() == tc.question {
+			// The fake bridge exits without a controller. The drain request
+			// is unsent whether the hello write fails or the reply never comes.
+			var unsent *controller.BeforeRequestError
+			if err := s.run("y\n", "mount", tc.args[0], "fixture", path, "--yes"); !errors.As(err, &unsent) ||
+				!slices.Equal(s.events, []string{"space.validate-grants"}) || s.asked() != questions || s.gone() == tc.question {
 				t.Fatalf("a yes: %v\n%q\n%s", err, s.events, s.said())
 			}
 			if _, err := os.Lstat(added); !os.IsNotExist(err) {
