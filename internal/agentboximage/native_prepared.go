@@ -9,7 +9,7 @@ import (
 // preparation. Native launch must never fall back to building, pulling or
 // selecting a mutable image while holding mutation admission or after holder
 // teardown. The image pin remains owned by the enclosing controller request.
-func RequirePreparedImage(ctx context.Context, c Client, base string, candidates []string, opts Options) (string, error) {
+func RequirePreparedImage(ctx context.Context, base string, candidates []string, opts Options) (string, error) {
 	image, err := RequirePreparedRuntimeImage(ctx, base, candidates, opts)
 	return image.Reference, err
 }

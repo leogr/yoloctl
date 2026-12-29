@@ -96,7 +96,7 @@ func TestMissingSessionRetainsExistingImageBeforeApply(t *testing.T) {
 			consumed, passes := 0, 0
 			ensureVMBinaryFn = func(ctx context.Context, c *container.Client) error {
 				return preflightAgentboxRuntimeQualified(defaultCreationContext(ctx, cfg), c, cfg, true, func(check context.Context, _ *agentbox.Config) (bool, error) {
-					ref, err := agentboximage.RequirePreparedImage(check, c, cfg.Image, candidates, agentboximage.Options{FeaturePlan: plan})
+					ref, err := agentboximage.RequirePreparedImage(check, cfg.Image, candidates, agentboximage.Options{FeaturePlan: plan})
 					if err != nil {
 						return true, err
 					}

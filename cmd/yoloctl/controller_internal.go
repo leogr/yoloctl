@@ -26,7 +26,6 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/catalogsnapshot"
 	"github.com/leogr/yoloctl/internal/chatpublish"
-	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
@@ -904,17 +903,6 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 	if handled, err := runControllerRunTarget(ctx, work.Request, spaceenv.Current().DiskID, os.Stdout); handled {
 		return err
 	}
-	// All build/pull paths, including document edits, invoke this only after
-	// their own native mutation guard is held.
-	collector := nativeStorageCollector(work.Request.Space, os.Stderr)
-	ctx = container.WithBuildGuard(ctx, func(ctx context.Context, refs []string) error {
-		// A build, pull or disposable-image collection writes the shared
-		// image domain; the operation's footprint records that first.
-		if err := controller.ExpandEffects(ctx, imagesDomain); err != nil {
-			return err
-		}
-		return collector.beforeBuild(ctx, refs, os.Stderr)
-	})
 	if handled, err := runControllerAudit(ctx, work.Request, os.Stdin, os.Stdout); handled {
 		return err
 	}

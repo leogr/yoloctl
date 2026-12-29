@@ -5,6 +5,8 @@ import (
 	"os"
 	"reflect"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/imagename"
 )
 
 func TestSessionCommandValidation(t *testing.T) {
@@ -40,10 +42,10 @@ func TestSaveLoadsBackMultilineStrings(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, s := range []string{string(workload), "\na\nb", "\na\n b: c\n", " a\nb: c"} {
-		agentless := &Config{Name: fmt.Sprintf("room%d", i), Space: "default", Agent: "none", Account: "none", Image: "yoloctl/agentbox:ubuntu-24.04",
+		agentless := &Config{Name: fmt.Sprintf("room%d", i), Space: "default", Agent: "none", Account: "none", Image: imagename.Base,
 			SessionCommand: []string{"python3", "-u", "-c", s, `{"nonce": "abc"}`}, Workdir: NewEphemeralWorkdir(),
 			Env: map[string]EnvVar{"SCRIPT": {Literal: s}}}
-		agent := &Config{Name: fmt.Sprintf("coder%d", i), Space: "default", Agent: "claude", Account: "default", Image: "yoloctl/agentbox:ubuntu-24.04",
+		agent := &Config{Name: fmt.Sprintf("coder%d", i), Space: "default", Agent: "claude", Account: "default", Image: imagename.Base,
 			AgentExtraArgs: []string{"--append-system-prompt", s}, Workdir: NewEphemeralWorkdir(),
 			Env: map[string]EnvVar{"NOTE": {Literal: s}}}
 		for _, want := range []*Config{agentless, agent} {

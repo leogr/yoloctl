@@ -7,6 +7,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/moby/buildkit/solver/pb"
 	"github.com/moby/buildkit/sourcepolicy"
 	spb "github.com/moby/buildkit/sourcepolicy/pb"
@@ -14,7 +15,7 @@ import (
 
 func TestExternalImagePolicyUsesBuildKitEngineAndRejectsUnboundSources(t *testing.T) {
 	r := recipe("sources")
-	r.Dockerfile = []byte("ARG BASE=ubuntu:24.04\nFROM ${BASE} AS custom-stage\nRUN touch /fresh\nFROM yoloctl/agentbox\nCOPY --from=custom-stage /fresh /fresh\nCOPY --from=busybox:1 /bin/true /true\nRUN --mount=from=alpine:3,target=/source true\n")
+	r.Dockerfile = []byte("ARG BASE=ubuntu:24.04\nFROM ${BASE} AS custom-stage\nRUN touch /fresh\nFROM example/base\nCOPY --from=custom-stage /fresh /fresh\nCOPY --from=busybox:1 /bin/true /true\nRUN --mount=from=alpine:3,target=/source true\n")
 	inputs, err := imagejob.DockerfileImages(r)
 	if err != nil || len(inputs) != 4 {
 		t.Fatal(inputs, err)
@@ -93,7 +94,7 @@ func TestEmbeddedManagedDockerfileFrontendPassesPrivateSolvePolicy(t *testing.T)
 		r.Images[i].Digest = "sha256:" + strings.Repeat("b", 64)
 	}
 	id := strings.Repeat("e", 64)
-	opt, err := privateSolveOptions(ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: "yoloctl/prepared/" + id, SolveRef: id}, t.TempDir(), r)
+	opt, err := privateSolveOptions(ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: imagename.Prepared(id), SolveRef: id}, t.TempDir(), r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,23 +104,35 @@ func TestEmbeddedManagedDockerfileFrontendPassesPrivateSolvePolicy(t *testing.T)
 	}
 }
 
-func TestPrivateSolveOptionsBindsConvertedImagesAsNamedContexts(t *testing.T) {
+func TestPrivateSolveOptionsBindsImagesAsNamedContexts(t *testing.T) {
 	rust := "docker.io/library/rust:1.99.0-bookworm@sha256:" + strings.Repeat("1", 64)
+	mirror := "sha256:" + strings.Repeat("3", 64)
 	base := "sha256:" + strings.Repeat("2", 64)
 	id := strings.Repeat("f", 64)
-	r := ImageRecipe{Builder: "dockerfile/1", Platform: "linux/arm64/v8", BaseReference: "yoloctl/agentbox:ubuntu-24.04", BaseDigest: base,
-		Dockerfile: []byte("FROM " + rust + " AS airc\nRUN true\nFROM yoloctl/agentbox:ubuntu-24.04 AS base\nCOPY --from=airc /x /x\n"),
+	r := ImageRecipe{Builder: "dockerfile/1", Platform: "linux/arm64", BaseReference: "yoloctl/agentbox:ubuntu-24.04", BaseDigest: base,
+		Dockerfile: []byte("FROM " + rust + " AS airc\nRUN true\nFROM yoloctl/agentbox:ubuntu-24.04 AS base\nCOPY --from=airc /x /x\nCOPY --from=alpine:3 /y /y\n"),
 		Images: []imagejob.ImageInput{
-			{Reference: rust, Source: rust, Platform: "linux/arm64/v8", Digest: "sha256:" + strings.Repeat("1", 64)},
-			{Reference: "docker.io/yoloctl/agentbox:ubuntu-24.04", Source: "yoloctl/prepared/" + id + "-input-1", Platform: "linux/arm64/v8", Digest: base},
+			{Reference: rust, Source: rust, Platform: "linux/arm64", Digest: "sha256:" + strings.Repeat("1", 64)},
+			{Reference: "docker.io/yoloctl/agentbox:ubuntu-24.04", Source: imagename.Prepared(id), Platform: "linux/arm64", Digest: base, Retained: true},
+			{Reference: "docker.io/library/alpine:3", Source: "mirror.example/alpine:3", Platform: "linux/arm64", Digest: mirror},
 		}}
-	opt, err := privateSolveOptions(ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: "yoloctl/prepared/" + id, SolveRef: id}, t.TempDir(), r)
+	opt, err := privateSolveOptions(ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: imagename.Prepared(id), SolveRef: id}, t.TempDir(), r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "docker-image://docker.io/yoloctl/prepared/" + id + "-input-1:latest@" + base
-	if got := opt.FrontendAttrs["context:yoloctl/agentbox:ubuntu-24.04"]; got != want {
+	// One of our images comes from the build's input store by digest, and no
+	// rule lets BuildKit look its name up.
+	if got, want := opt.FrontendAttrs["context:yoloctl/agentbox:ubuntu-24.04"], "oci-layout://"+inputStore+"@"+base; got != want {
 		t.Fatalf("base named context = %q, want %q", got, want)
+	}
+	for _, rule := range opt.SourcePolicy.Rules {
+		if strings.Contains(rule.Selector.GetIdentifier(), "yoloctl") || strings.Contains(rule.Updates.GetIdentifier(), "yoloctl") {
+			t.Fatal("a rule names one of our images", rule)
+		}
+	}
+	want := "docker-image://mirror.example/alpine:3@" + mirror
+	if got := opt.FrontendAttrs["context:alpine:3"]; got != want {
+		t.Fatalf("external named context = %q, want %q", got, want)
 	}
 	for k := range opt.FrontendAttrs {
 		if strings.HasPrefix(k, "context:") && strings.Contains(k, "rust") {
@@ -131,5 +144,21 @@ func TestPrivateSolveOptionsBindsConvertedImagesAsNamedContexts(t *testing.T) {
 	source := &pb.SourceOp{Identifier: want}
 	if mut, err := sourcepolicy.NewEngine([]*spb.Policy{opt.SourcePolicy}).Evaluate(t.Context(), source); err != nil || mut {
 		t.Fatal("named context denied or converted", mut, err)
+	}
+}
+
+func TestPrivateSolveOptionsRefusesAnOwnImageItDoesNotHold(t *testing.T) {
+	id := strings.Repeat("f", 64)
+	for _, ref := range []string{imagename.Base, imagename.OldBase, "yoloctl/agentbox:mine"} {
+		canonical, err := imagejob.CanonicalReference(ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := recipe("own")
+		r.Dockerfile = []byte("FROM " + ref + "\nRUN true\n")
+		r.Images = []imagejob.ImageInput{{Reference: canonical, Source: ref, Platform: r.Platform, Digest: r.BaseDigest}}
+		if _, err := privateSolveOptions(ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: imagename.Prepared(id), SolveRef: id}, t.TempDir(), r); err == nil {
+			t.Errorf("%s would be looked up by name", ref)
+		}
 	}
 }

@@ -54,9 +54,8 @@ protocol stream. [14](#source-14)
 
 [FACT] A command report or notice aimed at the process stderr is a log record:
 `cliReportTo` (chat export failures and its per-channel report, which goes to
-stderr for file and stdout targets alike) and `cliNoticeSink` (image refresh and
-reconcile rebuild notices) write a record there and a plain line to any other
-caller writer; the post-autoupdate hint is one notice whose commands are
+stderr for file and stdout targets alike) writes a record there and a plain
+line to any other caller writer; the post-autoupdate hint is one notice whose commands are
 continuation lines. `cliLogLines` splits a lead and its listing lines over as
 many records as the message limit needs, never cutting a line. [13](#source-13)
 
@@ -91,7 +90,7 @@ notice's existing once-per-attachment rule are unchanged.
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI logging helpers](../../cmd/yoloctl/cli_logging.go#L25) — `cliLog`, `renderLoggedCLIError`, `cliOperation`, `cliFinishOutcome`, `cliRoutedOutcome`, `wrapHostLogCommand`, `suspendCLISteps`.
+1. <a id="source-1"></a> [CLI logging helpers](../../cmd/yoloctl/cli_logging.go#L24) — `cliLog`, `renderLoggedCLIError`, `cliOperation`, `cliFinishOutcome`, `cliRoutedOutcome`, `wrapHostLogCommand`, `suspendCLISteps`.
 2. <a id="source-2"></a> [Reconcile output](../../cmd/yoloctl/agentbox_reconcile.go#L287) — `printDryRun`; `printReconcileResult` at L1613 for applied output; account.go command results; internal/openshell/helper_pins.go `existingHelperNotice`.
 3. <a id="source-3"></a> [Controller routing](../../cmd/yoloctl/controller_client.go#L135) — `routeControllerCommands`, `reportClientDetached`; internal/controller/client.go `ExitError.State`, `OutcomeRendered`.
 4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/cli_logging_test.go#L47) — finalization, error identity/status, uncertainty, sink rejection, JSON/raw command routing and warning separation.
@@ -102,12 +101,12 @@ notice's existing once-per-attachment rule are unchanged.
 
 9. <a id="source-9"></a> [Launcher capture](../../internal/lima/diagnostics.go#L173-L190) — `WithProgress`, `runWithProgress`; lima.go lifecycle callers; diagnostics_test.go progress and daemon-FD fixtures.
 
-10. <a id="source-10"></a> [Ephemeral notice](../../cmd/yoloctl/agentbox.go#L2272-L2285) — `noticeEphemeralWorkdir`, called by `createAgentbox` at L2308 and L2364; ephemeral_notice_test.go two-pass warm/admission regression.
+10. <a id="source-10"></a> [Ephemeral notice](../../cmd/yoloctl/agentbox.go#L2273-L2286) — `noticeEphemeralWorkdir`, called by `createAgentbox` at L2308 and L2364; ephemeral_notice_test.go two-pass warm/admission regression.
 
 11. <a id="source-11"></a> [Remaining CLI notices](../../cmd/yoloctl/image.go#L116) — `newImageRefreshCmd`; space_lifecycle.go `deleteSpaceRuntime`, session_client.go `attachToSession`, controller_client.go `callControllerTerminal`.
 12. <a id="source-12"></a> [Terminal diagnostic boundary](../../cmd/yoloctl/controller_stderr.go#L16) — `attachLogWriter`, `rawTerminalStderr`; owned_notice_test.go raw PTY, wire and caller-writer/stream controls.
 
-13. <a id="source-13"></a> [Report routing](../../cmd/yoloctl/cli_logging.go#L32-L73) — `cliLogLines`, `cliReportTo`, `cliNoticeSink`; chat_export.go `exportChat`, `finishChatExportChannel`, `writeChatExport`; controller_sessions.go and space.go listings; image.go, agentbox_reconcile.go; agentbox.go `warnPostAutoupdateFailure`; cli_report_test.go.
+13. <a id="source-13"></a> [Report routing](../../cmd/yoloctl/cli_logging.go#L31-L64) — `cliLogLines`, `cliReportTo`; chat_export.go `exportChat`, `finishChatExportChannel`, `writeChatExport`; controller_sessions.go and space.go listings; agentbox.go `warnPostAutoupdateFailure`; cli_report_test.go.
 
 14. <a id="source-14"></a> [Lima bridge diagnostics](../../cmd/yoloctl/controller_lima_stderr.go#L18) — `attachControllerBridgeStderr`.
 15. <a id="source-15"></a> [Controller attach fixture](../../cmd/yoloctl/controller_stderr_test.go#L28) — Lima warning formatting, identical guest stderr frames, malformed text and private capture.

@@ -1,6 +1,7 @@
 package imagejob
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -58,6 +59,29 @@ func TestSyntaxFrontendAndBuildArgOverrideAreInputDependencies(t *testing.T) {
 		}
 		if !found {
 			t.Fatal("selected frontend absent", inputs)
+		}
+	}
+}
+
+// On Arm, v8 is the default variant: one platform, written with or without it.
+func TestPlatformSpellingsAreOneInput(t *testing.T) {
+	const base = "docker.io/library/ubuntu:24.04"
+	for _, target := range []string{"linux/arm64", "linux/arm64/v8"} {
+		r := Recipe{Builder: "test/1", Platform: target, Dockerfile: []byte("# syntax=docker/dockerfile:1\nFROM ubuntu:24.04 AS one\nFROM --platform=linux/arm64 ubuntu:24.04 AS two\nFROM --platform=linux/arm64/v8 ubuntu:24.04 AS three\nFROM --platform=$TARGETPLATFORM ubuntu:24.04 AS four\nFROM --platform=linux/arm64/v9 ubuntu:24.04\n")}
+		inputs, err := DockerfileImages(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found []string
+		for _, input := range inputs {
+			if input.Reference == base {
+				found = append(found, input.Platform)
+			} else if input.Platform != NativePlatform() {
+				t.Errorf("%s: syntax image for %s", target, input.Platform)
+			}
+		}
+		if !slices.Equal(found, []string{"linux/arm64", "linux/arm64/v9"}) {
+			t.Errorf("%s: platforms of the base = %q", target, found)
 		}
 	}
 }

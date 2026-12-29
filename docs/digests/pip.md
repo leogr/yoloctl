@@ -62,7 +62,7 @@ versions are pinned. The smoke's existence does not establish a live pass.
 7. <a id="source-7"></a> [scripts/smoke/pip.sh](../../scripts/smoke/pip.sh#L1) — complete isolated runtime gate.
 8. <a id="source-8"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L299) — unchanged `network.pypi` endpoint and executable grants.
 9. <a id="source-9"></a> [pip policy golden](../../internal/agentbox/testdata/policy_golden/pip.yaml#L1) — complete composed policy.
-10. <a id="source-10"></a> [internal/agentboximage/composed_test.go](../../internal/agentboximage/composed_test.go#L204) — `TestComposedImageRef_PipEnvironmentChangesImage`.
+10. <a id="source-10"></a> [internal/agentboximage/composed_test.go](../../internal/agentboximage/composed_test.go#L202) — `TestComposedImageRef_PipEnvironmentChangesImage`.
 11. <a id="source-11"></a> [internal/features/features_test.go](../../internal/features/features_test.go#L135) — `TestPipEnvironmentIncludesPyPIWithoutChangingPolicyOnlyFeature`.
 12. <a id="source-12"></a> [pip user installs](https://pip.pypa.io/en/stable/user_guide/#user-installs) — pip 26.2.1 user scheme and virtualenv restrictions.
 13. <a id="source-13"></a> [internal/agentbox/policy_golden_test.go](../../internal/agentbox/policy_golden_test.go#L152) — `TestPolicyBinaryAttribution` independent pip binary assertions.

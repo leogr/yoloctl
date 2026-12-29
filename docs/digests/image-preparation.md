@@ -1,6 +1,6 @@
 # Controller-owned image preparation
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Requested-change planning re-read at `2c77ef47dfce1702bd9252861516443cf093f3c7` and accompanying changes; launch-only Codex changes verified at `c449b6f58` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Requested-change planning re-read at `2c77ef47dfce1702bd9252861516443cf093f3c7` and accompanying changes; launch-only Codex changes verified at `c449b6f58` and accompanying changes. Image names and build inputs verified on `63e2c50833a2e0f4b29f8935030a1e076e4b129f` and accompanying changes.
 
 [FACT] Host `image prepare [BOX]` uses the ordinary running-controller route.
 It renders the shared base or a saved declaration's image with force off.
@@ -18,6 +18,17 @@ still need registry reads on a hit. For a cold build, publication can replace
 a tag populated concurrently, and a published base can remain if target
 publication fails. Existing declaration and cleanup rules protect referenced
 images. [48](#source-48) [3](#source-3) [50](#source-50) [51](#source-51)
+
+[FACT] Images yoloctl builds are named below `localhost/yoloctl/`: the base
+`agentbox`, `agentbox-composed` and one private `prepared/JOB` per job. The
+same repositories under `yoloctl/`, used by earlier versions, stay reserved
+too. No image lookup or pull asks a registry for a reserved name. OCI Features
+are resolved separately and can contact the registry in the Feature reference.
+When its complete local copy is missing, the base or a composed image is built
+from its recipe; a personal image under a reserved name is refused with the
+remedy, as are `image pull` and `image build --tag` for these names. The exact
+earlier base name is read as the current one in declarations, profiles,
+templates, commands and Dockerfiles. Cleanup and the default `image list` cover both spellings. [61](#source-61) [62](#source-62)
 
 [FACT] A registry and its sign-in server may take any time to answer: the
 request ends with its caller, not after containerd's own 30 seconds.
@@ -43,7 +54,7 @@ joiners and quiet-phase feedback; see [image build progress](image-progress.md).
 revalidates, with two re-preparation loops. Lifecycle, cold attach, ports,
 documents and chat use this boundary; holder attachment does not build.
 Managed-base preparation precedes composed jobs without waiting for another slot.
-Unmanaged no-install runtime pulls stay locked. [3](#source-3)
+A custom image without installs is pulled privately at the same point. [3](#source-3)
 [4](#source-4) [5](#source-5) [14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
 Chat data migration prepares all approved replacements, including containers
 that must stay stopped, before admitting its first effect. In that batch the two re-preparation loops apply to each
@@ -55,9 +66,9 @@ existing-container policy and live port changes. Role-only, blocked and
 save-only plans need no image preparation. They recompute the change plan after
 every unlocked preparation pass while keeping the originally observed run
 identity. Their pre-effect checks and reconcile preflight use
-`defaultCreationContext` to retain cached images before saving for native
-confined boxes and privileged boxes with Codex requirements. Other privileged
-boxes can use an already-present image directly. A recipe change discovered
+`defaultCreationContext` to retain cached images before saving, for confined
+and privileged boxes. Container creation takes the retained digest and passes
+`--pull=never`. A recipe change discovered
 after saving returns the cause with inspection and explicit `box reconcile` as
 the remedy. [33](#source-33) [56](#source-56) [57](#source-57)
 
@@ -65,7 +76,7 @@ the remedy. [33](#source-33) [56](#source-56) [57](#source-57)
 mode before warming a missing container, retaining cached custom and composed
 images before apply. `box restart` of a missing container prepares its image
 at the same point, for ordinary and privileged boxes; a restart that keeps its
-container does no image work. [60](#source-60) Existing stopped containers keep their recorded-generation
+container skips acquiring, building and publishing its runtime image. [60](#source-60) Existing stopped containers keep their recorded-generation
 route; an unprepared recipe discovered after apply still refuses. [34](#source-34) [35](#source-35) [36](#source-36)
 
 [FACT] A managed request keeps its inherited view channel open across image
@@ -76,9 +87,13 @@ session attachment. [3](#source-3)
 [FACT] Every solve receives a never-reused private output name. The closed exporter permits one private image, no push/canonical aliases, and
 only inline cache. By default newly created layers are written uncompressed, because they are unpacked in the same VM and never pushed; a space whose bootstrap says `image_layer_compression: gzip` (host `space set --image-layer-compression gzip`, carried in the controller context at the next start) omits the attribute and keeps BuildKit's gzip; `space edit` keeps the saved value, and an older build refuses a bootstrap carrying gzip (strict decode). Existing layer blobs are untouched because `force-compression` is not set (`privateExporterAttrs`, `privateLayerCompression`; `spaceenv.Context.Validate`; [BuildKit v0.31.2 image exporter options](https://github.com/moby/buildkit/blob/v0.31.2/README.md#L292-L296)). It checks the returned
 name and OCI descriptor against containerd, leases the retained content graph,
-and records completion before consumers proceed. Local inputs have an independent
-private alias/lease. BuildKit-parsed syntax frontend and FROM/COPY/RUN-mount inputs enter
-identity; Dockerfile bytes remain unchanged. Source policy converts known images
+and records completion before consumers proceed. The job's lease holds each
+local input. BuildKit reads it by digest, as an `oci-layout` named context,
+from a read-only store that serves only what that lease holds. A reserved
+image is accepted as an input only this way and gets no source rule. An
+external input that is not local keeps its registry address with the exact
+digest. [63](#source-63) BuildKit-parsed syntax frontend and FROM/COPY/RUN-mount inputs enter
+identity; Dockerfile bytes remain unchanged. Source policy converts known external images
 to immutable locators and denies unknown images. Converted images also get
 frontend named contexts bound to those locators, except when the normalized
 name matches any Dockerfile stage alias. These collisions retain source-policy
@@ -192,7 +207,7 @@ application replies retain the normal fence contract.
 
 ## Sources
 
-1. <a id="source-1"></a> [Image jobs](../../internal/controller/image_jobs.go#L142) — `ImageJobs`, `NewImageJobs`, `Acquire`, `acquireWithProgress`, `leave`, `run`. Registration and reservation checks verified at `4624036d2ea68a359c1e308a4f6b2651921ffba5` and accompanying changes.
+1. <a id="source-1"></a> [Image jobs](../../internal/controller/image_jobs.go#L143) — `ImageJobs`, `NewImageJobs`, `Acquire`, `acquireWithProgress`, `leave`, `run`. Registration and reservation checks verified at `4624036d2ea68a359c1e308a4f6b2651921ffba5` and accompanying changes.
 2. <a id="source-2"></a> [server.go](../../internal/controller/server.go#L1) — private image callback and finalization.
 3. <a id="source-3"></a> [controller_images.go](../../cmd/yoloctl/controller_images.go#L1) — prepare driver and consumption.
 4. <a id="source-4"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L1) — deferred apply gate.
@@ -221,31 +236,31 @@ application replies retain the normal fence contract.
 27. <a id="source-27"></a> [autoupdate_prepare.go](../../cmd/yoloctl/autoupdate_prepare.go#L1) — npm preparation.
 28. <a id="source-28"></a> [advisory.go](../../internal/controller/advisory.go#L1) — blocker ownership.
 29. <a id="source-29"></a> [image_connection.go](../../internal/controller/image_connection.go#L1) — namespace isolation and readiness.
-30. <a id="source-30"></a> [image_backend.go](../../internal/controller/image_backend.go#L138) — `privateSolveOptions`, immutable context targets and stage exclusions.
-31. <a id="source-31"></a> [image_sources.go](../../internal/controller/image_sources.go#L19) — `dockerfileStageContexts`, frontend parser and normalized alias exclusions.
-32. <a id="source-32"></a> [image_frontend_test.go](../../internal/controller/image_frontend_test.go#L62) — `TestImageNamedContextsPreserveDockerfileStageInstructions`, actual frontend graph with synthetic metadata and production policy.
+30. <a id="source-30"></a> [image_backend.go](../../internal/controller/image_backend.go#L143) — `privateSolveOptions`, immutable context targets and stage exclusions.
+31. <a id="source-31"></a> [image_sources.go](../../internal/controller/image_sources.go#L21) — `dockerfileStageContexts`, frontend parser and normalized alias exclusions.
+32. <a id="source-32"></a> [image_frontend_test.go](../../internal/controller/image_frontend_test.go#L73) — `TestImageNamedContextsPreserveDockerfileStageInstructions`, actual frontend graph with synthetic metadata and production policy.
 33. <a id="source-33"></a> [box_edit_native_warm_test.go](../../cmd/yoloctl/box_edit_native_warm_test.go#L1) — `TestNativeBoxEditPreEffectCheckRetainsWhatReconcileRequires`, `TestBoxMutationPreEffectChecksUseTheCreationMode`; call sites in `controller_documents.go` (edit apply) and `agentbox_reconcile.go` (`warmBoxChange`, `mutateAndReconcile`) on main `1d265df3` and accompanying changes.
 
 34. <a id="source-34"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L575) — `ensureAgentSession` missing-container warm context.
 35. <a id="source-35"></a> [session_native_image_test.go](../../cmd/yoloctl/session_native_image_test.go#L28) — `TestMissingSessionRetainsExistingImageBeforeApply`.
 36. <a id="source-36"></a> [controller_native_images_test.go](../../cmd/yoloctl/controller_native_images_test.go#L353) — creation-mode and post-effect rejection controls.
 
-37. <a id="source-37"></a> [Builder service readiness](../../internal/container/container.go#L557) — `EnsureBuilder`; scoped shared policy in internal/vmapi/readiness.go.
+37. <a id="source-37"></a> [Builder service readiness](../../internal/container/container.go#L448) — `EnsureBuilder`; scoped shared policy in internal/vmapi/readiness.go.
 38. <a id="source-38"></a> [BuildKit connection readiness](../../internal/controller/image_connection.go#L40) — `readyBuilder`, known not-started failure and caller cancellation.
-39. <a id="source-39"></a> [Installer context](../../internal/controller/image_backend.go#L775-L815) — `writeBuildContext`; `NativeReleaseInstallerFor` in internal/browserbridge/pair.go. Verified at 77b9f2cd and accompanying changes.
+39. <a id="source-39"></a> [Installer context](../../internal/controller/image_backend.go#L768-L801) — `writeBuildContext`; `NativeReleaseInstallerFor` in internal/browserbridge/pair.go. Verified at 77b9f2cd and accompanying changes.
 40. <a id="source-40"></a> [Chat data upgrade](../../cmd/yoloctl/controller_chat_data_upgrade.go#L157-L197) — select replacement images and admit the migration batch.
 41. <a id="source-41"></a> [Managed metadata extraction](../../internal/controller/image_agent_models.go#L20-L148) — `preparedImageModels`, `registeredImageModels`, `readImageModels`. Verified on `e8308768` and accompanying changes.
-42. <a id="source-42"></a> [Native preparation hook](../../internal/controller/image_backend.go#L246-L252) — `Build` attaches image model metadata to the immutable pin.
+42. <a id="source-42"></a> [Native preparation hook](../../internal/controller/image_backend.go#L261-L267) — `Build` attaches image model metadata to the immutable pin.
 43. <a id="source-43"></a> [Image and version registry](../../internal/modelcatalog/registry.go#L106-L231) — `Registry.Save`, `Registry.Load` and table verification.
 44. <a id="source-44"></a> [Controller startup](../../internal/controller/image_backend_linux.go#L13-L27) — `NewNativeImageBackend` restores the selection cache.
 45. <a id="source-45"></a> [Restored selections](../../internal/modelcatalog/selections.go#L26-L87) — verifies saved entries and shared tables once, then serves exact digest/platform selections and completed inspections with no metadata from memory.
 
-46. <a id="source-46"></a> [Prepared worker selection](../../cmd/yoloctl/controller_images.go#L317-L347) — the verified digest and prepared model inputs travel together.
+46. <a id="source-46"></a> [Prepared worker selection](../../cmd/yoloctl/controller_images.go#L378-L410) — the verified digest and prepared model inputs travel together.
 47. <a id="source-47"></a> [Private image reply](../../internal/controller/image_channel.go#L132-L169) — omit optional projection inputs when they overrun the existing frame capacity.
 48. <a id="source-48"></a> [Host image preparation](../../cmd/yoloctl/image_prepare.go#L14-L82) — `renderImagePreparation`, `runImagePrepare`; `newImagePrepareCmd` in `cmd/yoloctl/image.go`, `image.prepare` registry in `cmd/yoloctl/controller_internal.go`, named scope in `spaceOperationIntent`. Verified on `815c0b1174ed5dabe77b2369886ae80b6c351152` and accompanying changes.
-49. <a id="source-49"></a> [Offline rendering and feature fetch](../../internal/agentboximage/prepare.go#L43-L92) — `PrepareComposed`, `RenderComposed`, `ComposedPreparation.BuildContext`.
-50. <a id="source-50"></a> [Public tag publication](../../internal/controller/image_backend.go#L437-L462) — create or update the target.
-51. <a id="source-51"></a> [Image cleanup inventory](../../cmd/yoloctl/storage_gc.go#L33-L115) — protected declarations and runtime images.
+49. <a id="source-49"></a> [Offline rendering and feature fetch](../../internal/agentboximage/prepare.go#L44-L93) — `PrepareComposed`, `RenderComposed`, `ComposedPreparation.BuildContext`.
+50. <a id="source-50"></a> [Public tag publication](../../internal/controller/image_backend.go#L420-L445) — create or update the target.
+51. <a id="source-51"></a> [Image cleanup inventory](../../cmd/yoloctl/storage_gc.go#L34-L116) — protected declarations and runtime images.
 52. <a id="source-52"></a> [Activity publication classification](../../cmd/yoloctl/chat_activity_post_test.go#L20-L54) — `TestChatActivityClassificationMatchesControllerRegistry` expects a silent classification for `image.prepare`.
 
 53. <a id="source-53"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L54) — `PreflightRecreate`.
@@ -255,5 +270,8 @@ application replies retain the normal fence contract.
 56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L1029-L1040) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.
 57. <a id="source-57"></a> [Native policy and port worker regression](../../cmd/yoloctl/box_edit_native_warm_test.go#L96) — `TestNativeBoxPolicyAndPortEditsPrepareBeforeAdmission` exercises image retention, the effect gate, reconcile preflight and post-save recovery.
 58. <a id="source-58"></a> [Image gate order](../../cmd/yoloctl/image_gate_order_test.go#L1) — `TestImageCommandsAndALockHolderBothFinish` and `TestImageCommandsArePermittedOnceUnderTheLock`; `publishesPreparedImages` in controller_images.go. Verified at `b2a4c8191` and accompanying changes.
-59. <a id="source-59"></a> [Registry connection](../../internal/controller/image_backend.go#L88-L104) — `newRegistryTransport`, `newRegistryResolver`; `TestSlowRegistryIsWaitedForUntilTheCallerStops` in image_registry_test.go.
-60. <a id="source-60"></a> [Restart image preparation](../../cmd/yoloctl/openshell_default.go#L88) — `preflightRestartRuntime`; `TestRestartWithoutAContainerPreparesItsImage` and `TestRestartOfAnExistingContainerDoesNoImageWork` in restart_image_test.go.
+59. <a id="source-59"></a> [Registry connection](../../internal/controller/image_backend.go#L90-L106) — `newRegistryTransport`, `newRegistryResolver`; `TestSlowRegistryIsWaitedForUntilTheCallerStops` in image_registry_test.go.
+60. <a id="source-60"></a> [Restart image preparation](../../cmd/yoloctl/openshell_default.go#L89) — `preflightRestartRuntime`; `TestRestartWithoutAContainerPreparesItsImage` and `TestRestartOfAnExistingContainerDoesNoImageWork` in restart_image_test.go.
+61. <a id="source-61"></a> [Image names](../../internal/imagename/imagename.go#L11-L115) — `Current`, `Reserved`, `Prepared`, `IsComposed`, `ListFilter`; `TestNoRegistryIsAskedForOurImages` in internal/controller/image_inputs_test.go counts registry requests.
+62. <a id="source-62"></a> [Input resolution](../../cmd/yoloctl/controller_images.go#L239-L376) — `localImage`, `managedBase`, `buildInput`, `prepareImages`; `refreshes` in controller_native_images.go; refusals in image_reserved.go; image_name_test.go.
+63. <a id="source-63"></a> [Build inputs](../../internal/controller/image_inputs.go#L40-L139) — `retainInputs`, `buildInputs`; `TestBuildReadsItsInputsFromItsOwnLease` and `TestOwnInputStopsTheBuildWhenItCannotBeBound` in image_inputs_test.go.

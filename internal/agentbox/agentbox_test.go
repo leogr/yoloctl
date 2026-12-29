@@ -21,7 +21,7 @@ func TestConfig_SaveLoadRoundtrip(t *testing.T) {
 		Space:          "default",
 		Agent:          "claude",
 		Account:        "default",
-		Image:          "yoloctl/agentbox:ubuntu-24.04",
+		Image:          "localhost/yoloctl/agentbox:ubuntu-24.04",
 		AgentExtraArgs: []string{"--model", "opus"},
 		Workdir: Workdir{
 			Mode:      WorkdirModeHost,

@@ -10,8 +10,7 @@ import (
 
 // nerdctl start, stop, rm and rmi print only the container ID or an image
 // digest on stdout. Those bare hex lines must never reach the user's stream;
-// stderr still does. Pull writes its progress to stdout (pinned nerdctl sets
-// ProgressOutputToStdout), so that output stays visible.
+// stderr still does.
 func TestNerdctlIDEchoesAreNotShown(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("LIMA_HOME", t.TempDir())
@@ -19,8 +18,7 @@ func TestNerdctlIDEchoesAreNotShown(t *testing.T) {
 	id := strings.Repeat("e8c592d8", 8)
 	script := `#!/bin/sh
 case "$*" in
-  *'nerdctl stop'*|*'nerdctl rm'*) echo ` + id + ` ;;
-  *'nerdctl pull'*) echo 'pull progress line'; echo 'stderr line' >&2 ;;
+  *'nerdctl stop'*|*'nerdctl rm'*) echo ` + id + `; echo 'stderr line' >&2 ;;
   *'nerdctl rmi'*) echo 'Untagged: unit-image'; echo 'Deleted: sha256:` + id + `' ;;
 esac
 exit 0
@@ -38,14 +36,11 @@ exit 0
 	if err := c.RemoveContainerID(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.ImagePull(ctx, "unit-image"); err != nil {
-		t.Fatal(err)
-	}
 	if err := c.ImageRemove(ctx, "unit-image"); err != nil {
 		t.Fatal(err)
 	}
-	if stdout.String() != "pull progress line\n" {
-		t.Fatalf("want only pull progress on the user's stream, got %q", stdout.String())
+	if stdout.String() != "" {
+		t.Fatalf("want nothing on the user's stream, got %q", stdout.String())
 	}
 	if !strings.Contains(stderr.String(), "stderr line") {
 		t.Fatalf("stderr lost: %q", stderr.String())

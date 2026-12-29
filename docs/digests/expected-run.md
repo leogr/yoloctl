@@ -55,7 +55,7 @@ deduplicates ordinary and busy stops by declaration and ending run.
 2. <a id="source-2"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L96) — record per wrapped operation; chat records in chat_participation.go `applyChatParticipation`.
 3. <a id="source-3"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L1) — `AddPortForward` check, `LiveInspector.Inspect` read, native-only `Restart`; `openshell_policy_restart_transaction_linux.go` `completeNativePolicyRestart`; `openshell_start.go` `retainNativePreparedStart`.
 4. <a id="source-4"></a> [cmd/yoloctl/expected_run_test.go](../../cmd/yoloctl/expected_run_test.go#L1) — agent update, holder start, chat exec; `restart_expected_run_test.go` restarts beside a stop; `internal/container/expected_runs_test.go`, agentbox `expected_run_port_test.go`, `openshell_policy_restart_transaction_linux_test.go`, `openshell_prepared_start_test.go`.
-5. <a id="source-5"></a> [Run-marker evidence](../../internal/container/container.go#L780) — `Details.PID`, `Details.StartedAt` decoded from `State`.
+5. <a id="source-5"></a> [Run-marker evidence](../../internal/container/container.go#L671-L672) — `Details.PID`, `Details.StartedAt` decoded from `State`.
 6. <a id="source-6"></a> [Restart checks](../../cmd/yoloctl/agentbox.go#L3119-L3130) — `restartManaged` checks the expected run before `stopAgentboxRuntimeRetiring`. `managedApplier.Restart` checks before the session cleanup.
 
 7. <a id="source-7"></a> [Ordinary stop](../../cmd/yoloctl/box_stop_result.go#L115-L215) — `stopAgentboxForResult`, `runBoxStop`.
@@ -63,4 +63,4 @@ deduplicates ordinary and busy stops by declaration and ending run.
 9. <a id="source-9"></a> [Exact stop evidence](../../cmd/yoloctl/lifecycle_events.go#L105-L121) — `stoppedRunEvidence` checks the selected run and terminal read.
 10. <a id="source-10"></a> [Controller deduplication](../../internal/controller/lifecycle_events.go#L108-L144) — `LifecycleScheduler.enqueue` keys stops by declaration and run.
 
-11. <a id="source-11"></a> [Change preparation](../../cmd/yoloctl/controller_images.go#L356-L375) — `runPreparedControllerWorker`, `resolveBoxChangeState` in agentbox_reconcile.go and `TestRequestedChangeKeepsRunAcrossImagePreparation` in controller_images_test.go.
+11. <a id="source-11"></a> [Change preparation](../../cmd/yoloctl/controller_images.go#L411-L431) — `runPreparedControllerWorker`, `resolveBoxChangeState` in agentbox_reconcile.go and `TestRequestedChangeKeepsRunAcrossImagePreparation` in controller_images_test.go.

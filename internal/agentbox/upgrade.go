@@ -68,7 +68,14 @@ func ProjectUpgradeManifest(raw []byte, userFeatures map[string]features.Feature
 			return UpgradeProjection{}, err
 		}
 	}
-	p := UpgradeProjection{Config: c, Changed: unknown || !bytes.Equal(raw, current), UnknownSettings: unknown}
+	// Parsing already gives the base its current name; the file keeps the old one.
+	var stored struct {
+		Image string `yaml:"image"`
+	}
+	if err := yaml.Unmarshal(current, &stored); err != nil {
+		return UpgradeProjection{}, err
+	}
+	p := UpgradeProjection{Config: c, Changed: unknown || !bytes.Equal(raw, current) || stored.Image != c.Image, UnknownSettings: unknown}
 	eligible := addTeam && IsSchemaOne(raw) && slices.Contains(c.Features, "yolo.chat.skill") && !slices.Contains(c.Features, "yolo.team")
 	kept := make([]string, 0, len(c.Features))
 	for _, name := range c.Features {

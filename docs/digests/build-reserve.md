@@ -52,13 +52,13 @@ are source controls, not live VM or macOS validation. [11](#source-11)
 ## Sources
 
 1. <a id="source-1"></a> [reserve.go](../../internal/storagegc/reserve.go#L1) — parser, `AdmissionFree`, `Admits`.
-2. <a id="source-2"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L271) — native reserve read and `beforeBuild`.
+2. <a id="source-2"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L272) — native reserve read and `beforeBuild`.
 3. <a id="source-3"></a> [policy.go](../../internal/storagegc/policy.go#L31) — unchanged cleanup targets.
 4. <a id="source-4"></a> [storage.go](../../internal/spaceconfig/storage.go#L1) — native setting and parser.
 5. <a id="source-5"></a> [native.go](../../internal/spaceconfig/native.go#L1) — load/save; `Settings` split/compose in `bootstrap.go`.
 6. <a id="source-6"></a> [space_storage_set.go](../../cmd/yoloctl/space_storage_set.go#L1) — host CLI and native mutation handler.
-7. <a id="source-7"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L149) — host-only gated registration and
-   [dispatch](../../cmd/yoloctl/controller_internal.go#L921-L923).
+7. <a id="source-7"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L153) — host-only gated registration and
+   [dispatch](../../cmd/yoloctl/controller_internal.go#L909-L911).
 8. <a id="source-8"></a> [build_reserve.go](../../cmd/yoloctl/build_reserve.go#L1) — observation, formatting and fallback.
 9. <a id="source-9"></a> [storage_warning.go](../../cmd/yoloctl/storage_warning.go#L1) — effective threshold and preserved filtering.
 10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L151-L174) — optional reserve source (L160-L170), JSON (L91) and human output (L550).

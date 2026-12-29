@@ -109,9 +109,9 @@ smoke_check_image_identity() {
 	local box="$1" runtime_image
 	runtime_image="$("$YOLOCTL" box inspect "$box" --space "$SMOKE_SPACE" --json |
 		python3 -c 'import json,sys; print(json.load(sys.stdin)["manifest"]["runtime_image"])')"
-	[[ "$runtime_image" == yoloctl/agentbox-composed:* ]] || smoke_fail "expected composed image for $box"
+	[[ "$runtime_image" == localhost/yoloctl/agentbox-composed:* ]] || smoke_fail "expected composed image for $box"
 	"$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- \
-		nerdctl run --rm --network none --entrypoint /bin/sh "$runtime_image" -ceu '
+		nerdctl run --pull=never --rm --network none --entrypoint /bin/sh "$runtime_image" -ceu '
 expected="$1:$2"
 actual="$(id -u sandbox):$(id -g sandbox)"
 test "$actual" = "$expected" || { echo "image sandbox identity: $actual, expected $expected" >&2; exit 1; }
@@ -129,6 +129,27 @@ fi
 printf "prepared image identity: %s\n" "$actual"
 ' image-identity "$(id -u)" "$(id -g)"
 }
+
+# Shell functions for scripts that run as root in the VM. nerdctl asks a
+# registry for a base image that is missing or incomplete, so these builds read
+# their base from a local copy. DIR belongs in /var/tmp: /tmp is memory in a
+# Firecracker VM.
+# smoke_copy_base IMAGE DIR writes the copy; IMAGE is its full stored name.
+# smoke_build IMAGE DIR ARGUMENT... runs nerdctl build with that copy.
+SMOKE_VM_BUILD='
+smoke_copy_base() {
+	mkdir "$2" &&
+		ctr -n default images export --local "$2.tar" "$1" &&
+		tar -xf "$2.tar" -C "$2" &&
+		rm "$2.tar"
+}
+smoke_build() {
+	smoke_base="$1=oci-layout://$2"
+	shift 2
+	nerdctl build --build-context "$smoke_base" "$@"
+}
+'
+export SMOKE_VM_BUILD
 
 smoke_require_backend() {
 	case "$1" in

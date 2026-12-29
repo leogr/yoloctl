@@ -193,17 +193,17 @@ if args[:2] == ["space", "create"]:
 import json, os, pathlib, subprocess, sys
 args = sys.argv[1:]
 if args == ["box", "inspect", "coder", "--space", "fixture", "--json"]:
-    print(json.dumps({"manifest": {"runtime_image": "yoloctl/agentbox-composed:prepared"}}))
+    print(json.dumps({"manifest": {"runtime_image": "localhost/yoloctl/agentbox-composed:prepared"}}))
 else:
-    assert args[:14] == ["space", "ssh", "fixture", "--root", "--", "nerdctl",
-                         "run", "--rm", "--network", "none", "--entrypoint", "/bin/sh",
-                         "yoloctl/agentbox-composed:prepared", "-ceu"], args
-    assert args[15:] == ["image-identity", str(os.getuid()), str(os.getgid())], args
+    assert args[:15] == ["space", "ssh", "fixture", "--root", "--", "nerdctl",
+                         "run", "--pull=never", "--rm", "--network", "none", "--entrypoint", "/bin/sh",
+                         "localhost/yoloctl/agentbox-composed:prepared", "-ceu"], args
+    assert args[16:] == ["image-identity", str(os.getuid()), str(os.getgid())], args
     env = os.environ.copy()
     env["PATH"] = str(pathlib.Path(env["IMAGE_PROBE_STATE"]) / "probe-tools") + ":" + env["PATH"]
     # Model the guest's optional managed prefix under the test directory.
-    probe = args[14].replace("/opt/yoloctl/npm", '"$IMAGE_PROBE_STATE/managed-npm"')
-    sys.exit(subprocess.run(["sh", "-ceu", probe, *args[15:]], env=env).returncode)
+    probe = args[15].replace("/opt/yoloctl/npm", '"$IMAGE_PROBE_STATE/managed-npm"')
+    sys.exit(subprocess.run(["sh", "-ceu", probe, *args[16:]], env=env).returncode)
 ''')
         probe_tools = self.root / "probe-tools"
         probe_tools.mkdir()
@@ -231,6 +231,33 @@ esac
         result = self.run_common("smoke_check_image_identity", "coder")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("npm prefix ownership differs", result.stderr)
+
+    def test_vm_build_uses_a_complete_local_base_or_stops(self):
+        tools = self.root / "vm-tools"
+        tools.mkdir()
+        executable(tools / "nerdctl", '#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        self.env["PATH"] = f"{tools}:{self.env['PATH']}"
+        base = "localhost/yoloctl/agentbox:fixture"
+        script = ('set -eu; eval "$SMOKE_VM_BUILD"; smoke_copy_base "$1" "$2"; '
+                  'cat "$2/index.json" >&2; smoke_build "$1" "$2" -t result context')
+        # An incomplete image ends the export after part of the archive.
+        for name, status in (("complete", 0), ("incomplete", 1)):
+            with self.subTest(name):
+                executable(tools / "ctr", f'''#!/bin/sh
+test "$*" = "-n default images export --local $6 {base}" || exit 9
+cd "$(dirname "$0")" && echo {name} > index.json && tar -cf "$6" index.json
+exit {status}
+''')
+                copy = self.root / name
+                result = self.run_common("sh", "-c", script, "vm", base, str(copy))
+                self.assertEqual(result.returncode, status, result.stderr)
+                if status:
+                    self.assertEqual(result.stdout, "")
+                    continue
+                self.assertEqual(result.stderr, "complete\n")
+                self.assertEqual(result.stdout.splitlines(), [
+                    "build", "--build-context", f"{base}=oci-layout://{copy}", "-t", "result", "context"])
+                self.assertFalse(Path(f"{copy}.tar").exists())
 
     def ensure_space_fixture(self, existing, kernel, lifecycle_status=0,
                              kernel_status=0, release="7.2.11"):

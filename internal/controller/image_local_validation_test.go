@@ -12,6 +12,7 @@ import (
 	"github.com/containerd/containerd/v2/core/content"
 	"github.com/containerd/containerd/v2/core/images"
 	"github.com/containerd/containerd/v2/core/leases"
+	"github.com/leogr/yoloctl/internal/imagename"
 	digest "github.com/opencontainers/go-digest"
 )
 
@@ -54,7 +55,7 @@ type validationImageReads struct {
 }
 
 func (s validationImageReads) Get(ctx context.Context, name string) (images.Image, error) {
-	if s.barrier.armed.Load() && strings.HasPrefix(name, "docker.io/yoloctl/prepared/") {
+	if s.barrier.armed.Load() && strings.HasPrefix(name, imagename.Prepared("")) {
 		if err := s.barrier.wait(ctx); err != nil {
 			return images.Image{}, err
 		}

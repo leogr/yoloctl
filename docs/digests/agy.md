@@ -133,7 +133,7 @@ See [Antigravity model resolution](agy-model-resolution.md) for managed model an
 17. <a id="source-17"></a> [Image recipe](../../internal/features/agy.go#L5-L13) — the public symlink.
 18. <a id="source-18"></a> [Program set](../../internal/browserbridge/pair.go#L74-L178) — `readPair`, `readReceipt` and receipt identity. Launcher evidence verified at 982646ba and accompanying changes.
 19. <a id="source-19"></a> [Native maintenance admission](../../cmd/yoloctl/agent_distribution.go#L116-L201) — verifies the bound set and gives the recreate remedy. Installer evidence verified at e206607e and accompanying changes.
-20. <a id="source-20"></a> [Installer context](../../internal/agentboximage/feature_context.go#L13-L48) — `FeatureBuildFiles`, `WithNativeReleaseInstaller`; `writeBuildContext` in internal/controller/image_backend.go and the digest line in `renderDockerfile`, internal/features/features.go. Verified at 77b9f2cd and accompanying changes.
+20. <a id="source-20"></a> [Installer context](../../internal/agentboximage/feature_context.go#L12-L28) — `FeatureBuildFiles`; `writeBuildContext` in internal/controller/image_backend.go and the digest line in `renderDockerfile`, internal/features/features.go. Verified at 77b9f2cd and accompanying changes.
 
 21. <a id="source-21"></a> [PTY feature](../../internal/features/features.go#L138-L142) — policy-only capability requirement.
 22. <a id="source-22"></a> [PTY paths](../../internal/capabilities/capabilities.go#L121-L124) — writable terminal devices.

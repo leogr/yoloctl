@@ -158,7 +158,7 @@ ends the remaining advice walk. [9](#source-9)
 3. <a id="source-3"></a> [Startup](../../cmd/yoloctl/main.go#L101-L139), `main`;
    [routing](../../cmd/yoloctl/main.go#L298-L309), `readOnlyStartup`;
    [bounded probe](../../cmd/yoloctl/version.go#L89-L108).
-4. <a id="source-4"></a> [Smoke roots](../../scripts/smoke/common.sh#L146-L194), `smoke_init`;
+4. <a id="source-4"></a> [Smoke roots](../../scripts/smoke/common.sh#L170-L218), `smoke_init`;
    [sentinel regression](../../scripts/test_vm_smoke.py#L101-L130);
    [Lima gate](../../scripts/smoke/lima_stack.py#L390), `identity`, `setup`, `check`;
    [gate regressions](../../scripts/test_lima_stack.py#L1).
@@ -193,7 +193,7 @@ ends the remaining advice walk. [9](#source-9)
 
 12. <a id="source-12"></a> [CLI log routing](cli-logging.md) — installer presentation and data separation.
 
-13. <a id="source-13"></a> [Ordinary helper selection](../../internal/agentbox/agentbox.go#L340) — `DeclaredHelperFamily`;
+13. <a id="source-13"></a> [Ordinary helper selection](../../internal/agentbox/agentbox.go#L341) — `DeclaredHelperFamily`;
     [recorded family](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason`;
     [reserved server](../../internal/agentbox/chat.go#L280) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.
 

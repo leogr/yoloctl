@@ -1,6 +1,7 @@
 package agentbox
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 )
 
@@ -26,7 +28,8 @@ func storedEphemeral(t *testing.T, name string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return current
+	// The old base name is a reason of its own to rewrite a declaration.
+	return bytes.Replace(current, []byte(imagename.OldBase), []byte(imagename.Base), 1)
 }
 
 func TestStoredEphemeralSourceIsIgnored(t *testing.T) {

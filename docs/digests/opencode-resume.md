@@ -86,7 +86,7 @@ and attaching does not submit them again. See
 16. <a id="source-16"></a> [Profile reporter](../../internal/agentprofile/builtin/opencode.yaml#L41-L43) — names the feature that installs the reporters.
 17. <a id="source-17"></a> [Launch and resume regression](../../cmd/yoloctl/opencode_test.go#L346-L438) — `TestOpenCodeResumeThroughTrackedLaunch`; unmanaged launches in `TestOpenCodeManualLaunchComposesChatDelivery` at L316.
 18. <a id="source-18"></a> [Plugin order regression](../../cmd/yoloctl/opencode_test.go#L199-L270) — `TestOpenCodeLaunchPreservesConfigAndInheritsTUI`; observation and Chat in the two tests after it.
-19. <a id="source-19"></a> [Composed image identity](../../internal/agentboximage/composed.go#L50-L83) — recipe changes select a new tag.
+19. <a id="source-19"></a> [Composed image identity](../../internal/agentboximage/composed.go#L44-L76) — recipe changes select a new tag.
 20. <a id="source-20"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L298-L319) — resolves image drift before admitting a fresh managed launch.
 21. <a id="source-21"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L275-L335) — retirement before fresh allocation.
 22. <a id="source-22"></a> [Restart regression](../../cmd/yoloctl/opencode_test.go#L440-L475) — an unfolded learned root after `applySessionStart` with a new session.

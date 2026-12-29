@@ -8,6 +8,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 )
 
 type nativeCreationImagePreparationKey struct{}
@@ -48,7 +49,7 @@ func (s *imageWarmState) prepareNativeCreationImage(ctx context.Context, p agent
 func (s *imageWarmState) prepareNativeCreationImageInputs(ctx context.Context, p agentboximage.PreparedContext) error {
 	// Refresh explicitly chooses the existing build/pull path even when a
 	// complete image is locally present. It never joins a local-retain job.
-	if !s.force && !p.Recipe.Force {
+	if !s.refreshes(p) {
 		local, err := s.call(ctx, controller.ImageRequest{Action: "resolve-local", Reference: p.DesiredRef})
 		if err != nil {
 			return err // Failed/partial reads and missing content never become pulls.
@@ -81,6 +82,9 @@ func (s *imageWarmState) prepareNativeCreationImageInputs(ctx context.Context, p
 	}
 
 	if len(p.Recipe.Dockerfile) == 0 && p.DesiredRef != agentboximage.RefAgentbox {
+		if imagename.Reserved(p.DesiredRef) {
+			return missingBoxImage(p.DesiredRef, s.changeImage)
+		}
 		// An absent custom base is a real admitted pull of that same source.
 		// The legacy empty-recipe shortcut would substitute the managed base.
 		source, err := imagejob.CanonicalReference(p.DesiredRef)
@@ -104,12 +108,22 @@ func (s *imageWarmState) prepareNativeCreationImageInputs(ctx context.Context, p
 	return s.prepareImages(ctx, p)
 }
 
+// refreshes reports whether p has to be built or pulled again. A custom image
+// under one of our names has neither a recipe nor a registry here, so its local
+// copy serves a refresh too.
+func (s *imageWarmState) refreshes(p agentboximage.PreparedContext) bool {
+	if len(p.Recipe.Dockerfile) == 0 && p.DesiredRef != agentboximage.RefAgentbox && imagename.Reserved(p.DesiredRef) {
+		return false
+	}
+	return s.force || p.Recipe.Force
+}
+
 func (s *imageWarmState) validateNativeLocalImage(ctx context.Context, entry warmImage) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	local := entry.local
-	if s.force || entry.context.Recipe.Force {
+	if s.refreshes(entry.context) {
 		return errors.New("explicit image refresh cannot consume local retention")
 	}
 	if local == nil || entry.pin.JobID == "" || entry.pin.Reference == "" || entry.pin.Lease == "" || entry.pin.Digest != local.target.Digest {

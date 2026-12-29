@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/port"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -326,7 +327,7 @@ func spaceOperationIntent(cmd *cobra.Command, path, space string, args []string)
 		if path == "box set" {
 			if cfg, err := agentbox.Load(space, arg(0)); err == nil {
 				if v, err := cmd.Flags().GetString("image"); err == nil && v != "" {
-					cfg.Image = v
+					cfg.Image = imagename.Current(v)
 				}
 				plural, _ := cmd.Flags().GetStringSlice("features")
 				singular, _ := cmd.Flags().GetStringArray("feature")

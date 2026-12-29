@@ -126,10 +126,10 @@ the yoloctl skill paths. [20](#source-20)
 8. <a id="source-8"></a> [Resolver tests](../../internal/ocifeature/oci_test.go#L66) — registry, archive, options and dependencies.
 9. <a id="source-9"></a> [Declaration tests](../../internal/agentbox/oci_features_test.go#L10) — persisted pins and option drift.
 10. <a id="source-10"></a> [Set options](../../cmd/yoloctl/agentbox_reconcile.go#L1356-L1377) — replacement and option updates.
-11. <a id="source-11"></a> [Manual builds](../../cmd/yoloctl/image.go#L362-L419) — Feature-aware build context.
-12. <a id="source-12"></a> [Image composition](../../internal/agentboximage/composed.go#L45) — recipe identity and archive context.
+11. <a id="source-11"></a> [Manual builds](../../cmd/yoloctl/image.go#L352-L414) — Feature-aware build context.
+12. <a id="source-12"></a> [Image composition](../../internal/agentboximage/composed.go#L39) — recipe identity and archive context.
 13. <a id="source-13"></a> [OCI lookup](../../internal/features/features.go#L317) — no implicit capability requirements.
-14. <a id="source-14"></a> [Cobra registration](../../cmd/yoloctl/completion.go#L285) — feature and option completion.
+14. <a id="source-14"></a> [Cobra registration](../../cmd/yoloctl/completion.go#L284) — feature and option completion.
 15. <a id="source-15"></a> [Completion tests](../../cmd/yoloctl/completion_features_test.go#L14) — CLI routes and metadata values.
 16. <a id="source-16"></a> [Runtime notice](../../cmd/yoloctl/feature_runtime_notice.go#L14) — `noticeIgnoredRuntime`; tests `internal/ocifeature/runtime_test.go`, `cmd/yoloctl/feature_runtime_notice_test.go`.
 17. <a id="source-17"></a> [Feature runtime](../../internal/agentbox/feature_runtime.go#L60) — `FeatureRuntimeOf`, `featureGrants`, `FeatureEnvironment`, `workloadLiterals`; `compilePolicy`; `ChildEnvironmentWithFeatures`; tests `feature_runtime_test.go`, golden `oci_go_rust.yaml`.

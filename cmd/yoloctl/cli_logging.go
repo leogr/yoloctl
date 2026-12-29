@@ -9,7 +9,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/lima"
@@ -63,14 +62,6 @@ func cliReportTo(w io.Writer, level slog.Level, actor, format string, args ...an
 	_, _ = fmt.Fprintf(w, format+"\n", args...)
 }
 
-// cliNoticeSink is the notice writer for agentboximage: its notices become
-// log records when they would go to the process stderr.
-func cliNoticeSink(w io.Writer) io.Writer {
-	if w == io.Writer(os.Stderr) {
-		return agentboximage.LogNotices
-	}
-	return w
-}
 func cliNotice(actor, format string, args ...any) {
 	cliLog(prettylog.LevelNotice, actor, format, args...)
 }

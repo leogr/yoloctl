@@ -4,7 +4,7 @@ adapter: opencode
 default_prompt:
   json_env: OPENCODE_CONFIG_CONTENT
   json_list_key: instructions
-image: yoloctl/agentbox:ubuntu-24.04
+image: localhost/yoloctl/agentbox:ubuntu-24.04
 command: opencode
 default_args:
   - --standalone

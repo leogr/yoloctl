@@ -22,6 +22,7 @@ import (
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/ocifeature"
@@ -222,10 +223,9 @@ func (a *agentAllocation) finish(lock *agentsession.BoxLock, result agentbox.Rec
 // and recreates the container. The composed ref is content-addressed by recipe,
 // so a same-recipe `latest` refresh does NOT move the ref — an ordinary
 // reconcile would see "in sync" and do nothing. So --rebuild carries its own
-// explicit signal: EnsureComposedImage(Force) rebuilds the tag in place
-// (cache-busted), then we drive a recreate directly rather than reading a Diff
-// verdict. The subsequent Create's image-ensure finds the freshly-built tag
-// present and reuses it.
+// explicit signal: the controller has already rebuilt the image (cache-busted);
+// taking it over here publishes it under the same tag. Then we drive a recreate
+// directly rather than reading a Diff verdict, and Create uses that image.
 func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer, client *container.Client, cfg *agentbox.Config, inspector agentbox.LiveInspector, applier agentbox.Applier, prepareAllocation func() error) (agentbox.ReconcileResult, error) {
 	var result agentbox.ReconcileResult
 	if err := cfg.Validate(); err != nil {
@@ -252,8 +252,8 @@ func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer,
 			return result, err
 		}
 	}
-	if _, err := agentboximage.EnsureComposedImage(ctx, client, cfg.Image, candidates,
-		agentboximage.Options{Force: true, Notice: cliNoticeSink(errw), FeaturePlan: plan}); err != nil {
+	if _, err := agentboximage.RequirePreparedRuntimeImage(ctx, cfg.Image, candidates,
+		agentboximage.Options{Force: true, FeaturePlan: plan}); err != nil {
 		return result, fmt.Errorf("rebuild composed image: %w", err)
 	}
 	// The preflight ran before the build, which can take minutes.
@@ -637,7 +637,7 @@ func newAgentboxSetCmd() *cobra.Command {
 		Long: `Updates one or more fields in the box declaration through the running
 space controller and applies the changes requested by the supplied flags.
 
-  yoloctl box set coder --image yoloctl/agentbox:ubuntu-24.04
+  yoloctl box set coder --image localhost/yoloctl/agentbox:ubuntu-24.04
   yoloctl box set coder --read-only=false --cpus 4 --memory 4g
   yoloctl box set coder --capability network.github
   yoloctl box set coder --features go,github
@@ -1333,9 +1333,11 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 		cfg.Role, cfg.RoleText = *opts.Role, nil
 		mutated = true
 	}
-	if opts.Image != nil && cfg.Image != *opts.Image {
-		cfg.Image = *opts.Image
-		mutated = true
+	if opts.Image != nil {
+		if image := imagename.Current(*opts.Image); cfg.Image != image {
+			cfg.Image = image
+			mutated = true
+		}
 	}
 	if opts.CPUs != nil && cfg.Resources.CPUs != *opts.CPUs {
 		cfg.Resources.CPUs = *opts.CPUs

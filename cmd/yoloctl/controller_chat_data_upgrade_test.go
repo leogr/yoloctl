@@ -90,7 +90,6 @@ func TestChatDataUpgradePreparesAllReplacementImagesBeforeEffects(t *testing.T) 
 
 	// Start with an unchanged, already-present shared base. Each enrolled
 	// agent needs its own cold composed image.
-	preparedBasePresent = func(context.Context, string) (bool, error) { return true, nil }
 	for _, agents := range [][]string{{"claude", "codex"}, {"claude", "codex", "pi"}} {
 		t.Run(strings.Join(agents, "-"), func(t *testing.T) {
 			f := newNativeWorkerImageFixture(t)
@@ -104,6 +103,11 @@ func TestChatDataUpgradePreparesAllReplacementImagesBeforeEffects(t *testing.T) 
 				switch req.Action {
 				case "check-desired":
 					return controller.ImageReply{}, nil
+				case "resolve-local":
+					if req.Reference == agentboximage.RefAgentbox {
+						target := f.target
+						return controller.ImageReply{LocalTarget: &target, Digest: baseDigest, Platform: f.platform}, nil
+					}
 				case "resolve":
 					reply, err := f.call(ctx, req)
 					reply.Digest = baseDigest
@@ -161,7 +165,7 @@ func TestChatDataUpgradePreparesAllReplacementImagesBeforeEffects(t *testing.T) 
 						if err != nil {
 							return err
 						}
-						ref, err := agentboximage.RequirePreparedImage(defaultCreationContext(ctx, cfg), nil, cfg.Image, candidates, agentboximage.Options{FeaturePlan: plan})
+						ref, err := agentboximage.RequirePreparedImage(defaultCreationContext(ctx, cfg), cfg.Image, candidates, agentboximage.Options{FeaturePlan: plan})
 						if err != nil || ref != expected[cfg.Name] {
 							t.Fatalf("replacement %s selected image %s, want %s: %v", cfg.Name, ref, expected[cfg.Name], err)
 						}

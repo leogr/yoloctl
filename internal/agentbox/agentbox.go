@@ -23,6 +23,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/capabilities"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/manifestio"
@@ -461,6 +462,7 @@ func parseManifest(raw []byte, decode func([]byte, any) error) (*Config, error) 
 		}
 	}
 	c.dropEphemeralPaths()
+	c.Image = imagename.Current(c.Image)
 	return c, nil
 }
 

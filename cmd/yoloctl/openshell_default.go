@@ -10,10 +10,11 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
-// Only an actual new allocation/replacement selects the declared family. Existing
-// containers continue through their inspected recorded-generation start path.
+// Only an actual new allocation/replacement retains its image, for ordinary and
+// privileged boxes alike. Existing containers continue through their inspected
+// recorded-generation start path.
 func defaultCreationContext(ctx context.Context, cfg *agentbox.Config) context.Context {
-	if cfg != nil && spaceenv.Native() && (!cfg.Privileged || cfg.RequiresCodexRequirements()) {
+	if cfg != nil && spaceenv.Native() {
 		return withNativeCreationImagePreparation(ctx)
 	}
 	return ctx
@@ -84,7 +85,7 @@ func prepareReconcileRuntime(ctx context.Context, c *container.Client, cfg *agen
 
 // preflightRestartRuntime lets a restart that has to create its container
 // prepare the image before apply begins, as box start does. A restart that
-// keeps its container checks no image.
+// keeps its container skips acquiring, building and publishing its runtime image.
 func preflightRestartRuntime(ctx context.Context, c *container.Client, cfg *agentbox.Config, qualify func(context.Context, *agentbox.Config) (bool, error)) error {
 	if state, ok := ctx.Value(warmKey{}).(*imageWarmState); ok {
 		box, err := newBoxStateResolver().ResolveOne(ctx, cfg.Space, cfg.Name, boxstate.RuntimeInventory)

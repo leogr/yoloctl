@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
@@ -26,9 +25,6 @@ func TestCLIReportsToTheProcessStderrAreLogRecords(t *testing.T) {
 	cliReportTo(&w, slog.LevelInfo, logging.Chat, "%s: %d messages", "#ux", 3)
 	if w.String() != "#ux: 3 messages\n" || strings.Contains(logs.String(), "3 messages") {
 		t.Fatalf("explicit writer %q, logs %q", w.String(), logs.String())
-	}
-	if cliNoticeSink(os.Stderr) != agentboximage.LogNotices || cliNoticeSink(&w) != &w {
-		t.Fatal("image notices to the process stderr are not log records")
 	}
 }
 

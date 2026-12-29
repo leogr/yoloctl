@@ -52,26 +52,31 @@ if [[ "$SMOKE_BACKEND" == firecracker ]]; then
 else
     vm systemctl stop yoloctl-controller.service
 fi
-vm bash -se <<'SH'
-root=$(mktemp -d /tmp/yoloctl-gc-smoke.XXXXXX)
+{ printf '%s\n' "$SMOKE_VM_BUILD"; cat <<'SH'; } | vm bash -se
+base=localhost/yoloctl/agentbox:ubuntu-24.04
+root=$(mktemp -d /var/tmp/yoloctl-gc-smoke.XXXXXX)
 trap 'rm -rf "$root"' EXIT
-cd "$root"
+mkdir "$root/context"
+cd "$root/context"
+smoke_copy_base "$base" "$root/base"
 for kind in desired runtime obsolete foreign; do
-    printf 'FROM yoloctl/agentbox:ubuntu-24.04\nRUN echo %s > /gc-smoke-kind\nLABEL smoke.gc.kind="%s"\n' "$kind" "$kind" > Dockerfile
+    printf 'FROM %s\nRUN echo %s > /gc-smoke-kind\nLABEL smoke.gc.kind="%s"\n' "$base" "$kind" "$kind" > Dockerfile
     if [ "$kind" != foreign ]; then
         printf 'LABEL yoloctl.kind="composed"\n' >> Dockerfile
     fi
-    nerdctl build -t "yoloctl/agentbox-composed:gc-$kind" .
+    smoke_build "$base" "$root/base" -t "localhost/yoloctl/agentbox-composed:gc-$kind" .
 done
-nerdctl tag yoloctl/agentbox-composed:gc-desired local/gc-desired:latest
-nerdctl tag yoloctl/agentbox-composed:gc-runtime local/gc-moved:latest
+nerdctl tag localhost/yoloctl/agentbox-composed:gc-desired local/gc-desired:latest
+nerdctl tag localhost/yoloctl/agentbox-composed:gc-runtime local/gc-moved:latest
+# An image left from a version that used the old name is cleaned up as well.
+nerdctl tag localhost/yoloctl/agentbox-composed:gc-obsolete yoloctl/agentbox-composed:gc-old-name
 # Metadata only: no workload bypasses OpenShell. After retagging the creation
 # reference, only the immutable container identity protects gc-runtime.
 nerdctl create --name gc-external --entrypoint /bin/false local/gc-moved:latest
-nerdctl tag yoloctl/agentbox-composed:gc-foreign local/gc-moved:latest
+nerdctl tag localhost/yoloctl/agentbox-composed:gc-foreign local/gc-moved:latest
 SH
 
-smoke_info "storage GC: controller startup automatically removes only the obsolete tag"
+smoke_info "storage GC: controller startup automatically removes only the obsolete tags"
 if [[ "$SMOKE_BACKEND" == firecracker ]]; then
     gc_vm_log="$("$YOLOCTL" space show "$SMOKE_SPACE" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["host_agent_log_path"])')"
     gc_log_offset="$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$gc_vm_log")"
@@ -102,7 +107,8 @@ while true; do
     fi
     # Tag removal precedes cache pruning. This summary is written only after
     # buildctl succeeds and disk usage is remeasured; isolate this startup.
-    if ! present yoloctl/agentbox-composed:gc-obsolete &&
+    if ! present localhost/yoloctl/agentbox-composed:gc-obsolete &&
+        ! present yoloctl/agentbox-composed:gc-old-name &&
         { "$microvm" || grep -Eq 'storage cleanup: [1-9][0-9]* obsolete image\(s\) removed' <<<"$journal"; }; then
         break
     fi
@@ -114,7 +120,7 @@ while true; do
     sleep 1
 done
 for kind in desired runtime foreign; do
-    present "yoloctl/agentbox-composed:gc-${kind}" || { echo "$kind" >&2; exit 1; }
+    present "localhost/yoloctl/agentbox-composed:gc-${kind}" || { echo "$kind" >&2; exit 1; }
 done
 after="$(external_container)"
 [[ "${after%% *}" == "${before%% *}" ]] || { echo 'GC replaced the external container' >&2; exit 1; }
@@ -148,7 +154,7 @@ smoke_info "storage GC: last declaration removal schedules idle cleanup"
 vm bash -s <<'SH'
 set -euo pipefail
 end=$((SECONDS + 60))
-while nerdctl image inspect yoloctl/agentbox-composed:gc-desired >/dev/null 2>&1; do
+while nerdctl image inspect localhost/yoloctl/agentbox-composed:gc-desired >/dev/null 2>&1; do
     if ((SECONDS >= end)); then echo 'post-mutation cleanup did not run' >&2; exit 1; fi
     sleep 1
 done

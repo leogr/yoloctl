@@ -161,14 +161,24 @@ assert any(k == "controller" and not g.startswith(parent + "/") for k, _, g in r
 assert any(k == "builder" and g.startswith(parent + "/") for k, _, g in rows), rows
 print(">>> memory: BuildKit daemon and RUN steps share the box budget", flush=True)
 build_log = Path(os.environ["SMOKE_ROOT"]) / "memory-build.log"
-shell = 'd=$(mktemp -d /var/tmp/yolo-memory.XXXXXX); trap \'rm -rf "$d"\' EXIT; cat > "$d/Dockerfile"; nerdctl build --no-cache -t yoloctl/memory-smoke:step "$d"'
+base = "localhost/yoloctl/agentbox:ubuntu-24.04"
+shell = os.environ["SMOKE_VM_BUILD"] + f'''
+set -eu
+d=$(mktemp -d /var/tmp/yolo-memory.XXXXXX)
+trap 'rm -rf "$d"' EXIT
+mkdir "$d/context"
+cat > "$d/context/Dockerfile"
+smoke_copy_base {base} "$d/base"
+smoke_build {base} "$d/base" --no-cache -t yoloctl/memory-smoke:step "$d/context"
+'''
 with build_log.open("w") as log:
     build = subprocess.Popen([cli, "space", "ssh", space, "--root", "--", "sh", "-c", shell],
                              stdin=subprocess.PIPE, stdout=log, stderr=log, text=True)
     try:
-        build.stdin.write("FROM yoloctl/agentbox:ubuntu-24.04\nRUN sleep 19.123\n")
+        build.stdin.write(f"FROM {base}\nRUN sleep 19.123\n")
         build.stdin.close()
-        deadline = time.monotonic() + 60
+        # The copy of the base image comes before the RUN step.
+        deadline = time.monotonic() + 180
         while True:
             steps = [g for k, _, g in processes() if k == "step"]
             if steps:

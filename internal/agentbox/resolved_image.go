@@ -23,7 +23,7 @@ func (c *Config) ValidateImage() error {
 //
 // Offline and deterministic for the space's UID/GID and catalogs. It is the
 // desired-side input to image-drift comparison, and agrees by construction with
-// EnsureComposedImage (both go through agentboximage.ComposedImageRef).
+// PrepareComposed (both go through agentboximage.ComposedImageRef).
 func ResolvedImage(c *Config) (ref string, composed bool, err error) {
 	if err := c.ValidateImage(); err != nil {
 		return "", false, err

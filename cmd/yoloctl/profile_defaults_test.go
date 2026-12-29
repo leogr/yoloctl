@@ -130,7 +130,7 @@ func TestApplyAgentProfileDefaultsIgnoresLegacyBuiltinFile(t *testing.T) {
 	}
 	applyAgentProfileDefaults(cmd, &opts, profile)
 
-	if opts.Image != "yoloctl/agentbox:ubuntu-24.04" {
+	if opts.Image != "localhost/yoloctl/agentbox:ubuntu-24.04" {
 		t.Fatalf("image = %q, want the embedded plain base", opts.Image)
 	}
 	cfg := &agentbox.Config{Agent: opts.Agent, Image: opts.Image, Features: opts.Features}

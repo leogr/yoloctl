@@ -16,7 +16,7 @@
 // a feature's install definition into a Dockerfile, driving TWO paths now that
 // the on-demand builder is wired: (1) the feature-composed RUNTIME image that
 // `box create` / `run` / `reconcile` build-or-select automatically
-// (internal/agentboximage.EnsureComposedImage — image = base + resolved
+// (internal/agentboximage.PrepareComposed — image = base + resolved
 // features), and (2) the manual `yoloctl image build --features … --tag …`
 // path. So `--features` both grants a feature's required capabilities AND
 // installs its tool into the box's image.

@@ -14,7 +14,7 @@ BOX="smoke-image-ensure"
 BOX_CACHED="smoke-image-cached"
 ACCOUNT="smoke-image"
 CACHE_ACCOUNT="smoke-image-cache"
-BASE_IMAGE="yoloctl/agentbox:ubuntu-24.04"
+BASE_IMAGE="localhost/yoloctl/agentbox:ubuntu-24.04"
 FIRST_CREATE_LOG="${SMOKE_ROOT}/image-first-create.log"
 SECOND_CREATE_LOG="${SMOKE_ROOT}/image-second-create.log"
 AUTOUPDATE_LOG="${SMOKE_ROOT}/image-autoupdate.log"
@@ -50,13 +50,15 @@ PY
 # very mounts being inspected. Markers distinguish retained downloads from a
 # cache silently reset and repopulated by the refresh. No account data is used.
 check_package_caches() {
-	"$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- sh -ceu '
-d=$(mktemp -d /tmp/yoloctl-package-cache-smoke.XXXXXX)
+	"$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- sh -ceu "$SMOKE_VM_BUILD"'
+d=$(mktemp -d /var/tmp/yoloctl-package-cache-smoke.XXXXXX)
 trap '\''rm -rf "$d"'\'' EXIT
-cat > "$d/Dockerfile"
-nerdctl build --build-arg "SMOKE_PHASE=$1" --build-arg "SMOKE_TOKEN=$2" \
-    -t yoloctl-smoke/package-cache-probe "$d"
-' sh "$1" "$CACHE_TOKEN" <<EOF
+mkdir "$d/context"
+cat > "$d/context/Dockerfile"
+smoke_copy_base "$3" "$d/base"
+smoke_build "$3" "$d/base" --build-arg "SMOKE_PHASE=$1" --build-arg "SMOKE_TOKEN=$2" \
+    -t yoloctl-smoke/package-cache-probe "$d/context"
+' sh "$1" "$CACHE_TOKEN" "$runtime_image" <<EOF
 FROM $runtime_image
 ARG SMOKE_PHASE
 ARG SMOKE_TOKEN
@@ -114,7 +116,7 @@ smoke_ensure_space
 smoke_info "removing yoloctl base/composed images from the isolated VM"
 while IFS= read -r image_ref; do
 	case "$image_ref" in
-		yoloctl/agentbox-composed:*)
+		localhost/yoloctl/agentbox-composed:*)
 			"$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- \
 				nerdctl image rm -f "$image_ref" >/dev/null 2>&1 || true
 			;;
@@ -155,7 +157,7 @@ runtime_image="$(
 		awk -F'"' '/"runtime_image"[[:space:]]*:/ { print $4; exit }'
 )"
 case "$runtime_image" in
-	yoloctl/agentbox-composed:*) ;;
+	localhost/yoloctl/agentbox-composed:*) ;;
 	*) smoke_fail "expected a composed runtime image, got '${runtime_image:-<empty>}'" ;;
 esac
 

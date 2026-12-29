@@ -8,12 +8,13 @@ import (
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	bk "github.com/moby/buildkit/client"
 )
 
 func TestPrivateExporterRejectsAliasesAndUnsupportedOptionsBeforeSubmission(t *testing.T) {
 	id := strings.Repeat("a", 64)
-	phase := ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: "yoloctl/prepared/" + id, SolveRef: id}
+	phase := ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: imagename.Prepared(id), SolveRef: id}
 	recipe := recipe("a")
 	good, err := privateSolveOptions(phase, t.TempDir(), recipe)
 	if err != nil {
@@ -34,7 +35,7 @@ func TestPrivateExporterRejectsAliasesAndUnsupportedOptionsBeforeSubmission(t *t
 	if got := good.Exports[0].Attrs["compression"]; got != "uncompressed" {
 		t.Fatal("private layers are compressed although they never leave the VM", got)
 	}
-	if got := good.Exports[0].Attrs["name"]; got != "docker.io/"+phase.PreparedRef+":latest" {
+	if got := good.Exports[0].Attrs["name"]; got != phase.PreparedRef+":latest" {
 		t.Fatal("exporter name differs from containerd pin lookup", got)
 	}
 	good.Exports = append(good.Exports, bk.ExportEntry{Type: bk.ExporterLocal})
@@ -48,7 +49,7 @@ func TestPrivateExportGzipSpaceKeepsBuildKitDefault(t *testing.T) {
 	t.Cleanup(func() { privateLayerCompression = old })
 	privateLayerCompression = func() string { return "gzip" }
 	id := strings.Repeat("b", 64)
-	phase := ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: "yoloctl/prepared/" + id, SolveRef: id}
+	phase := ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: imagename.Prepared(id), SolveRef: id}
 	opt, err := privateSolveOptions(phase, t.TempDir(), recipe("a"))
 	if err != nil {
 		t.Fatal(err)
@@ -143,9 +144,10 @@ func TestCustomFeatureStagesReachPreparedBackendUnchanged(t *testing.T) {
 	}
 	for i := range r.Images {
 		r.Images[i].Digest = r.BaseDigest
+		r.Images[i].Retained = imagename.Reserved(r.Images[i].Reference)
 	}
 	id := strings.Repeat("e", 64)
-	phase := ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: "yoloctl/prepared/" + id, SolveRef: id}
+	phase := ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: imagename.Prepared(id), SolveRef: id}
 	if _, err := privateSolveOptions(phase, t.TempDir(), r); err != nil {
 		t.Fatal("prepared custom stage recipe rejected by backend", err)
 	}

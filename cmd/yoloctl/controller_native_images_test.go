@@ -142,7 +142,7 @@ func TestNativeWorkerRetainsCachedComposedAndCustomImagesWithoutPublicPublicatio
 				// Actual prepared-image adapter, supplied by the real worker driver.
 				// Two consumptions model replacement preflight followed by Create.
 				for range 2 {
-					ref, err := agentboximage.RequirePreparedImage(ctx, nil, test.base, test.candidates, agentboximage.Options{})
+					ref, err := agentboximage.RequirePreparedImage(ctx, test.base, test.candidates, agentboximage.Options{})
 					if err != nil || ref != f.target.Digest {
 						t.Fatal("native consumer lost its retained OCI target", ref, err)
 					}
@@ -193,7 +193,7 @@ func TestNativeWorkerOnlyGenuineCustomBaseAbsenceChoosesAdmittedColdPull(t *test
 				if err := requireWarmImage(ctx, nil, p); err != nil {
 					return err
 				}
-				ref, err := agentboximage.RequirePreparedImage(ctx, nil, base, nil, agentboximage.Options{})
+				ref, err := agentboximage.RequirePreparedImage(ctx, base, nil, agentboximage.Options{})
 				if err == nil && ref != f.target.Digest {
 					t.Fatal("cold custom consumer used another image", ref)
 				}
@@ -238,7 +238,7 @@ func TestNativeWorkerForceKeepsIntentionalBuildAndPullPaths(t *testing.T) {
 				if err := requireWarmImage(ctx, nil, p); err != nil {
 					return err
 				}
-				_, err := agentboximage.RequirePreparedImage(ctx, nil, base, candidates, agentboximage.Options{})
+				_, err := agentboximage.RequirePreparedImage(ctx, base, candidates, agentboximage.Options{})
 				return err
 			})
 			if err != nil || len(f.recipes) != 1 || !f.recipes[0].Force || f.recipes[0].Builder == imagejob.LocalRetainBuilder || len(f.publications) != 1 || slices.Contains(f.actions, "resolve-local") {
@@ -277,7 +277,7 @@ func TestNativeWorkerRejectsSourceDriftAndLostPinsWithoutReselection(t *testing.
 				case "pin-ownership":
 					f.validateErr = errors.New("execution no longer owns image pin")
 				}
-				ref, err := agentboximage.RequirePreparedImage(ctx, nil, base, nil, agentboximage.Options{})
+				ref, err := agentboximage.RequirePreparedImage(ctx, base, nil, agentboximage.Options{})
 				if err == nil || ref != "" {
 					t.Fatal("changed or unowned retained image was consumed", ref, err)
 				}

@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxcache"
@@ -386,34 +385,20 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		}
 		endpointBinary = &binary
 	}
-	// Build-or-select the feature-composed runtime image BEFORE staging policy,
-	// so a build failure leaves no partial VM state. EnsureComposedImage builds
-	// the base from its embedded context if missing (build-on-demand), then
-	// composes the box's effective features on top — content-addressed and
-	// cached, so a cached composition costs one `image inspect`. A no-install
-	// set returns the base as-is; a non-catalog base falls through to nerdctl's
-	// pull semantics. The returned ref is what nerdctl run actually runs.
-	candidates, err := RuntimeFeatures(c)
-	if err != nil {
-		return err
-	}
-	plan, err := c.FeaturePlan()
-	if err != nil {
-		return err
-	}
-	if !c.Privileged && a.nativeCreation != nil {
+	native := !c.Privileged && a.nativeCreation != nil
+	if native {
 		if err := a.nativeCreationPrerequisite(ctx); err != nil {
 			return err
 		}
-		runtimeImage, err := agentboximage.RequirePreparedRuntimeImage(ctx, c.Image, candidates, agentboximage.Options{FeaturePlan: plan})
-		if err != nil {
-			return err
-		}
-		return a.createQualifiedNativeContainer(ctx, c, runtimeImage, policy)
 	}
-	runtimeImage, err := agentboximage.EnsureRuntimeImage(ctx, a.Client, c.Image, candidates, agentboximage.Options{Notice: agentboximage.LogNotices, FeaturePlan: plan})
+	// The controller retained this image before any effect. Creation only takes
+	// it over by its digest; it never builds, pulls or selects one by name.
+	runtimeImage, err := preparedImageForAllocation(ctx, c)
 	if err != nil {
-		return fmt.Errorf("ensure runtime image for %s: %w", c.Name, err)
+		return err
+	}
+	if native {
+		return a.createQualifiedNativeContainer(ctx, c, runtimeImage, policy)
 	}
 	if err := stagePolicyOnVM(ctx, a.Client, c, policy); err != nil {
 		return err

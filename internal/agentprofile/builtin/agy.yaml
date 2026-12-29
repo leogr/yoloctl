@@ -3,7 +3,7 @@ name: agy
 adapter: agy
 default_prompt:
   args: [--add-dir, "{{prompt_dir}}"]
-image: yoloctl/agentbox:ubuntu-24.04
+image: localhost/yoloctl/agentbox:ubuntu-24.04
 command: agy
 default_args:
   - --dangerously-skip-permissions

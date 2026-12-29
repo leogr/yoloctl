@@ -1,33 +1,11 @@
 package container
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"maps"
-	"reflect"
 	"strings"
 	"testing"
 )
-
-func TestBuildAndPullGuardBeforeVMCommands(t *testing.T) {
-	want := errors.New("low disk")
-	var refs []string
-	ctx := WithBuildGuard(t.Context(), func(_ context.Context, r []string) error { refs = r; return want })
-	c := New("must-not-contact-vm")
-	if err := c.Build(ctx, BuildOptions{Tag: "local/result:latest", InputImages: []string{"local/base:latest"}, ContextTar: strings.NewReader("")}); !errors.Is(err, want) {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(refs, []string{"local/result:latest", "local/base:latest"}) {
-		t.Fatal(refs)
-	}
-	if err := c.ImagePull(ctx, "local/base:latest"); !errors.Is(err, want) {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(refs, []string{"local/base:latest"}) {
-		t.Fatal(refs)
-	}
-}
 
 func TestImageBatchRequiresCompleteOrderedIdentities(t *testing.T) {
 	refs := []string{"local/a:one", "local/b:two"}

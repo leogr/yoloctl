@@ -104,7 +104,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 14. <a id="source-14"></a> [Folder and mode validation](../../internal/boxdata/declaration.go#L17-L32).
 15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L686-L739).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L236).
-17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L394-L444).
+17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L441-L446).
 18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2852-L2854) — `VerifyDataMountRuntime`.
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L25-L72).
 20. <a id="source-20"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L47-L78) — `RequiresCodexRequirements`.
@@ -114,7 +114,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L152-L164) — checks the source declaration and the retained file before omission.
 25. <a id="source-25"></a> [Policy and declaration validation](../../internal/agentbox/data_mounts.go#L87-L142).
 26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L98-L113) — legacy resolution keeps only explicit leaves.
-27. <a id="source-27"></a> [First identity assignment and manifest write](../../internal/agentbox/agentbox.go#L804-L863).
+27. <a id="source-27"></a> [First identity assignment and manifest write](../../internal/agentbox/agentbox.go#L806-L865).
 28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L814-L843).
 29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L406-L409).
 30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L275-L311).

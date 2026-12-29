@@ -12,6 +12,7 @@ import (
 	"github.com/moby/buildkit/frontend/dockerfile/instructions"
 	"github.com/moby/buildkit/frontend/dockerfile/parser"
 	"github.com/moby/buildkit/frontend/dockerfile/shell"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
 // ImageInput records a recipe's external image, its immutable target and the
@@ -22,7 +23,17 @@ type ImageInput struct {
 	Source    string `json:"source,omitempty"`
 	Platform  string `json:"platform"`
 	Digest    string `json:"digest,omitempty"`
+	// Retained is set only by the running build: its own lease holds the
+	// image, and BuildKit reads it from there.
+	Retained bool `json:"-"`
 }
+
+// NativePlatform names this machine's platform as recipes and their inputs
+// compare it. On Arm it leaves out the default variant v8, which a Dockerfile
+// may write or not.
+func NativePlatform() string { return formatPlatform(platforms.DefaultSpec()) }
+
+func formatPlatform(p ocispec.Platform) string { return platforms.Format(platforms.Normalize(p)) }
 
 func CanonicalReference(ref string) (string, error) {
 	n, err := reference.ParseNormalizedNamed(ref)
@@ -48,12 +59,15 @@ func DockerfileImages(r Recipe) ([]ImageInput, error) {
 	}
 	target := r.Platform
 	if target == "" {
-		target = platforms.Format(platforms.DefaultSpec())
+		target = NativePlatform()
 	}
 	p, err := platforms.Parse(target)
 	if err != nil {
 		return nil, err
 	}
+	// BuildKit sets the platform arguments from the normalized form as well.
+	p = platforms.Normalize(p)
+	target = platforms.Format(p)
 	env := map[string]string{"BUILDPLATFORM": target, "TARGETPLATFORM": target, "BUILDOS": p.OS, "TARGETOS": p.OS, "BUILDARCH": p.Architecture, "TARGETARCH": p.Architecture, "BUILDVARIANT": p.Variant, "TARGETVARIANT": p.Variant}
 	lex := shell.NewLex(parsed.EscapeToken)
 	expand := func(word string) (string, error) {
@@ -105,7 +119,7 @@ func DockerfileImages(r Recipe) ([]ImageInput, error) {
 		if err != nil {
 			return err
 		}
-		platform = platforms.Format(parsed)
+		platform = formatPlatform(parsed)
 		inputs[ref+"\x00"+platform] = ImageInput{Reference: ref, Source: ref, Platform: platform}
 		return nil
 	}
@@ -121,7 +135,7 @@ func DockerfileImages(r Recipe) ([]ImageInput, error) {
 		frontend, found = fields[0], true
 	}
 	if found {
-		if err := add(frontend, platforms.Format(platforms.DefaultSpec()), false); err != nil {
+		if err := add(frontend, NativePlatform(), false); err != nil {
 			return nil, err
 		}
 	}

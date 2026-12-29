@@ -87,13 +87,13 @@ Lima behavior. [5](#source-5) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Preparation driver](../../cmd/yoloctl/controller_images.go#L216) — `imageWarmState.prepare`, `warmBoxBeforeEffects`, `warmingPath`.
+1. <a id="source-1"></a> [Preparation driver](../../cmd/yoloctl/controller_images.go#L229) — `imageWarmState.prepare`, `warmBoxBeforeEffects`, `warmingPath`.
 2. <a id="source-2"></a> [Request transport](../../internal/controller/server.go#L892-L1021) — `ServeConn` image request callback, private `preparing` action (`log` frame sender), acquire callback and `prepared` drain. The final progress drain is at L1097–L1098.
 3. <a id="source-3"></a> [Solve steps](../../internal/controller/image_solve_progress.go#L1) — `solveImageWithProgress`, `solveSteps.apply`, `detailLines`, `finish`.
 4. <a id="source-4"></a> [Bounded fanout](../../internal/controller/image_progress.go#L1) — `imageProgress.fromJob`/`pushLocked`/`resyncOne`/`next`/`run`, `encodeReplay`, `imageBuildLog.Logger`/`publish`/`replayLocked`/`subscribe`.
 5. <a id="source-5"></a> [Progress regressions](../../internal/controller/image_progress_test.go#L1) — scheduler/fanout/steps and wire fixtures.
 6. <a id="source-6"></a> [Preparation regressions](../../cmd/yoloctl/controller_images_test.go#L1) — initial resolution notice and manual/base preparation.
-7. <a id="source-7"></a> [Native backend](../../internal/controller/image_backend.go#L246) — `Build`, `classifyImageSolveError`.
+7. <a id="source-7"></a> [Native backend](../../internal/controller/image_backend.go#L261) — `Build`, `classifyImageSolveError`.
 8. <a id="source-8"></a> [Jobs](../../internal/controller/image_jobs.go#L221) — `acquireWithProgress`, `run` (starts the job step), `endSteps` (finishes it with the result), unchanged `leave` and `abandonLocked`.
 9. <a id="source-9"></a> [View regression](../../cmd/yoloctl/controller_view_prepare_test.go#L1) — inherited view and queued input across preparation.
 10. <a id="source-10"></a> [Interactive client](../../cmd/yoloctl/controller_client.go#L453-L717) — `callControllerTerminal`, `callOnTerminal`, raw mode, stderr adapter, Logger routing and unmodified view/stdout routing.

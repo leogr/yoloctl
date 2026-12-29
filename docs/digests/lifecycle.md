@@ -199,7 +199,7 @@ physical power loss.
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L237-L286) — `Diff`; `recreateCauses` at L354-L442.
-2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L82-L250) — `Inspect` and `liveWorkdirMount`, lines 76–229.
+2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L82-L266) — `Inspect` and `liveWorkdirMount`.
 3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L297) — managed session cleanup.
 4. <a id="source-4"></a> [internal/agentbox/readiness.go](../../internal/agentbox/readiness.go#L24-L62) — `WaitForSandboxSocket`: SSH readiness and container exit probe, space controller only; verified at `e4aeb915` and accompanying changes.
 5. <a id="source-5"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native setup locks and streaming release.
@@ -221,7 +221,7 @@ physical power loss.
 20. <a id="source-20"></a> [cmd/yoloctl/agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L52-L192) — `newAgentboxDestroyCmd` checks the inventory and the removal result before data and declaration cleanup; `cmd/yoloctl/agentbox.go:3234–3246`, `removeAgentboxConfig`; `cmd/yoloctl/agentbox_destroy_manifest_test.go:15`, `TestDestroyReportsManifestRemovalFailure`; `TestDestroyRemovesAnUnreadableBoxWithoutAContainer`.
 21. <a id="source-21"></a> [cmd/yoloctl/agentbox_test.go](../../cmd/yoloctl/agentbox_test.go#L30) — `TestAgentboxDestroyUncertainRuntimePreservesDeclaration`: inventory failures, force/keep-manifest combinations.
 22. <a id="source-22"></a> [Inspector regressions](../../internal/agentbox/live_inspect_test.go#L21) — convergence, drift and refusal.
-23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L762-L895) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;
+23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L738-L879) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
 24. <a id="source-24"></a> [nerdctl v2.4.5](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L99) — `ReconcileForStart`, `CheckStart`, shared planning.
@@ -248,8 +248,8 @@ physical power loss.
 40. <a id="source-40"></a> [Helper exit code](../../helpers/openshell-go/_src/internal/openshell/runtime_manifest_linux.go#L19-L34) — `projectedRuntimeResult`.
 41. <a id="source-41"></a> [Generation status](../../helpers/openshell-go/_src/internal/openshell/runtime_status_linux.go#L81-L114) — child wait results and the retained observation.
 42. <a id="source-42"></a> [Busy unmount mark](../../internal/openshell/namespace_retire_linux.go#L421-L428) — `markStoppedRunMountBusy` at both unmounts of `preparePinRetirementWith` (L543, L563); `StoppedRunMountBusy` in effects.go; controller_shutdown_test.go `TestSpaceShutdownCountsOnlyABusyNamespaceUnmountAsStopped`. The failure returns before `completeNativeStopEndpoint` (internal/agentbox/openshell_stop.go) and the session-state step of `completeNativeCallerStop`; the next same-boot retirement resumes after its own Stop in namespace_recovery_linux.go `runPinRecovery`, and a different boot leaves the old kernel identities alone (namespace_stop_linux.go `runStalePinStop`).
-43. <a id="source-43"></a> [Inspect records](../../internal/container/container.go#L1003-L1029) — tmpfs `DetailMount` built from the `inspectBind` record and its `Type`; `recordedTmpfsSize` at L914.
-44. <a id="source-44"></a> [Observation and comparison](../../internal/agentbox/live.go#L170-L178) — inspector tmpfs case; `verifyPreparedMounts` at L538; `extraMountsRecreateReason` in diff.go compares with `SameMount`.
+43. <a id="source-43"></a> [Inspect records](../../internal/container/container.go#L893-L919) — tmpfs `DetailMount` built from the `inspectBind` record and its `Type`; `recordedTmpfsSize` at L830.
+44. <a id="source-44"></a> [Observation and comparison](../../internal/agentbox/live.go#L169-L175) — inspector tmpfs case; `verifyPreparedMounts` at L525; `extraMountsRecreateReason` in diff.go compares with `SameMount`.
 
 45. <a id="source-45"></a> [Requested changes](../../internal/agentbox/change.go#L171-L195) — `PlanChange`, `TeamModeChange`.
     [Role installation deferral](../../cmd/yoloctl/agentbox_reconcile.go#L1140-L1152), [role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1224-L1242).
@@ -260,7 +260,7 @@ physical power loss.
 50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1362-L1382) — `applySetOptions`.
 
 51. <a id="source-51"></a> [Team apply failure](../../cmd/yoloctl/chat_team_membership.go#L443-L483) — `warnRetainedTeamPermissions`, `teamAllocationFailure`; caller `applyBoxChange` records the successful enrollment hook and allocation.
-52. <a id="source-52"></a> [Named lookup](../../internal/container/container.go#L662-L675) — `Client.Remove` calls `ResolveContainerID` in target.go L26–41.
+52. <a id="source-52"></a> [Named lookup](../../internal/container/container.go#L552-L565) — `Client.Remove` calls `ResolveContainerID` in target.go L26–41.
 53. <a id="source-53"></a> [Absence check](../../cmd/yoloctl/box_missing.go#L80-L91) — `containerAbsenceProven` accepts named absence or the selector's typed prefix-only result. `TestBoxDestroyNeedsProofOfContainerAbsence` in agentbox_destroy_failure_test.go covers both.
 54. <a id="source-54"></a> [Managed replacement order](../../cmd/yoloctl/managed_applier.go#L236-L264) — `managedApplier.Recreate`.
 55. <a id="source-55"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L55-L118) — `PreflightRecreate`, `validateReplacementProjectionMounts`; `addBoxSkillMounts` in skills.go and `validateObservationMountTargets` in observe.go; `TestReplacementPreflightRejectsProjectedMountOverlaps`.

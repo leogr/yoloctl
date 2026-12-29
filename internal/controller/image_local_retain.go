@@ -11,6 +11,7 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/containerd/platforms"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	digest "github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
@@ -20,7 +21,8 @@ const localImageGraphLimit = 16 << 10
 
 // ResolveLocal reads only the selected system-containerd namespace. A missing
 // source image retains its typed NotFound; missing content in an existing image
-// is a validation error, never permission to repair it through a registry.
+// is a validation error, never permission to repair it through a registry. An
+// incomplete image of ours counts as missing: its recipe builds it again.
 func (b *NativeImageBackend) ResolveLocal(ctx context.Context, ref string) (imagejob.LocalTarget, string, error) {
 	if b == nil || b.Containerd == nil {
 		return imagejob.LocalTarget{}, "", errors.New("local image resolution requires containerd")
@@ -39,6 +41,9 @@ func (b *NativeImageBackend) ResolveLocal(ctx context.Context, ref string) (imag
 	}
 	platform, _, err := b.localNativeImageGraph(ctx, image.Target)
 	if err != nil {
+		if imagename.Reserved(name) {
+			return imagejob.LocalTarget{}, "", err
+		}
 		return imagejob.LocalTarget{}, "", localImageContentError(err)
 	}
 	return localImageTarget(image.Target), platform, nil
@@ -67,13 +72,13 @@ func (b *NativeImageBackend) localRetain(ctx context.Context, r ImageRecipe, p I
 	if b == nil || b.Containerd == nil {
 		return PinnedImage{}, errors.New("local image retention requires containerd")
 	}
-	native := platforms.Format(platforms.Normalize(platforms.DefaultSpec()))
+	native := imagejob.NativePlatform()
 	if r.Platform != native {
 		return PinnedImage{}, errors.New("local image retention requires the native platform")
 	}
 	private, err := canonicalImage(p.PreparedRef)
 	id, owned := ownedAttemptName(private)
-	if err != nil || !owned || id != p.JobID || p.PrivateVersion != 1 || p.PreparedRef != "yoloctl/prepared/"+p.JobID || p.SolveRef != p.JobID {
+	if err != nil || !owned || id != p.JobID || p.PrivateVersion != 1 || p.PreparedRef != imagename.Prepared(p.JobID) || p.SolveRef != p.JobID {
 		return PinnedImage{}, errors.New("local image retention requires its original private job identity")
 	}
 	ctx = imageContext(ctx)

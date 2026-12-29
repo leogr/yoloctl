@@ -243,9 +243,6 @@ func TestImagePrepareDeferredGate(t *testing.T) {
 				f.localErr = refused
 			}
 			basePresent := false
-			originalBasePresent := preparedBasePresent
-			t.Cleanup(func() { preparedBasePresent = originalBasePresent })
-			preparedBasePresent = func(context.Context, string) (bool, error) { return basePresent, nil }
 			var cfg *agentbox.Config
 			if tc.box != "" {
 				base := tc.image
@@ -297,6 +294,10 @@ func TestImagePrepareDeferredGate(t *testing.T) {
 			}
 			f.state.call = func(ctx context.Context, r controller.ImageRequest) (controller.ImageReply, error) {
 				f.executing = spaceOperationHeld(ctx)
+				if basePresent && r.Action == "resolve-local" && r.Reference == agentboximage.RefAgentbox {
+					target := f.target
+					return controller.ImageReply{LocalTarget: &target, Digest: target.Digest, Platform: f.platform}, nil
+				}
 				switch r.Action {
 				case "check-desired":
 					if !f.executing || gates != 0 {

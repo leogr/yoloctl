@@ -66,7 +66,7 @@ func TestNativeChatPrewarmRetainsCachedImageBeforeApply(t *testing.T) {
 			}
 		}
 	}
-	if nativeCreationImagePreparation(defaultCreationContext(t.Context(), &agentbox.Config{Privileged: true})) {
-		t.Fatal("privileged chat path changed")
+	if !nativeCreationImagePreparation(defaultCreationContext(t.Context(), &agentbox.Config{Privileged: true})) {
+		t.Fatal("a new privileged container does not retain its image")
 	}
 }

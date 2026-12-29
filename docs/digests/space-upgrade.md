@@ -106,7 +106,8 @@ build, an unreadable declaration and another box with the member's name.
 into schema 2, dropping unknown settings and unknown explicit feature
 names after a successful catalog read. A declaration still in schema 1 that
 names `yolo.chat.skill` gets `yolo.team` in the same write, after any way to this
-build; one in schema 2 never does. The reserved server
+build; one in schema 2 never does. The base image's earlier name is stored as
+the current one, without a line of its own. The reserved server
 is left to its existing move. One locked, strictly validated write per
 changed box publishes the result and reports the box and changed feature names.
 Ordinary reads and imports remain strict. A failed validation retains the
@@ -376,7 +377,7 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 24. <a id="source-24"></a> [Runtime recreation advice](../../cmd/yoloctl/session_remedy.go#L193-L272) — `collectBoxDriftView` carries a verified older runtime record into the existing recreate action.
 25. <a id="source-25"></a> [Retained boot](../../cmd/yoloctl/space_upgrade_retained.go#L50-L162) — `prepareRetainedUpgradeVM`, `deployRetainedUpgradeController`; `retainedCompanionDiffers` with `TestSpaceUpgradeNamesTheWayOutOfAnEarlierInterruption`.
 26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L185-L208) — `hostControllerLifecycle`. Its Lima chat retirement refusal at L322–337 calls `limaChatRetirementError` (`cmd/yoloctl/chat_lima_replacement.go:L66-L72`), covered by `TestLimaChatRetirementRemedy`.
-27. <a id="source-27"></a> [Deferred outcome](../../cmd/yoloctl/cli_logging.go#L150-L179) — `cliOperation`.
+27. <a id="source-27"></a> [Deferred outcome](../../cmd/yoloctl/cli_logging.go#L141-L170) — `cliOperation`.
 28. <a id="source-28"></a> [Diagnostic rule](../../cmd/yoloctl/controller_lima_stderr.go#L43-L50) — `withSpaceUpgradeDiagnostics`.
 29. <a id="source-29"></a> [Lima pipe](../../internal/lima/stderr.go#L129-L163) — `AttachFilteredStderrContext`, `AttachDiagnosticStderr`.
 30. <a id="source-30"></a> [Connection recovery](../../cmd/yoloctl/space_upgrade_retained.go#L221-L284) — `spaceUpgradeRequestError`, `spaceUpgradeConnectionError`, `observeSpaceUpgradeFailure`.
@@ -388,7 +389,7 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L131-L147) — also sent without a previous holder.
     [`upgradeRecreateRequest`](../../cmd/yoloctl/space_upgrade_target.go#L103-L114) requests the report for running agent targets.
 37. <a id="source-37"></a> [Create-only finish](../../internal/agentbox/openshell_create_transaction.go#L178-L189) — preparation and inactive verification,
-    with the [inactive check](../../internal/agentbox/openshell_create_linux.go#L400-L412), [shared predicate](../../internal/agentbox/stopped_creation.go#L24-L32) and [privileged creator](../../internal/agentbox/live.go#L502-L522).
+    with the [inactive check](../../internal/agentbox/openshell_create_linux.go#L400-L412), [shared predicate](../../internal/agentbox/stopped_creation.go#L24-L32) and [privileged creator](../../internal/agentbox/live.go#L488-L509).
 38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L15-L128) — `checkSpaceUpgradeChatRoom` (the move reason and applicable VM remedy), `keptSpaceUpgrade` and `chatUploadsVMSentence`.
 39. <a id="source-39"></a> [Chat room decision tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L42-L296) — predecessor, matched pair, failed read, exact VM remedies on decline, EOF, no terminal and comparison failure (cause visible once at normal, quiet and error levels), and `TestSpaceUpgradeRetainedRC5BoxReachesVMReplacement`.
 40. <a id="source-40"></a> [Folder preservation](../../internal/managedchat/participant_folders_move.go#L19) — `PreviewParticipantFolderMoves`, `CheckParticipantFolderMoves`, `PreserveParticipantFolders` and `VerifyLegacyFolderMoves`. `internal/boxdata/preserve_linux.go` moves to the approved sibling without replacing it. Verified against `e1b039dc` and accompanying changes.
@@ -402,7 +403,7 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 47. <a id="source-47"></a> [Move result](../../cmd/yoloctl/chat_access_upgrade.go#L100-L172) — `upgradeManagedChat` returns `ServiceMoved` or `Reservation` from `migrateChatRoom`; `finishSpaceUpgrade` in space_upgrade.go prints the notices.
 
 48. <a id="source-48"></a> [Source selection](../../cmd/yoloctl/space_upgrade_declarations.go#L29-L91) — `observeSource`, `bindUpgradeSelection`; `TestSpaceUpgradeGoesOnWithoutTheEarlierProgramsAnswer`. installed handshake and private inspector in space_upgrade_chat_inventory.go (`cmd/yoloctl/space_upgrade_chat_inventory.go:L112-L165`).
-49. <a id="source-49"></a> [Typed upgrade projection](../../internal/agentbox/upgrade.go#L53-L156) — `ProjectUpgradeManifest`, `LoadUpgradeView`; `TestEveryWayToThisBuildEndsWithTheSameBoxes`.
+49. <a id="source-49"></a> [Typed upgrade projection](../../internal/agentbox/upgrade.go#L53-L163) — `ProjectUpgradeManifest`, `LoadUpgradeView`; `TestEveryWayToThisBuildEndsWithTheSameBoxes`.
     [Trigger action projection](../../internal/trigger/trigger.go#L283-L357) — `ProjectUpgradeManifestTriggers` through `projectUpgradeInputs`.
 50. <a id="source-50"></a> [Declaration worker and publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L47-L249) — `runControllerDeclarationUpgrade`, `upgradeOneDeclaration`, `publishUpgradedDeclaration`. corrective host editor (`cmd/yoloctl/controller_declarations_repair.go:L21`).
 51. <a id="source-51"></a> [Participant preview](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L320-L473) — `readRetainedChatSnapshot`, `collectRetainedChatInventoryWithRetirements`. kept-target check (`cmd/yoloctl/space_chat_data_upgrade.go:L108-L140`), proof and strict conversion (`cmd/yoloctl/controller_chat_data_upgrade.go:L59-L173, L233-L311`). `TestRetainedUpgradeFrozenCodexParticipants`.

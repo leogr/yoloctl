@@ -3,10 +3,12 @@ package controller
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/distribution/reference"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/moby/buildkit/frontend/dockerfile/instructions"
 	"github.com/moby/buildkit/frontend/dockerfile/parser"
 	spb "github.com/moby/buildkit/sourcepolicy/pb"
@@ -30,11 +32,11 @@ func dockerfileStageContexts(dockerfile []byte) (map[string]bool, error) {
 		if stage.Name == "" {
 			continue
 		}
-		named, err := reference.ParseNormalizedNamed(strings.ToLower(stage.Name))
+		name, err := contextName(strings.ToLower(stage.Name))
 		if err != nil {
 			return nil, err
 		}
-		contexts[strings.TrimSuffix(reference.FamiliarString(named), ":latest")] = true
+		contexts[name] = true
 	}
 	return contexts, nil
 }
@@ -69,6 +71,14 @@ func imageSourcePolicy(r ImageRecipe) (*spb.Policy, error) {
 		}
 		if err := digest.Digest(input.Digest).Validate(); err != nil {
 			return nil, err
+		}
+		if imagename.Reserved(input.Reference) {
+			// Only the build's own input store supplies one of our images. No
+			// rule admits it, so BuildKit can never look its name up.
+			if !input.Retained {
+				return nil, fmt.Errorf("image %s is not retained for its build", input.Reference)
+			}
+			continue
 		}
 		locator := input.Source
 		if locator == "" {

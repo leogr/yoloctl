@@ -92,10 +92,10 @@ func imageGCFixture() *gcFixture {
 		id := "sha256:" + strings.Repeat(string(rune('a'+n)), 64)
 		ref := agentboximage.ComposedImageRepo + ":" + tag
 		f.images = append(f.images, container.Image{Repository: agentboximage.ComposedImageRepo, Tag: tag, ID: id})
-		d := container.ImageDetails{ID: id, RepoTags: []string{"docker.io/" + ref}}
+		d := container.ImageDetails{ID: id, RepoTags: []string{ref}}
 		d.RootFS.Type = "layers"
 		d.RootFS.Layers = []string{id} // distinct unpacked roots, one layer each
-		d.RepoDigests = []string{"docker.io/" + agentboximage.ComposedImageRepo + "@sha256:" + strings.Repeat(string(rune('1'+n)), 64)}
+		d.RepoDigests = []string{agentboximage.ComposedImageRepo + "@sha256:" + strings.Repeat(string(rune('1'+n)), 64)}
 		if tag != "foreign" {
 			d.Config.Labels = map[string]string{"yoloctl.kind": "composed"}
 		}
@@ -111,7 +111,7 @@ func imageGCFixture() *gcFixture {
 
 func TestImagePruneUsesActualStoppedContainersAndDesiredBases(t *testing.T) {
 	f := imageGCFixture()
-	refs := []string{"docker.io/" + agentboximage.ComposedImageRepo + ":desired", agentboximage.ComposedImageRepo + ":base"}
+	refs := []string{agentboximage.ComposedImageRepo + ":desired", agentboximage.ComposedImageRepo + ":base"}
 	want := []string{agentboximage.ComposedImageRepo + ":obsolete"}
 	var out bytes.Buffer
 	if n, err := collectImages(t.Context(), f, refs, &out, true, slog.LevelInfo); err != nil || n != 0 || len(f.removed) != 0 || !strings.Contains(out.String(), "No images removed") {

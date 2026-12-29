@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/ocifeature"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
@@ -84,7 +85,6 @@ func runImagePrune(ctx context.Context, out io.Writer, spaceName string, dryRun 
 // features, so refreshing the base does not update them; use `box reconcile
 // --rebuild` for a fresh feature build or `agent update` for an in-place
 // update in running boxes.
-// EnsureImage with Force=true reruns installers while retaining downloads.
 func newImageRefreshCmd() *cobra.Command {
 	var spaceName string
 	cmd := &cobra.Command{
@@ -113,23 +113,13 @@ composed image on the refreshed base and recreate it.`,
 			if err := ensureSpaceRunning(cmd.Context(), spaceName); err != nil {
 				return fmt.Errorf("ensure space %s: %w", spaceName, err)
 			}
-			c := container.New(spaceName)
-			notice := cliNoticeSink(cmd.ErrOrStderr())
-			ref := agentboximage.RefAgentbox
-			cliInfo(logging.Builder, "Refreshing %s", ref)
-			if cmd.Context().Value(warmKey{}) != nil {
-				prep, err := agentboximage.PrepareManagedBase(true)
-				if err != nil {
-					return err
-				}
-				if _, err := warmManualImage(cmd.Context(), prep); err != nil {
-					return err
-				}
-			} else if err := agentboximage.EnsureImage(cmd.Context(), c, ref, agentboximage.Options{
-				Force:  true,
-				Notice: notice,
-			}); err != nil {
-				return fmt.Errorf("refresh %s: %w", ref, err)
+			cliInfo(logging.Builder, "Refreshing %s", agentboximage.RefAgentbox)
+			prep, err := agentboximage.PrepareManagedBase(true)
+			if err != nil {
+				return err
+			}
+			if err := warmManualImage(cmd.Context(), prep); err != nil {
+				return err
 			}
 			cliNotice(logging.Builder,
 				"Existing boxes and composed images keep the previous base. "+
@@ -160,9 +150,9 @@ prefixed with the SPACE whose VM holds it. Each space is a separate VM
 with its own cache, so the listing is scoped to one space by default
 (the resolved --space / context pin / "default").
 
-By default the listing is filtered to yoloctl/* references (the plain yoloctl
-base, feature-composed images, and user-built yoloctl tags). Pass --all to
-also include non-yoloctl
+By default the listing is filtered to localhost/yoloctl/* (the plain yoloctl
+base and feature-composed images) and yoloctl/* (images of earlier versions and
+your own yoloctl tags). Pass --all to also include non-yoloctl
 images — arbitrary upstream bases pulled as FROM parents, image pull
 results, and custom --image refs (useful when debugging VM disk usage).
 
@@ -171,9 +161,9 @@ Pass --all-spaces to aggregate every space's cache into one listing
 command warns about it, shows the images of the running spaces and exits with an error.
 --all-spaces is mutually exclusive with --space.
 
-  yoloctl image list                       # yoloctl/* in the current space
+  yoloctl image list                       # yoloctl images in the current space
   yoloctl image list --all                 # + non-yoloctl images
-  yoloctl image list --all-spaces          # yoloctl/* across every space
+  yoloctl image list --all-spaces          # yoloctl images across every space
   yoloctl image list --all --all-spaces    # everything, everywhere
   yoloctl image list --json                # machine-readable output`,
 		Args: cobra.NoArgs,
@@ -181,7 +171,7 @@ command warns about it, shows the images of the running spaces and exits with an
 			if allSpaces && flagChanged(cmd, "space") {
 				return asUserError(errors.New("--space and --all-spaces are mutually exclusive"))
 			}
-			filter := "yoloctl/*"
+			filter := imagename.ListFilter
 			if showAll {
 				filter = ""
 			}
@@ -264,7 +254,7 @@ func newImagePullCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pull REF",
 		Short: "Pull a container image into a space",
-		Long: `Wraps ` + "`sudo nerdctl pull <ref>`" + ` inside the space VM. Egress goes
+		Long: `Pulls REF into the space VM's image cache. Egress goes
 through the VM's normal network — NOT through the openshell-sandbox
 L7 proxy, which only applies inside box containers. Useful for
 prefetching a base image before creating boxes from it.
@@ -280,11 +270,11 @@ prefetching a base image before creating boxes from it.
 			if ref == "" {
 				return asUserError(errors.New("REF must not be empty"))
 			}
-			prep := agentboximage.PreparedContext{DesiredRef: ref, BaseRef: ref, Recipe: imagejob.Recipe{Builder: "pull/1", Dockerfile: []byte("FROM " + ref)}}
-			if handled, err := warmManualImage(cmd.Context(), prep); handled {
+			if err := refuseOwnImagePull(ref, spaceName); err != nil {
 				return err
 			}
-			return container.New(spaceName).ImagePull(cmd.Context(), ref)
+			prep := agentboximage.PreparedContext{DesiredRef: ref, BaseRef: ref, Recipe: imagejob.Recipe{Builder: "pull/1", Dockerfile: []byte("FROM " + ref)}}
+			return warmManualImage(cmd.Context(), prep)
 		},
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space whose image cache to pull into")
@@ -378,12 +368,15 @@ space's VM under --tag. Point a box at the result with --image REF.
 
 With --dry-run, the generated Dockerfile is printed and no build runs.
 
-  yoloctl image build --tag yoloctl/myrepo:base --features claude,go,github
+  yoloctl image build --tag localhost/myrepo:base --features claude,go,github
   yoloctl image build --tag local/exp:base --features codex --dry-run`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if tag == "" {
 				return asUserError(errors.New("--tag REF is required"))
+			}
+			if err := refuseOwnImageTag(tag); err != nil {
+				return err
 			}
 			featureNames = append(featureNames, extraFeatures...)
 			if len(featureNames) == 0 {
@@ -401,6 +394,7 @@ With --dry-run, the generated Dockerfile is printed and no build runs.
 				return err
 			}
 			noticeIgnoredRuntime(plan.Ignored)
+			baseImage = imagename.Current(baseImage)
 			dockerfile, err := features.GenerateDockerfile(baseImage, featureNames, plan)
 			if err != nil {
 				return err
@@ -416,7 +410,8 @@ With --dry-run, the generated Dockerfile is printed and no build runs.
 			if err != nil {
 				return err
 			}
-			return buildImageInVM(cmd.Context(), spaceName, tag, baseImage, dockerfile, files, installer)
+			// installer is a digest: the controller supplies those bytes itself.
+			return warmManualImage(cmd.Context(), agentboximage.PreparedContext{DesiredRef: tag, BaseRef: baseImage, Recipe: imagejob.Recipe{Builder: "manual/1", Dockerfile: []byte(dockerfile), Files: files, NativeReleaseInstaller: installer}})
 		},
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space to build the image in")
@@ -427,34 +422,6 @@ With --dry-run, the generated Dockerfile is printed and no build runs.
 	cmd.Flags().StringVar(&baseImage, "base", defaultAgentboxImage, "Base image to FROM")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Print the generated Dockerfile instead of building")
 	return cmd
-}
-
-// buildImageInVM builds tag in env VM with the supplied Dockerfile.
-// Wraps the single-file Dockerfile in a tar and delegates the
-// VM-side "stage temp dir + extract + nerdctl build" dance to
-// container.Client.Build, which is shared with the on-demand image
-// builder in internal/agentboximage.
-// installer is the digest of the native release installer the Dockerfile
-// needs, or empty: the controller supplies those bytes to a prepared recipe,
-// and the local context tar below carries them.
-func buildImageInVM(ctx context.Context, env, tag, baseImage, dockerfile string, files map[string][]byte, installer string) error {
-	prep := agentboximage.PreparedContext{DesiredRef: tag, BaseRef: baseImage, Recipe: imagejob.Recipe{Builder: "manual/1", Dockerfile: []byte(dockerfile), Files: files, NativeReleaseInstaller: installer}}
-	if handled, err := warmManualImage(ctx, prep); handled {
-		return err
-	}
-	entries, err := agentboximage.WithNativeReleaseInstaller(files, installer)
-	if err != nil {
-		return err
-	}
-	tarBuf, err := agentboximage.TarDockerfile(dockerfile, entries)
-	if err != nil {
-		return err
-	}
-	return container.New(env).Build(ctx, container.BuildOptions{
-		Tag:         tag,
-		InputImages: []string{baseImage},
-		ContextTar:  tarBuf,
-	})
 }
 
 func newImagePrepareCmd() *cobra.Command {

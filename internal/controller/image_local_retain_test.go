@@ -19,6 +19,7 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/containerd/platforms"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/moby/buildkit/util/contentutil"
 	digest "github.com/opencontainers/go-digest"
 	"github.com/opencontainers/image-spec/specs-go"
@@ -286,7 +287,7 @@ func newLocalRetainPlatformFixture(t *testing.T, index, wrongPlatform bool, nati
 	t.Cleanup(b.Close)
 	id := strings.Repeat("a", 64)
 	return localRetainFixture{backend: b, images: i, leases: l, content: c, target: target, config: config, layer: layer,
-		phase: ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: "yoloctl/prepared/" + id, SolveRef: id}}
+		phase: ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: imagename.Prepared(id), SolveRef: id}}
 }
 
 func (f localRetainFixture) recipe(t *testing.T) ImageRecipe {

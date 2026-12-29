@@ -1,7 +1,7 @@
 # Pi's tools run inside OpenShell; Pi has no per-tool approval mode to disable.
 name: pi
 adapter: pi
-image: yoloctl/agentbox:ubuntu-24.04
+image: localhost/yoloctl/agentbox:ubuntu-24.04
 command: pi
 npm_package: "@earendil-works/pi-coding-agent"
 # Persist the whole .pi tree. Keeping this root also makes native import find

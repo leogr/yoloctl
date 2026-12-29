@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	digest "github.com/opencontainers/go-digest"
@@ -66,7 +67,7 @@ func (p ImagePhase) validate(r Receipt) error {
 	if !p.AbandonedAt.IsZero() && r.Completion == nil && (!p.Residual || !p.OrphanRecorded) {
 		return errors.New("abandoned image lacks its durable orphan fact")
 	}
-	if r.ProofVersion != 2 || r.Method != "image.job" || p.JobID != r.ID || p.SolveRef != p.JobID || p.PreparedRef != "yoloctl/prepared/"+p.JobID || p.Incarnation == "" {
+	if r.ProofVersion != 2 || r.Method != "image.job" || p.JobID != r.ID || p.SolveRef != p.JobID || !imagename.IsPrepared(p.PreparedRef, p.JobID) || p.Incarnation == "" {
 		return errors.New("invalid image-phase identity")
 	}
 	for _, value := range []string{p.StableInput, p.Attempt} {
@@ -249,7 +250,7 @@ func (m *ImageJobs) acquireWithProgress(ctx context.Context, recipe ImageRecipe,
 			attempt = hex.EncodeToString(h.Sum(nil))
 		}
 		jobCtx, cancel := context.WithCancel(m.ctx)
-		job = &imageJob{owner: owner, ownerCtx: ctx, progress: progress, phase: ImagePhase{PrivateVersion: 1, JobID: id, StableInput: stable, Attempt: attempt, SolveRef: id, Incarnation: m.incarnation, PreparedRef: "yoloctl/prepared/" + id}, recipe: imagejob.Copy(recipe), ctx: jobCtx, cancel: cancel, done: make(chan struct{}), image: output.imageLabel()}
+		job = &imageJob{owner: owner, ownerCtx: ctx, progress: progress, phase: ImagePhase{PrivateVersion: 1, JobID: id, StableInput: stable, Attempt: attempt, SolveRef: id, Incarnation: m.incarnation, PreparedRef: imagename.Prepared(id)}, recipe: imagejob.Copy(recipe), ctx: jobCtx, cancel: cancel, done: make(chan struct{}), image: output.imageLabel()}
 		m.jobs[id] = job
 		go m.run(job)
 	}

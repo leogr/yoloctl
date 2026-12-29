@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/resources"
@@ -20,7 +21,7 @@ import (
 // Only the VM subprocess is substituted. Like a controller worker, stdout is
 // the structured response, while nerdctl emits IDs/names and build progress.
 func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
-	for _, action := range []string{"create", "start-legacy", "recreate-member", "build", "storage-cleanup"} {
+	for _, action := range []string{"create", "start-legacy", "recreate-member", "storage-cleanup"} {
 		t.Run(action, func(t *testing.T) {
 			cfg, callsPath := chatOutputFixture(t, action)
 			response, err := os.CreateTemp(t.TempDir(), "response")
@@ -36,12 +37,15 @@ func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = notice.Close() })
 			c := newChatRuntimeClient(cfg.Space, notice)
+			ctx := agentboximage.WithPreparedImage(t.Context(), func(context.Context, agentboximage.PreparedContext) (agentboximage.RuntimeImage, bool, error) {
+				return agentboximage.RuntimeImage{Reference: "sha256:" + strings.Repeat("a", 64)}, true, nil
+			})
 			switch action {
 			case "create":
 				var policy []byte
 				policy, err = agentbox.ComposePolicy(cfg)
 				if err == nil {
-					err = newManagedLiveApplier(c, notice).Create(t.Context(), cfg, policy)
+					err = newManagedLiveApplier(c, notice).Create(ctx, cfg, policy)
 				}
 			case "start-legacy":
 				// A stopped pre-native box is never started: the real native
@@ -52,7 +56,7 @@ func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
 				var policy []byte
 				policy, err = agentbox.ComposePolicy(cfg)
 				if err == nil {
-					err = newManagedLiveApplier(c, notice).Recreate(t.Context(), cfg, policy)
+					err = newManagedLiveApplier(c, notice).Recreate(ctx, cfg, policy)
 				}
 			case "storage-cleanup":
 				var removed int
@@ -60,8 +64,6 @@ func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
 				if err == nil && removed != 1 {
 					t.Fatalf("expected one obsolete image removal, got %d", removed)
 				}
-			case "build":
-				err = c.Build(t.Context(), container.BuildOptions{Tag: "fixture:1", ContextTar: strings.NewReader("")})
 			}
 			var legacy *agentbox.LegacyRuntimeError
 			if (err != nil) != (action == "start-legacy") || action == "start-legacy" && !errors.As(err, &legacy) {
@@ -89,9 +91,9 @@ func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 			// stderr diagnostics stay; nerdctl's stdout ID/name echo is not
-			// shown, while build output is.
+			// shown.
 			// A refused legacy start runs no engine command and emits nothing.
-			if (action != "start-legacy") != strings.Contains(string(diagnostics), "fixture stderr") || strings.Contains(string(diagnostics), "fixture stdout") != (action == "build") {
+			if (action != "start-legacy") != strings.Contains(string(diagnostics), "fixture stderr") || strings.Contains(string(diagnostics), "fixture stdout") {
 				t.Errorf("lifecycle diagnostics changed: %q", diagnostics)
 			}
 			calls, err := os.ReadFile(callsPath)
@@ -104,7 +106,6 @@ func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
 			want := map[string][]string{
 				"create":          {"nerdctl --cgroup-manager systemd run"},
 				"recreate-member": {"nerdctl stop --time 30 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "nerdctl rm ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "nerdctl --cgroup-manager systemd run"},
-				"build":           {"nerdctl build -t fixture:1"},
 				"storage-cleanup": {"nerdctl rmi yoloctl/agentbox-composed:obsolete"},
 			}[action]
 			for _, command := range want {
@@ -145,8 +146,8 @@ case "$*" in
   *'cat /sys/fs/cgroup/'*) printf '%d\nmax\n0\nMemTotal: 4194304 kB\nMemAvailable: 100 kB\n' ;;
   *'sudo cat'*) cat "$START_TEST_FIXTURE/policy.yaml" ;;
   *'binary=/opt/openshell/bin/openshell-sandbox'*'sha256sum --check --status'*) exit 0 ;;
-  *'nerdctl --cgroup-manager systemd run'*|*'nerdctl start ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*|*'nerdctl stop --time 30 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*|*'nerdctl rm ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*|*'nerdctl build -t fixture:1'*' .'|*'nerdctl rmi yoloctl/agentbox-composed:obsolete'*)
-    printf 'fixture stdout: container ID/name or build progress\n'
+  *'nerdctl --cgroup-manager systemd run'*|*'nerdctl start ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*|*'nerdctl stop --time 30 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*|*'nerdctl rm ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*|*'nerdctl rmi yoloctl/agentbox-composed:obsolete'*)
+    printf 'fixture stdout: container ID/name\n'
     printf 'fixture stderr: progress\n' >&2
     test "$CHAT_TEST_ACTION" != start-failure ;;
   *'sudo tee '*) cat >/dev/null ;;

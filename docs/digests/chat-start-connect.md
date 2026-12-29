@@ -78,7 +78,7 @@ holder launch that can arm delivery after a tracked resume.
 6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L11-L33) — `copySourceDocument`, `decodeCopySource`, `copyChatNotice`.
 7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L195) — the notice after success, before attach.
 8. <a id="source-8"></a> [Cross-space source](../../cmd/yoloctl/controller_documents.go#L134) — sent by the source controller.
-9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L975-L987) — the destination decodes the document with `decodeCopySource`.
+9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L963-L975) — the destination decodes the document with `decodeCopySource`.
 10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L398-L418) — `requireChatParticipationServer` refuses an old room, marks a failed status request and keeps the stopped service's `errChatServiceStopped` (chat_service.go).
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L170-L326).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L13).

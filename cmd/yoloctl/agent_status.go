@@ -16,10 +16,10 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/spf13/cobra"
@@ -510,8 +510,8 @@ func policyDisplayFromConfig(cfg *agentbox.Config) string {
 }
 
 func displayImageRef(ref string) string {
-	if ref == agentboximage.RefAgentbox || ref == "docker.io/"+agentboximage.RefAgentbox {
-		return agentboximage.RefAgentbox
+	if ref == "docker.io/"+imagename.OldBase {
+		return imagename.OldBase
 	}
 	return ref
 }

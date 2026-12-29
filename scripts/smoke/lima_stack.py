@@ -41,6 +41,8 @@ except OSError as e:
  raise SystemExit(73)
 print("LIMA_STACK_PTY_ALLOWED:"+os.ttyname(s))
 os.close(m); os.close(s)'''
+# The FROM line keeps the base image's old name on purpose: features written
+# for earlier versions must still build on the local base.
 FEATURE = '''name: lima-stack-probe
 install:
   kind: dockerfile

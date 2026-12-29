@@ -193,22 +193,6 @@ func parseImageInspects(raw []byte, refs []string) ([]ImageDetails, error) {
 	return entries, nil
 }
 
-type buildGuardKey struct{}
-type BuildGuard func(context.Context, []string) error
-
-// WithBuildGuard supplies a controller-owned preflight while its mutation lock
-// is held. This context never comes from a host/operator wire payload.
-func WithBuildGuard(ctx context.Context, guard BuildGuard) context.Context {
-	return context.WithValue(ctx, buildGuardKey{}, guard)
-}
-
-func checkBuildSpace(ctx context.Context, refs []string) error {
-	if guard, ok := ctx.Value(buildGuardKey{}).(BuildGuard); ok {
-		return guard(ctx, refs)
-	}
-	return nil
-}
-
 // ContainerSnapshots maps each named container's full ID to its overlayfs
 // snapshot key, the writable layer holding everything the box wrote outside
 // its mounts. A container missing from the reply is absent from the map.

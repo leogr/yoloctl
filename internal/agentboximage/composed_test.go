@@ -1,7 +1,6 @@
 package agentboximage
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -148,13 +147,12 @@ func TestComposedImageRef_UsesSpaceOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeClient{imagesPresent: map[string]bool{RefAgentbox: true}}
-	ref, err := EnsureComposedImage(t.Context(), f, RefAgentbox, []string{"pi"}, Options{})
-	if err != nil || ref != wantRef || len(f.builds) != 1 {
-		t.Fatalf("build selected the worker identity instead of the space owner: %q, %v", ref, err)
+	p, err := PrepareComposed(t.Context(), RefAgentbox, []string{"pi"}, Options{})
+	if err != nil || p.DesiredRef != wantRef {
+		t.Fatalf("build selected the worker identity instead of the space owner: %q, %v", p.DesiredRef, err)
 	}
-	if f.builds[0].Dockerfile != wantRecipe+composedLabels(RefAgentbox) {
-		t.Fatalf("built recipe differs from desired recipe:\n%s", f.builds[0].Dockerfile)
+	if string(p.Recipe.Dockerfile) != wantRecipe+composedLabels(RefAgentbox) {
+		t.Fatalf("built recipe differs from desired recipe:\n%s", p.Recipe.Dockerfile)
 	}
 }
 
@@ -229,88 +227,24 @@ func TestComposedImageRef_PipEnvironmentChangesImage(t *testing.T) {
 	}
 }
 
-func TestEnsureComposedImage_PolicyOnlyReturnsBase(t *testing.T) {
-	f := &fakeClient{imagesPresent: map[string]bool{RefAgentbox: true}}
-	ref, err := EnsureComposedImage(context.Background(), f, RefAgentbox, []string{"pypi"}, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ref != RefAgentbox {
-		t.Errorf("ref = %q, want base %q", ref, RefAgentbox)
-	}
-	if len(f.builds) != 0 {
-		t.Errorf("policy-only must not build a composed image, got %v", f.builtTags())
+func TestPrepareComposed_PolicyOnlyRunsTheBase(t *testing.T) {
+	p, err := PrepareComposed(t.Context(), RefAgentbox, []string{"pypi"}, Options{})
+	if err != nil || p.DesiredRef != RefAgentbox || len(p.Recipe.Dockerfile) != 0 {
+		t.Fatalf("policy-only set composes an image: %+v, %v", p, err)
 	}
 }
 
-func TestEnsureComposedImage_SelectsWhenPresent(t *testing.T) {
-	expRef, _, _, _ := ComposedImageRef(RefAgentbox, []string{"go"})
-	f := &fakeClient{imagesPresent: map[string]bool{RefAgentbox: true, expRef: true}}
-	ref, err := EnsureComposedImage(context.Background(), f, RefAgentbox, []string{"go"}, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ref != expRef {
-		t.Errorf("ref = %q, want %q", ref, expRef)
-	}
-	if len(f.builds) != 0 {
-		t.Errorf("a present composed image must not rebuild, got %v", f.builtTags())
-	}
-}
-
-func TestEnsureComposedImage_BuildsWhenAbsent(t *testing.T) {
-	expRef, _, _, _ := ComposedImageRef(RefAgentbox, []string{"go"})
-	// Base present, composed absent: only the composed image builds.
-	f := &fakeClient{imagesPresent: map[string]bool{RefAgentbox: true}}
-	ref, err := EnsureComposedImage(context.Background(), f, RefAgentbox, []string{"go"}, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ref != expRef {
-		t.Errorf("ref = %q, want %q", ref, expRef)
-	}
-	if got := f.builtTags(); len(got) != 1 || got[0] != expRef {
-		t.Errorf("expected one build of %q, got %v", expRef, got)
-	}
-}
-
-// Cold path: base also missing → base builds first (from the embedded context),
-// then the composed image on top.
-func TestEnsureComposedImage_BuildsBaseThenComposed(t *testing.T) {
-	expRef, _, _, _ := ComposedImageRef(RefAgentbox, []string{"go"})
-	f := &fakeClient{}
-	ref, err := EnsureComposedImage(context.Background(), f, RefAgentbox, []string{"go"}, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ref != expRef {
-		t.Errorf("ref = %q, want %q", ref, expRef)
-	}
-	if got := f.builtTags(); len(got) != 2 || got[0] != RefAgentbox || got[1] != expRef {
-		t.Errorf("expected [base, composed], got %v", got)
-	}
-}
-
-func TestEnsureComposedImage_ForceRetainsDownloadCaches(t *testing.T) {
+func TestPrepareComposed_RefreshKeepsTheTag(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	expRef, _, _, _ := ComposedImageRef(RefAgentbox, []string{"go"})
-	f := &fakeClient{imagesPresent: map[string]bool{RefAgentbox: true, expRef: true}}
-	for range 2 {
-		ref, err := EnsureComposedImage(context.Background(), f, RefAgentbox, []string{"go"}, Options{Force: true})
-		if err != nil || ref != expRef {
-			t.Fatalf("refresh ref = %q, error = %v, want %q", ref, err, expRef)
-		}
+	want, _, _, _ := ComposedImageRef(RefAgentbox, []string{"go"})
+	p, err := PrepareComposed(t.Context(), RefAgentbox, []string{"go"}, Options{Force: true})
+	if err != nil || p.DesiredRef != want || p.BaseRef != RefAgentbox || !p.Recipe.Force || p.Recipe.NoCache {
+		t.Fatalf("refresh = %+v, %v; want the tag %s and its download caches", p, err, want)
 	}
-	assertInstallerRefresh(t, f.builds, expRef)
-	// An ordinary create after refresh must select the same tag without a
-	// third build, even though the last build received a unique refresh ARG.
-	ref, err := EnsureComposedImage(context.Background(), f, RefAgentbox, []string{"go"}, Options{})
-	if err != nil || ref != expRef || len(f.builds) != 2 {
-		t.Fatalf("ordinary create missed refreshed cache: ref=%q, err=%v, builds=%v", ref, err, f.builtTags())
-	}
+	assertRefreshArgument(t, string(p.Recipe.Dockerfile))
 }
 
-func TestEnsureComposedImage_CustomRefresh(t *testing.T) {
+func TestPrepareComposed_CustomRefresh(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	// Independent stages do not inherit the prepared stage's ARG. Never
 	// silently reuse their RUN results on an explicit rebuild.
@@ -334,15 +268,14 @@ func TestEnsureComposedImage_CustomRefresh(t *testing.T) {
 		{"claude", "example/custom-base:latest", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := &fakeClient{imagesPresent: map[string]bool{tc.base: true}}
-			_, err := EnsureComposedImage(context.Background(), f, tc.base, []string{"go", tc.name}, Options{Force: true})
+			p, err := PrepareComposed(t.Context(), tc.base, []string{"go", tc.name}, Options{Force: true})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(f.builds) != 1 || f.builds[0].NoCache != tc.noCache {
-				t.Fatalf("custom refresh strategy: builds=%v, want noCache=%v", f.builtTags(), tc.noCache)
+			if p.Recipe.NoCache != tc.noCache {
+				t.Fatalf("custom refresh strategy: noCache=%v, want %v", p.Recipe.NoCache, tc.noCache)
 			}
-			if tc.name == "custom-stages" && !strings.Contains(f.builds[0].Dockerfile, raw) {
+			if tc.name == "custom-stages" && !strings.Contains(string(p.Recipe.Dockerfile), raw) {
 				t.Fatal("custom Dockerfile fragment was rewritten")
 			}
 		})

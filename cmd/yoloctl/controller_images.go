@@ -16,20 +16,17 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/storagegc"
 	"github.com/leogr/yoloctl/internal/termio"
 )
 
-// Read-only seam for the managed-base cache check during outside-lock warming.
-var preparedBasePresent = func(ctx context.Context, ref string) (bool, error) {
-	return container.New(spaceenv.Current().Space).ImagePresent(ctx, ref)
-}
-
 type warmKey struct{}
 type warmGateKey struct{}
 type imageWarmState struct {
 	box              string
+	changeImage      string // the command that gives a saved box another image
 	probes           map[string]npmProbeEntry
 	probeEnabled     bool
 	snapshot         string
@@ -99,7 +96,10 @@ func warmBoxBeforeEffectsWithFeatures(ctx context.Context, c *container.Client, 
 // A batch can prepare each box without marking the worker applied before
 // the batch's own effect gate has admitted all of its replacements.
 func (state *imageWarmState) checkBoxBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool, features func(*agentbox.Config) ([]string, error)) error {
-	state.box = cfg.Name
+	state.box, state.changeImage = cfg.Name, ""
+	if persisted {
+		state.changeImage = changeImageCommand(cfg.Space, cfg.Name)
+	}
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
@@ -233,6 +233,56 @@ func (s *imageWarmState) prepare(ctx context.Context, p agentboximage.PreparedCo
 	_, err := s.call(ctx, controller.ImageRequest{Action: "prepared"})
 	return err
 }
+
+// localImage reports whether this space holds ref completely. An incomplete
+// copy of one of our images counts as missing.
+func (s *imageWarmState) localImage(ctx context.Context, ref string) (bool, error) {
+	reply, err := s.call(ctx, controller.ImageRequest{Action: "resolve-local", Reference: ref})
+	return err == nil && !reply.LocalMissing, err
+}
+
+// managedBase names the image that p builds on when it asks for our base: the
+// local one, or the private result of building it now.
+func (s *imageWarmState) managedBase(ctx context.Context, p agentboximage.PreparedContext) (string, error) {
+	present, err := s.localImage(ctx, agentboximage.RefAgentbox)
+	if err != nil {
+		return "", err
+	}
+	if present {
+		return agentboximage.RefAgentbox, nil
+	}
+	base, err := agentboximage.PrepareManagedBase(false)
+	if err != nil {
+		return "", err
+	}
+	if err = s.prepareImages(ctx, base); err != nil {
+		return "", err
+	}
+	// The recursive base changed the request's quiet-phase label. Restore
+	// the composed destination before its resolution and solve can wait.
+	if _, err := s.call(ctx, preparingRequest(p, s.box)); err != nil {
+		return "", err
+	}
+	return s.entries[base.DesiredRef].pin.Reference, nil
+}
+
+// buildInput names the local image or registry reference behind one input.
+// Our base also answers to the name earlier builds gave it. Any other name in
+// our repositories is an image of this space or missing.
+func (s *imageWarmState) buildInput(ctx context.Context, p agentboximage.PreparedContext, ref string, missing error) (string, error) {
+	if imagename.Current(ref) == agentboximage.RefAgentbox {
+		return s.managedBase(ctx, p)
+	}
+	if imagename.Reserved(ref) {
+		present, err := s.localImage(ctx, ref)
+		if err == nil && !present {
+			err = missing
+		}
+		return ref, err
+	}
+	return ref, nil
+}
+
 func (s *imageWarmState) prepareImages(ctx context.Context, p agentboximage.PreparedContext) error {
 	if _, err := s.call(ctx, preparingRequest(p, s.box)); err != nil {
 		return err
@@ -252,29 +302,19 @@ func (s *imageWarmState) prepareImages(ctx context.Context, p agentboximage.Prep
 	}
 	// Managed base and composed image are separate input nodes; never occupy
 	// a composed slot while waiting for the base's slot.
+	pull := p.Recipe.Builder == "pull/1"
 	baseRef := p.BaseRef
-	if baseRef == agentboximage.RefAgentbox {
-		present, err := preparedBasePresent(ctx, baseRef)
-		if err != nil {
+	if !pull {
+		missing := missingBuildImage(p.BaseRef)
+		if s.box != "" {
+			missing = missingBoxImage(p.BaseRef, s.changeImage)
+		}
+		var err error
+		if baseRef, err = s.buildInput(ctx, p, p.BaseRef, missing); err != nil {
 			return err
 		}
-		if !present {
-			base, err := agentboximage.PrepareManagedBase(false)
-			if err != nil {
-				return err
-			}
-			if err = s.prepareImages(ctx, base); err != nil {
-				return err
-			}
-			baseRef = s.entries[base.DesiredRef].pin.Reference
-			// The recursive base changed the request's quiet-phase label. Restore
-			// the composed destination before its resolution and solve can wait.
-			if _, err := s.call(ctx, preparingRequest(p, s.box)); err != nil {
-				return err
-			}
-		}
 	}
-	resolved, err := s.call(ctx, controller.ImageRequest{Action: "resolve", Reference: baseRef, Remote: p.Recipe.Builder == "pull/1"})
+	resolved, err := s.call(ctx, controller.ImageRequest{Action: "resolve", Reference: baseRef, Remote: pull})
 	if err != nil {
 		return err
 	}
@@ -287,7 +327,7 @@ func (s *imageWarmState) prepareImages(ctx context.Context, p agentboximage.Prep
 	if err != nil {
 		return err
 	}
-	baseCanonical, err := imagejob.CanonicalReference(p.BaseRef)
+	baseCanonical, err := imagejob.CanonicalReference(imagename.Current(p.BaseRef))
 	if err != nil {
 		return err
 	}
@@ -295,9 +335,13 @@ func (s *imageWarmState) prepareImages(ctx context.Context, p agentboximage.Prep
 	for _, input := range inputs {
 		uses[input.Reference]++
 	}
-	resolvedDeps := map[string]controller.ImageReply{}
+	type resolvedInput struct{ source, digest string }
+	resolvedDeps := map[string]resolvedInput{}
 	for i, input := range inputs {
-		if input.Reference == baseCanonical && input.Platform == resolved.Platform && uses[input.Reference] == 1 {
+		if imagename.Reserved(input.Reference) && input.Platform != resolved.Platform {
+			return foreignPlatformImage(input.Reference, resolved.Platform)
+		}
+		if imagename.Current(input.Reference) == baseCanonical && input.Platform == resolved.Platform && uses[input.Reference] == 1 {
 			inputs[i].Source = baseRef
 			inputs[i].Digest = resolved.Digest
 			continue
@@ -305,15 +349,21 @@ func (s *imageWarmState) prepareImages(ctx context.Context, p agentboximage.Prep
 		// A registry index binds every platform of a multi-platform source to
 		// one immutable locator. A native-only local manifest cannot stand in
 		// for an explicitly foreign FROM platform.
-		dep, ok := resolvedDeps[input.Reference]
+		name := imagename.Current(input.Reference)
+		dep, ok := resolvedDeps[name]
 		if !ok {
-			dep, err = s.call(ctx, controller.ImageRequest{Action: "resolve", Reference: input.Reference, Remote: uses[input.Reference] > 1 || input.Platform != resolved.Platform})
+			source, err := s.buildInput(ctx, p, name, missingBuildImage(name))
 			if err != nil {
 				return err
 			}
-			resolvedDeps[input.Reference] = dep
+			reply, err := s.call(ctx, controller.ImageRequest{Action: "resolve", Reference: source, Remote: !imagename.Reserved(source) && (uses[input.Reference] > 1 || input.Platform != resolved.Platform)})
+			if err != nil {
+				return err
+			}
+			dep = resolvedInput{source: source, digest: reply.Digest}
+			resolvedDeps[name] = dep
 		}
-		inputs[i].Digest = dep.Digest
+		inputs[i].Source, inputs[i].Digest = dep.source, dep.digest
 	}
 
 	recipe.Images = inputs
@@ -505,34 +555,36 @@ func startControllerImages(serviceCtx, ctx context.Context, s *controller.Server
 	return func() { once.Do(backend.Close) }, nil
 }
 
-func warmManualImage(ctx context.Context, p agentboximage.PreparedContext) (bool, error) {
+// warmManualImage publishes the image a command names, once the controller has
+// prepared it. The first pass only asks for that preparation.
+func warmManualImage(ctx context.Context, p agentboximage.PreparedContext) error {
 	if err := controller.ValidatePublicImageReference(p.DesiredRef); err != nil {
-		return true, err
+		return err
 	}
 	state, _ := ctx.Value(warmKey{}).(*imageWarmState)
 	if state == nil {
-		return false, nil
+		return errors.New("image preparation requires the running space controller")
 	}
 	if !state.applied {
 		if _, err := state.call(ctx, controller.ImageRequest{Action: "check-desired", Reference: p.DesiredRef}); err != nil {
-			return true, err
+			return err
 		}
 	}
 	entry, ok := state.entries[p.DesiredRef]
 	if !ok || !sameContext(entry.context, p) {
 		if state.applied {
-			return true, errors.New("image changed after apply permission")
+			return errors.New("image changed after apply permission")
 		}
-		return true, &imageWarmNeeded{prepared: p}
+		return &imageWarmNeeded{prepared: p}
 	}
 	if gate, ok := ctx.Value(warmGateKey{}).(func() error); ok {
 		if err := gate(); err != nil {
-			return true, err
+			return err
 		}
 	}
 	state.applied = true
 	// Publication is separately permitted under the native space lock.
-	return true, state.publishPrepared(ctx, p, entry)
+	return state.publishPrepared(ctx, p, entry)
 }
 
 func runImagePreflightProcess(ctx context.Context, refs []string, cleanup bool, receipts string, permit func() error) error {

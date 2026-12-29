@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	cd "github.com/containerd/containerd/v2/client"
+	"github.com/containerd/containerd/v2/core/content"
 	"github.com/containerd/containerd/v2/core/images"
 	"github.com/containerd/containerd/v2/core/leases"
 	"github.com/containerd/containerd/v2/core/remotes"
@@ -25,6 +26,7 @@ import (
 	"github.com/distribution/reference"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/nativerelease"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -107,7 +109,7 @@ func newRegistryResolver() remotes.Resolver {
 // BuildKit later pulls the exact digest, never the mutable name again.
 func (b *NativeImageBackend) Resolve(ctx context.Context, ref string) (string, string, error) {
 	if ref == "scratch" {
-		return digest.FromString("scratch").String(), platforms.Format(platforms.DefaultSpec()), nil
+		return digest.FromString("scratch").String(), imagejob.NativePlatform(), nil
 	}
 	name, err := canonicalImage(ref)
 	if err != nil {
@@ -115,16 +117,19 @@ func (b *NativeImageBackend) Resolve(ctx context.Context, ref string) (string, s
 	}
 	i, err := b.Containerd.ImageService().Get(imageContext(ctx), name)
 	if err == nil {
-		return i.Target.Digest.String(), platforms.Format(platforms.DefaultSpec()), nil
+		return i.Target.Digest.String(), imagejob.NativePlatform(), nil
 	}
 	if !errdefs.IsNotFound(err) {
 		return "", "", err
+	}
+	if imagename.Reserved(name) {
+		return "", "", registryRefusal(name)
 	}
 	_, d, err := newRegistryResolver().Resolve(ctx, name)
 	if err != nil {
 		return "", "", err
 	}
-	return d.Digest.String(), platforms.Format(platforms.DefaultSpec()), nil
+	return d.Digest.String(), imagejob.NativePlatform(), nil
 }
 func (b *NativeImageBackend) Preflight(ctx context.Context, r ImageRecipe) error {
 	if b.PreflightBuild == nil {
@@ -136,7 +141,7 @@ func (b *NativeImageBackend) Preflight(ctx context.Context, r ImageRecipe) error
 // privateSolveOptions is a closed exporter policy, checked before submission.
 // No client-provided exporter/cache/alias option reaches BuildKit.
 func privateSolveOptions(p ImagePhase, dir string, r ImageRecipe) (bk.SolveOpt, error) {
-	if p.PrivateVersion != 1 || p.PreparedRef != "yoloctl/prepared/"+p.JobID || p.JobID == "" {
+	if p.PrivateVersion != 1 || p.PreparedRef != imagename.Prepared(p.JobID) || p.JobID == "" {
 		return bk.SolveOpt{}, errors.New("invalid private attempt")
 	}
 	outputName, err := canonicalImage(p.PreparedRef)
@@ -182,17 +187,27 @@ func privateSolveOptions(p ImagePhase, dir string, r ImageRecipe) (bk.SolveOpt, 
 		if !ok {
 			continue
 		}
-		named, err := reference.ParseNormalizedNamed(original)
+		name, err := contextName(original)
 		if err != nil {
 			return bk.SolveOpt{}, err
 		}
-		name := strings.TrimSuffix(reference.FamiliarString(named), ":latest")
 		// BuildKit checks a stage alias before its base image. A matching
 		// context replaces that entire stage and discards its instructions.
 		// Colliding images retain the exact source-policy conversion; only
 		// unambiguous external names get the additional metadata shortcut.
 		if !stageContexts[name] {
 			attrs["context:"+name] = rule.Updates.Identifier
+		}
+	}
+	// A retained input is read from the build's own lease, without any lookup
+	// by name. That includes the image of a syntax line.
+	for _, input := range r.Images {
+		name, err := contextName(input.Reference)
+		if err != nil {
+			return bk.SolveOpt{}, err
+		}
+		if input.Retained && !stageContexts[name] {
+			attrs["context:"+name] = inputContext(input.Digest)
 		}
 	}
 	return opt, validatePrivateExport(opt, p)
@@ -280,50 +295,9 @@ func (b *NativeImageBackend) build(ctx context.Context, r ImageRecipe, p ImagePh
 		return PinnedImage{}, err
 	}
 	result := PinnedImage{JobID: p.JobID, Reference: p.PreparedRef, Lease: lease.ID}
-	inputs := append([]imagejob.ImageInput(nil), r.Images...)
-	if len(inputs) == 0 && r.BaseReference != "" && r.BaseReference != "scratch" {
-		inputs = []imagejob.ImageInput{{Reference: r.BaseReference, Source: r.BaseReference, Digest: r.BaseDigest, Platform: r.Platform}}
+	if r.Images, err = b.retainInputs(ctx, lease, r); err != nil {
+		return result, err
 	}
-	uses := map[string]int{}
-	for _, input := range inputs {
-		uses[input.Reference]++
-	}
-	for i, dependency := range inputs {
-		source := dependency.Source
-		if source == "" {
-			source = dependency.Reference
-		}
-		inputName, err := canonicalImage(source)
-		if err != nil {
-			return result, err
-		}
-		input, err := b.Containerd.ImageService().Get(ctx, inputName)
-		if err == nil {
-			if input.Target.Digest.String() != dependency.Digest {
-				if _, private := ownedAttemptName(input.Name); private {
-					return result, errors.New("private image dependency moved before preparation")
-				}
-				// The requested registry index may differ from a native-only
-				// local tag. The source policy still requires the exact digest.
-				continue
-			}
-			if err = b.walkPin(ctx, lease, input.Target, true); err != nil {
-				return result, err
-			}
-			if uses[dependency.Reference] > 1 {
-				continue
-			}
-			alias := fmt.Sprintf("%s-input-%d", p.PreparedRef, i)
-			input.Name, _ = canonicalImage(alias)
-			if _, err = b.Containerd.ImageService().Create(ctx, input); err != nil {
-				return result, err
-			}
-			inputs[i].Source = alias
-		} else if !errdefs.IsNotFound(err) {
-			return result, err
-		}
-	}
-	r.Images = inputs
 
 	df, err := immutableDockerfile(r)
 	if err != nil {
@@ -336,6 +310,11 @@ func (b *NativeImageBackend) build(ctx context.Context, r ImageRecipe, p ImagePh
 	if err != nil {
 		return result, &ImageBuildFailure{Cause: err}
 	}
+	store, err := b.buildInputs(ctx, lease)
+	if err != nil {
+		return result, err
+	}
+	opt.OCIStores = map[string]content.Store{inputStore: store}
 	response, err := solveImageWithProgress(ctx, builder, opt)
 	if err != nil {
 		return result, classifyImageSolveError(ctx, err)
@@ -493,6 +472,9 @@ func (b *NativeImageBackend) pullPrivate(ctx context.Context, r ImageRecipe, p I
 	if err != nil {
 		return PinnedImage{}, err
 	}
+	if imagename.Reserved(r.BaseReference) {
+		return PinnedImage{}, registryRefusal(r.BaseReference)
+	}
 	source := reference.TrimNamed(n).String() + "@" + r.BaseDigest
 	lease, err := b.Containerd.LeasesService().Create(ctx, leases.WithID("yoloctl-image-"+p.JobID))
 	if err != nil {
@@ -515,13 +497,13 @@ func ValidatePublicImageReference(ref string) error {
 	if err != nil {
 		return err
 	}
-	if strings.HasPrefix(name, "docker.io/yoloctl/prepared/") {
+	if _, private := imagename.CutPrepared(name); private {
 		return errors.New("yoloctl/prepared is reserved for private image attempts")
 	}
 	return nil
 }
 func ownedAttemptName(name string) (string, bool) {
-	tail, ok := strings.CutPrefix(name, "docker.io/yoloctl/prepared/")
+	tail, ok := imagename.CutPrepared(name)
 	if !ok {
 		return "", false
 	}
@@ -582,7 +564,7 @@ func (b *NativeImageBackend) Sweep(ctx context.Context, records []Receipt) error
 		if !ok {
 			continue
 		}
-		if _, owned := ownedAttemptName("docker.io/yoloctl/prepared/" + id + ":latest"); owned && !keep[id] {
+		if _, owned := ownedAttemptName(imagename.Prepared(id)); owned && !keep[id] {
 			if err := b.Containerd.LeasesService().Delete(ctx, l); err != nil && !errdefs.IsNotFound(err) {
 				return err
 			}
@@ -596,11 +578,14 @@ func (b *NativeImageBackend) ResolveRemote(ctx context.Context, ref string) (str
 	if err != nil {
 		return "", "", err
 	}
+	if imagename.Reserved(name) {
+		return "", "", registryRefusal(name)
+	}
 	_, desc, err := newRegistryResolver().Resolve(ctx, name)
 	if err != nil {
 		return "", "", err
 	}
-	return desc.Digest.String(), platforms.Format(platforms.DefaultSpec()), nil
+	return desc.Digest.String(), imagejob.NativePlatform(), nil
 }
 
 func (b *NativeImageBackend) Configure(preflight func(context.Context, ImageRecipe) error, ensure func(context.Context) error) {

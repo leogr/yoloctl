@@ -59,7 +59,7 @@ func TestConsumptionPublishesNewManagedBaseWithComposedImage(t *testing.T) {
 			var err error
 			if mode == "manual" {
 				ctx = context.WithValue(ctx, warmKey{}, state)
-				_, err = warmManualImage(ctx, p)
+				err = warmManualImage(ctx, p)
 			} else {
 				var ref string
 				image, _, consumeErr := state.consume(ctx, p)
@@ -112,8 +112,8 @@ func TestManualPreparationDoesNotPublishBeforeItsOwnApply(t *testing.T) {
 	ctx := context.WithValue(t.Context(), warmKey{}, state)
 	ctx = context.WithValue(ctx, warmGateKey{}, func() error { gates++; return nil })
 	p := agentboximage.PreparedContext{DesiredRef: "local/manual:one", BaseRef: "ubuntu:24.04", Recipe: imagejob.Recipe{Builder: "manual/1", Dockerfile: []byte("FROM ubuntu:24.04\nRUN true")}}
-	handled, err := warmManualImage(ctx, p)
-	if !handled || !imageWarmPending(err) || acquired != 0 || published != 0 || gates != 0 {
+	err := warmManualImage(ctx, p)
+	if !imageWarmPending(err) || acquired != 0 || published != 0 || gates != 0 {
 		t.Fatal("prepare miss had effects", err)
 	}
 	if err := state.prepare(ctx, p); err != nil {
@@ -122,7 +122,7 @@ func TestManualPreparationDoesNotPublishBeforeItsOwnApply(t *testing.T) {
 	if acquired != 1 || published != 0 || gates != 0 {
 		t.Fatal("warming published")
 	}
-	if _, err := warmManualImage(ctx, p); err != nil {
+	if err := warmManualImage(ctx, p); err != nil {
 		t.Fatal(err)
 	}
 	if acquired != 1 || published != 1 || gates != 1 {
@@ -132,7 +132,7 @@ func TestManualPreparationDoesNotPublishBeforeItsOwnApply(t *testing.T) {
 func TestAppliedRequestNeverRestartsItsHandlerForAMissingImage(t *testing.T) {
 	state := &imageWarmState{applied: true, entries: map[string]warmImage{}}
 	ctx := context.WithValue(t.Context(), warmKey{}, state)
-	_, err := warmManualImage(ctx, agentboximage.PreparedContext{DesiredRef: "local/manual:one"})
+	err := warmManualImage(ctx, agentboximage.PreparedContext{DesiredRef: "local/manual:one"})
 	if err == nil || imageWarmPending(err) {
 		t.Fatal("post-apply miss may replay handler", err)
 	}
@@ -261,9 +261,6 @@ func TestImagePreparationAnnouncesBeforeAnyResolution(t *testing.T) {
 }
 
 func TestNestedBasePreparationRestoresComposedProgressBeforeSolve(t *testing.T) {
-	previous := preparedBasePresent
-	preparedBasePresent = func(context.Context, string) (bool, error) { return false, nil }
-	t.Cleanup(func() { preparedBasePresent = previous })
 	const composed = "local/composed:fixture"
 	var announced string
 	var notices []string
@@ -275,6 +272,8 @@ func TestNestedBasePreparationRestoresComposedProgressBeforeSolve(t *testing.T) 
 			notices = append(notices, announced)
 		case "prepared":
 			finished++
+		case "resolve-local":
+			return controller.ImageReply{LocalMissing: true}, nil
 		case "resolve":
 			return controller.ImageReply{Digest: "sha256:" + strings.Repeat("a", 64), Platform: "linux/amd64"}, nil
 		case "acquire":

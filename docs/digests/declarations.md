@@ -236,7 +236,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 16. <a id="source-16"></a> [cmd/yoloctl/controller_client_test.go](../../cmd/yoloctl/controller_client_test.go#L18) — host alias, disk identity, project-path and pre-dispatch command regressions.
 17. <a id="source-17"></a> [resolved_image.go](../../internal/agentbox/resolved_image.go#L12) — image validation at resolution.
 18. <a id="source-18"></a> [agentbox_reconcile_test.go](../../cmd/yoloctl/agentbox_reconcile_test.go#L71) — reject invalid changes; repair a missing image.
-19. <a id="source-19"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L804-L807) — image validation at persistence.
+19. <a id="source-19"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L806-L809) — image validation at persistence.
 20. <a id="source-20"></a> [internal/vm/vm.go](../../internal/vm/vm.go#L1) — `Driver`, `ForSpace`
 21. <a id="source-21"></a> [bootstrap](../../internal/spaceconfig/bootstrap.go#L63) — `VMSettings`, `Validate`.
 22. <a id="source-22"></a> [assets/lima/yoloctl.yaml.tmpl](../../assets/lima/yoloctl.yaml.tmpl#L6) — image pins and system provisioning.
@@ -246,7 +246,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 26. <a id="source-26"></a> [Canonical release checksums](https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261211/SHA256SUMS) — pinned amd64/arm64 Minimal images.
 27. <a id="source-27"></a> [Lima stack](lima-stack.md) — archive selection and privilege evidence.
 28. <a id="source-28"></a> [internal/strictyaml/marshal.go](../../internal/strictyaml/marshal.go#L1) — `Marshal`; marshal_test.go and agentbox session_command_test.go `TestSaveLoadsBackMultilineStrings`.
-29. <a id="source-29"></a> [Box declaration](../../internal/agentbox/agentbox.go#L154) — `Config.SecretInjection` and `Save`.
+29. <a id="source-29"></a> [Box declaration](../../internal/agentbox/agentbox.go#L155) — `Config.SecretInjection` and `Save`.
 30. <a id="source-30"></a> [Box create/show](../../cmd/yoloctl/agentbox.go#L1070) — create flags, Config construction and requested-name views.
 31. <a id="source-31"></a> [Copy declarations](../../cmd/yoloctl/agentbox_copy.go#L287-L293) — inherit or replace reference pairs.
 32. <a id="source-32"></a> [Set declarations](../../cmd/yoloctl/agentbox_reconcile.go#L925) — append pairs with `applySetOptions`.
@@ -259,7 +259,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 39. <a id="source-39"></a> [Host paths](../../cmd/yoloctl/agentstate.go#L116-L257) — tmpfs skipped by account-slot normalization, `canonicalizeUserMountSources` and `agentboxHostMounts` (which says what needs write access, read_only_grant_test.go); also skipped in copy's `stripManagedStateMounts`, import remap and `validateImportedGrants`, and trigger path checks.
 40. <a id="source-40"></a> [Operator paths](../../cmd/yoloctl/controller_operator.go#L439-L520) — `mapOperatorPath`, `translateOperatorRequest`; the host's `expandControllerPaths` forwards the token the same way.
 
-41. <a id="source-41"></a> [Upgrade projection](../../internal/agentbox/upgrade.go#L53-L133) — `ProjectUpgradeManifest`, `LoadUpgradeView`. nested trigger projection (`internal/trigger/trigger.go:L260`) and identity repair (`internal/agentbox/identity.go:L65`).
+41. <a id="source-41"></a> [Upgrade projection](../../internal/agentbox/upgrade.go#L53-L163) — `ProjectUpgradeManifest`, `LoadUpgradeView`. nested trigger projection (`internal/trigger/trigger.go:L260`) and identity repair (`internal/agentbox/identity.go:L65`).
 42. <a id="source-42"></a> [Explicit declaration publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L115-L249) — `upgradeOneDeclaration`, `publishUpgradedDeclaration`. host corrective edit (`cmd/yoloctl/controller_declarations_repair.go:L21`), revision and dispatch (`cmd/yoloctl/controller_documents.go:L184-L252`).
 43. <a id="source-43"></a> [Pi declaration changes](../../cmd/yoloctl/session_identity_test.go#L1095-L1172) — `TestTrackedLaunchPiModelOnlyOnFreshConversation` exercises `applySetOptions`, save, reload, reattach, resume and explicit fresh launch. Verified at `3cf969c09` and accompanying changes.
 44. <a id="source-44"></a> [OpenCode holder changes](../../cmd/yoloctl/opencode_test.go#L346) — `TestOpenCodeResumeThroughTrackedLaunch`. Verified at `311d6eb1e` and accompanying changes.

@@ -80,7 +80,7 @@ confinement or AIRC connection proof.
 5. <a id="source-5"></a> [Protected target](../../cmd/yoloctl/chat_operator_server.go#L35) — `operatorManagedServerTarget`, `protectedManagedServerTarget`, `guardOperatorChatExecution` and `guardRetiredChatServer`.
 6. <a id="source-6"></a> [Native admission](../../cmd/yoloctl/space_operation.go#L96) — `registerSpaceOperations`.
 7. <a id="source-7"></a> [Attachment](../../cmd/yoloctl/session_client.go#L53) — `prepareAutoAttach`, `selectSessionTransport`, `ensureAndAttachSession`.
-8. <a id="source-8"></a> [Rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L226) — `runRebuild`.
+8. <a id="source-8"></a> [Rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L229) — `runRebuild`.
 9. <a id="source-9"></a> [Installed guidance](../../assets/embed.go#L19) — `BoxOperatorSkill` embeds the managed chat workflow and independent peer-session rule.
 10. <a id="source-10"></a> [Authority tests](../../cmd/yoloctl/chat_operator_test.go#L13-L81) — allowlist, scope, first human identity and in-place self-enrollment.
 11. <a id="source-11"></a> [Typed frontend](../../cmd/yoloctl/chat.go#L186) — `callChatControllerInto`.

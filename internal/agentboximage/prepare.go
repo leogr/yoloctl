@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"strings"
 
@@ -160,4 +161,21 @@ func PrepareManagedBase(force bool) (PreparedContext, error) {
 		return PreparedContext{}, fmt.Errorf("managed base lacks a FROM dependency")
 	}
 	return PreparedContext{DesiredRef: RefAgentbox, BaseRef: base, Recipe: imagejob.Recipe{Builder: "managed-base/1", Dockerfile: dockerfile, Files: files, FileModes: modes, Force: force}}, nil
+}
+
+// relPath returns p relative to root using forward-slash separators,
+// which a build context expects regardless of the host OS. The embed
+// FS already uses forward slashes, but path.Rel-style trimming guards
+// against an accidental leading separator.
+func relPath(root, p string) (string, error) {
+	root = path.Clean(root)
+	p = path.Clean(p)
+	if p == root {
+		return "", fmt.Errorf("relPath: %s equals root %s (caller should skip dirs)", p, root)
+	}
+	prefix := root + "/"
+	if len(p) <= len(prefix) || p[:len(prefix)] != prefix {
+		return "", fmt.Errorf("relPath: %s not under %s", p, root)
+	}
+	return p[len(prefix):], nil
 }

@@ -9,7 +9,7 @@ adapter: codex
 # Plain base image. The agent CLI is NOT baked in — the `codex` feature below
 # installs it into the feature-composed runtime image (image = base + resolved
 # features). Override with --image to compose onto a different base.
-image: yoloctl/agentbox:ubuntu-24.04
+image: localhost/yoloctl/agentbox:ubuntu-24.04
 command: codex
 
 # DefaultArgs note (mirrors claude's rationale):

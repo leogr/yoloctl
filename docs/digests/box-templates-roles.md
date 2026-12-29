@@ -124,7 +124,7 @@ agent_session: {default: keep}
 6. <a id="source-6"></a> [Variant completion](../../cmd/yoloctl/box_template_catalog.go#L128).
 7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2279-L2341).
 8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L230).
-9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L186-L189).
+9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L187-L190).
 10. <a id="source-10"></a> [Role value](../../internal/boxrole/role.go#L22-L39) — `Validate` and `RetiredName`.
 11. <a id="source-11"></a> [Role selection](../../internal/agentbox/role.go#L15-L158) — `SelectEditedRole`, `SelectRole` and `EnsureRoleSelected`.
 12. <a id="source-12"></a> [Box set](../../cmd/yoloctl/agentbox_reconcile.go#L783-L850) — role selection before saving.

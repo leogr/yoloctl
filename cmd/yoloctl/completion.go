@@ -14,7 +14,6 @@ import (
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxstate"
@@ -167,9 +166,9 @@ func registerCompletions(root *cobra.Command) {
 		{[]string{"recipe", "edit"}, firstArgOnly(completeCustomRecipes)},
 		{[]string{"recipe", "destroy"}, firstArgOnly(completeCustomRecipes)},
 
-		// image — declared BOX for prepare, catalog REF for pull.
+		// image — declared BOX for prepare; pull takes any registry REF.
 		{[]string{"image", "prepare"}, firstArgOnly(completeAgentboxes)},
-		{[]string{"image", "pull"}, firstArgOnly(completeCatalogRefs)},
+		{[]string{"image", "pull"}, cobra.NoFileCompletions},
 
 		// port — AGENTBOX is the first positional (declared boxes).
 		{[]string{"port", "forward"}, firstArgOnly(completeAgentboxes)},
@@ -693,11 +692,6 @@ func declaredBoxRefs(cmd *cobra.Command) ([]agentbox.AgentboxRef, error) {
 // completeWorkdirModes suggests the two valid --workdir-mode values.
 func completeWorkdirModes(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	return complete([]string{agentbox.WorkdirModeHost, agentbox.WorkdirModeEphemeral}, nil)
-}
-
-// completeCatalogRefs lists the buildable agentbox image refs (`image pull`).
-func completeCatalogRefs(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
-	return complete([]string{agentboximage.RefAgentbox}, nil)
 }
 
 func completeAgentboxes(cmd *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {

@@ -53,8 +53,9 @@ func TestRestartWithoutAContainerPreparesItsImage(t *testing.T) {
 	if err := (&spaceconfig.Config{Name: "work", DefaultAccount: "personal", AccountDiskID: strings.Repeat("a", 32), AccountDiskUUID: "fixture", DefaultWorkdir: work, Mounts: []spaceconfig.Mount{{Source: work, Writable: true}}}).Save(); err != nil {
 		t.Fatal(err)
 	}
-	// The VM has the base image, but neither the container nor the box's image.
-	// Every program the command calls is this script; PATH holds nothing else.
+	// The VM has no container of the box; the stand-in below says which images
+	// it has. Every program the command calls is this script; PATH holds nothing
+	// else.
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "calls")
 	script := `#!/bin/sh
@@ -62,7 +63,6 @@ name=${0##*/}
 printf '%s %s\n' "$name" "$*" >> "$RESTART_IMAGE_CALLS"
 case "$name $*" in
   'nerdctl ps '*) ;;
-  'nerdctl image inspect '*' yoloctl/agentbox:ubuntu-24.04') ;;
   'nerdctl image inspect '*) echo 'no such image' >&2; exit 1 ;;
   'nerdctl inspect '*|'nerdctl container inspect '*) echo '1 errors: [no such object coder]' >&2; exit 1 ;;
   'nerdctl '*) exit 97 ;;
@@ -75,9 +75,9 @@ esac
 	}
 	t.Setenv("RESTART_IMAGE_CALLS", calls)
 	t.Setenv("PATH", bin)
-	oldResolver, oldBase, oldLock, oldEndpoint := newBoxStateResolver, preparedBasePresent, lockSessionBoxFn, agentbox.InspectEndpointBinaryFn
+	oldResolver, oldLock, oldEndpoint := newBoxStateResolver, lockSessionBoxFn, agentbox.InspectEndpointBinaryFn
 	t.Cleanup(func() {
-		newBoxStateResolver, preparedBasePresent, lockSessionBoxFn, agentbox.InspectEndpointBinaryFn = oldResolver, oldBase, oldLock, oldEndpoint
+		newBoxStateResolver, lockSessionBoxFn, agentbox.InspectEndpointBinaryFn = oldResolver, oldLock, oldEndpoint
 	})
 	newBoxStateResolver = func() boxstate.Resolver {
 		return boxstate.Resolver{
@@ -87,7 +87,6 @@ esac
 			ListContainers: func(context.Context, string) ([]container.Container, error) { return nil, nil },
 		}
 	}
-	preparedBasePresent = func(context.Context, string) (bool, error) { return true, nil }
 	lockSessionBoxFn = func(string, string) (*agentsession.BoxLock, error) { return &agentsession.BoxLock{}, nil }
 	agentbox.InspectEndpointBinaryFn = func(context.Context, *container.Client) (agentbox.EndpointBinary, error) {
 		return agentbox.EndpointBinary{SHA256: strings.Repeat("a", 64)}, nil
@@ -98,7 +97,7 @@ esac
 		// Validations of the prepared image, the last of them by the start.
 		// Preparing an image that is present makes one more.
 		validations int
-	}{{"ordinary", false, false, 2}, {"ordinary, image present", false, true, 3}, {"privileged", true, false, 1}} {
+	}{{"ordinary", false, false, 2}, {"ordinary, image present", false, true, 3}, {"privileged", true, false, 2}} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := os.WriteFile(calls, nil, 0o600); err != nil {
 				t.Fatal(err)
@@ -116,9 +115,14 @@ esac
 			taken := errors.New("creation took the prepared image")
 			reply := f.state.call
 			f.state.call = func(ctx context.Context, r controller.ImageRequest) (controller.ImageReply, error) {
-				if r.Action == "publish" {
+				switch {
+				case r.Action == "publish":
 					published = append(published, r.Reference)
 					return controller.ImageReply{}, taken
+				case r.Action == "resolve-local" && r.Reference == agentboximage.RefAgentbox:
+					// The base is there, whether or not the box's image is.
+					target := f.target
+					return controller.ImageReply{LocalTarget: &target, Platform: f.platform}, nil
 				}
 				return reply(ctx, r)
 			}
@@ -134,15 +138,9 @@ esac
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Records and refuses a direct build before it starts anything.
-			var builds [][]string
-			ctx := container.WithBuildGuard(t.Context(), func(_ context.Context, refs []string) error {
-				builds = append(builds, refs)
-				return errors.New("direct image build refused")
-			})
 			passes := 0
 			var out bytes.Buffer
-			err = runPreparedControllerWorker(ctx, controller.WorkerInput{Request: controller.Request{Method: "box.restart"}}, f.state, func(ctx context.Context, _ controller.WorkerInput) error {
+			err = runPreparedControllerWorker(t.Context(), controller.WorkerInput{Request: controller.Request{Method: "box.restart"}}, f.state, func(ctx context.Context, _ controller.WorkerInput) error {
 				passes++
 				f.executing = true
 				defer func() { f.executing = false }()
@@ -156,8 +154,11 @@ esac
 			if readErr != nil {
 				t.Fatal(readErr)
 			}
-			if len(builds) != 0 {
-				t.Fatalf("the restart built an image itself: %q, composed image %s: %v\n%s\n%s", builds, composed, err, raw, &out)
+			// The controller's jobs do all image work; the script would refuse it.
+			for _, direct := range []string{"nerdctl build", "nerdctl pull"} {
+				if bytes.Contains(raw, []byte(direct)) {
+					t.Fatalf("the restart ran %q itself, composed image %s: %v\n%s\n%s", direct, composed, err, raw, &out)
+				}
 			}
 			if err == nil || strings.Contains(err.Error(), "after apply began") {
 				t.Fatalf("the restart ended before its creation: %v\n%s\n%s", err, raw, &out)
@@ -191,7 +192,8 @@ esac
 	}
 }
 
-// A restart that keeps its container does no image work.
+// A restart that keeps its container skips acquiring, building and publishing
+// its runtime image.
 func TestRestartOfAnExistingContainerDoesNoImageWork(t *testing.T) {
 	for _, running := range []bool{true, false} {
 		t.Run(map[bool]string{true: "running", false: "stopped"}[running], func(t *testing.T) {

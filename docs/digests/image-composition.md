@@ -2,7 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; agent npm installer `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; apt metadata caching/repository consolidation verified on `9101409dbbb5f2febbe3bdf2f581dff7775ff43b` and accompanying changes; APT-compatible smoke probe correction on `a3827ba3b050fc0e7641586704954c4fc76f0241` and accompanying changes. GitHub CLI install on `804b5adcd478a04b234daa3d344587fd58525df1` and accompanying changes. State bind parents on `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes. GitHub Actions download storage verified at `76e717e28b4ab8df460dfd648de4b96bbc09b23d` and accompanying changes. Rust recipe verified at `c5d2a96b433a6ee233a9647f625ae3239781038b` and accompanying changes.
 
-Install-plan catalog reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes.
+Managed base and refresh recipe re-read on `63e2c50833a2e0f4b29f8935030a1e076e4b129f` and accompanying changes. Install-plan catalog reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes.
 
 [FACT] Composition prepares available sandbox identities before installation,
 using the space owner's UID/GID without account/workdir mounts. npm owns packages
@@ -35,7 +35,7 @@ mounts the leaf. [1](#source-1) [25](#source-25) [26](#source-26)
 
 [FACT] Managed-base refresh and builtin/npm composition use a fresh build ARG
 to rerun installers while retaining downloads and stable image references.
-Custom bases/raw Dockerfile features retain `--no-cache`; BuildKit v0.31.2
+Custom bases/raw Dockerfile features build without any cache; BuildKit v0.31.2
 resets cache mounts under that flag. [1](#source-1) [2](#source-2) [5](#source-5)
 
 [FACT] npm uses a locked download cache outside image layers, disposable under
@@ -110,10 +110,10 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45-L81) — prepared identity, repair and hashing. Build selection starts at `EnsureComposedImage` on line 98.
-2. <a id="source-2"></a> [internal/agentboximage/ensure.go](../../internal/agentboximage/ensure.go#L54-L105) — `EnsureImage`, `imageRefreshArgs`.
+1. <a id="source-1"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L39-L75) — prepared identity, repair and hashing. Build selection starts at `PrepareComposed` in prepare.go.
+2. <a id="source-2"></a> [internal/agentboximage/prepare.go](../../internal/agentboximage/prepare.go#L96-L168) — `refreshNeedsNoCache`, `PrepareManagedBase`; `imageRefreshArg` in catalog.go.
 3. <a id="source-3"></a> [assets/entrypoint_test.go](../../assets/entrypoint_test.go#L11) — prepared-identity no-op, group collisions and rejection before mutation.
-4. <a id="source-4"></a> [Image identity regressions](../../internal/agentboximage/composed_test.go#L50-L78) — identity cache separation. `TestComposedImageRef_UsesSpaceOwner` on line 127 checks native worker build and plan agreement.
+4. <a id="source-4"></a> [Image identity regressions](../../internal/agentboximage/composed_test.go#L49-L77) — identity cache separation. `TestComposedImageRef_UsesSpaceOwner` on line 126 checks native worker build and plan agreement.
 5. <a id="source-5"></a> [BuildKit v0.31.2 bridge](https://github.com/moby/buildkit/blob/v0.31.2/solver/llbsolver/bridge.go#L137-L150) — cache mount reset before an uncached solve.
 6. <a id="source-6"></a> [npm installation](../../internal/features/features.go#L592) — shared `npmPackageInstallDockerfile`.
 7. <a id="source-7"></a> [Dockerfile reference](https://docs.docker.com/reference/dockerfile/#arg) — cache mounts/GC, inherited ARGs and cache invalidation.
@@ -122,7 +122,7 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 10. <a id="source-10"></a> [Apt installers](../../internal/features/apt.go#L3-L14) — shared locked metadata/archive mounts and strict refresh/install recipe; callers in codex.go, pi.go, opencode.go and features.go.
 11. <a id="source-11"></a> [Apt regressions](../../internal/features/apt_test.go#L11-L69) — builtin cache coverage and unavailable-index failure before installation.
 12. <a id="source-12"></a> [scripts/smoke/image-ensure.sh](../../scripts/smoke/image-ensure.sh#L30) — ownership-layer measurement, forced rebuild/cache checks and maintenance.
-13. <a id="source-13"></a> [Image smoke probe](../../scripts/smoke/common.sh#L105-L128) — `smoke_check_image_identity`; no account/project mounts or agent workload.
+13. <a id="source-13"></a> [Image smoke probe](../../scripts/smoke/common.sh#L105-L131) — `smoke_check_image_identity`; no account/project mounts or agent workload.
 14. <a id="source-14"></a> [Cache probe regression](../../scripts/test_image_cache_probe.py#L1-L97) — exact smoke shell probe, real isolated APT update with default cleanup, unchanged indexes and reset-cache rejection.
 15. <a id="source-15"></a> [Antigravity adapter](agy.md) — native installation, auth and runtime contracts.
 16. <a id="source-16"></a> [Pi adapter](pi.md) — install, state, provider and runtime contracts.
@@ -144,5 +144,5 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L261-L274) — the byte comparison triggers a restart.
 33. <a id="source-33"></a> [Dockerfile fragment join](../../internal/features/dockerfile.go#L5-L21) — used by `codexInstall`, `opencodeInstall` and `piInstall`.
 34. <a id="source-34"></a> [Desired image preparation](../../cmd/yoloctl/image_prepare.go#L14-L40) — `renderImagePreparation`; compare `ResolvedImage` in `internal/agentbox/resolved_image.go:27–46` and creation in `internal/agentbox/live.go:340–365`. Verified on `06bf98fe667d7231b83c17952a2d963d184b6fc9` and accompanying changes.
-35. <a id="source-35"></a> [Composition context](../../internal/agentboximage/prepare.go#L58-L92) — `RenderComposed`, `BuildContext`. `FeatureBuildFiles` in `internal/agentboximage/feature_context.go:21–30` verifies the packaged installer and calls the locked OCI context loader.
+35. <a id="source-35"></a> [Composition context](../../internal/agentboximage/prepare.go#L59-L93) — `RenderComposed`, `BuildContext`. `FeatureBuildFiles` in `internal/agentboximage/feature_context.go:21–30` verifies the packaged installer and calls the locked OCI context loader.
 36. <a id="source-36"></a> [Rust recipe](../../internal/features/rust.go#L25-L70) — `cargoCacheLinksDockerfile`, `rustInstallDockerfile`; `withFeatures` in `internal/features/features.go`.

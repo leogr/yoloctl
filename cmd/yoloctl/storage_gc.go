@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/storagegc"
@@ -56,8 +57,8 @@ func collectImages(ctx context.Context, c gcImageClient, refs []string, out io.W
 	eligibleLegacy := map[string]bool{}
 	for _, alias := range legacyAliases {
 		name := strings.TrimPrefix(alias, "docker.io/")
-		id := strings.TrimPrefix(name, "yoloctl/prepared/")
-		if len(id) != 64 || name != "yoloctl/prepared/"+id || strings.Trim(id, "0123456789abcdef") != "" {
+		id := name[strings.LastIndex(name, "/")+1:]
+		if len(id) != 64 || !imagename.IsPrepared(name, id) || strings.Trim(id, "0123456789abcdef") != "" {
 			return 0, fmt.Errorf("invalid legacy cleanup alias %q", alias)
 		}
 		eligibleLegacy[name+":latest"] = true
@@ -152,7 +153,7 @@ func collectImages(ctx context.Context, c gcImageClient, refs []string, out io.W
 				refs = append(refs, detail.ID)
 			}
 		}
-		isManaged := strings.TrimPrefix(img.Repository, "docker.io/") == agentboximage.ComposedImageRepo && detail.Config.Labels["yoloctl.kind"] == "composed"
+		isManaged := imagename.IsComposed(img.Repository) && detail.Config.Labels["yoloctl.kind"] == "composed"
 		isManaged = isManaged || eligibleLegacy[strings.TrimPrefix(ref, "docker.io/")]
 		if isManaged {
 			managed++

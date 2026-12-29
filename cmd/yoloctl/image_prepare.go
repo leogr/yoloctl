@@ -56,7 +56,7 @@ func runImagePrepare(ctx context.Context, space, box string) error {
 	if _, err := state.call(ctx, controller.ImageRequest{Action: "check-desired", Reference: ref}); err != nil {
 		return err
 	}
-	state.box = box
+	state.box, state.changeImage = box, changeImageCommand(space, box)
 	prepared := inputs.Rendered
 	if reflect.DeepEqual(state.imagePrepare, &inputs) {
 		if entry, ok := state.entries[ref]; ok {

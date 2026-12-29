@@ -28,6 +28,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/devcontainer"
 	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/manifestio"
@@ -2054,7 +2055,7 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		Space:           opts.Space,
 		Agent:           opts.Agent,
 		Account:         opts.Account,
-		Image:           opts.Image,
+		Image:           imagename.Current(opts.Image),
 		Model:           opts.Model,
 		Effort:          opts.Effort,
 		AgentExtraArgs:  append([]string(nil), opts.AgentExtraArgs...),

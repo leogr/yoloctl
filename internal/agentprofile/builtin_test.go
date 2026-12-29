@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"reflect"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/imagename"
 )
 
 func TestBuiltinNames(t *testing.T) {
@@ -15,6 +17,22 @@ func TestBuiltinNames(t *testing.T) {
 	}
 	if want := []string{"agy", "claude", "codex", "opencode", "pi"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("BuiltinNames = %v, want %v", names, want)
+	}
+}
+
+func TestBuiltinProfilesUseTheCurrentBase(t *testing.T) {
+	names, err := BuiltinNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		raw, err := BuiltinContent(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(raw, []byte("\nimage: "+imagename.Base+"\n")) {
+			t.Errorf("%s does not use %s", name, imagename.Base)
+		}
 	}
 }
 

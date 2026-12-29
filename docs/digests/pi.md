@@ -190,7 +190,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 12. <a id="source-12"></a> [Pi v1.0.3 providers](https://github.com/earendil-works/pi/tree/v1.0.3/packages/ai/src/providers) — Anthropic, OpenAI, legacy Codex, Google and OpenRouter modules.
 13. <a id="source-13"></a> [Pi v1.0.3 state paths](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/config.ts#L605).
 14. <a id="source-14"></a> [Pi v1.0.3 skill discovery](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/core/package-manager.ts#L2549).
-15. <a id="source-15"></a> [Composed builder](../../internal/agentboximage/composed.go#L37-L81) — identity and npm ownership (base preparation at L177-L184).
+15. <a id="source-15"></a> [Composed builder](../../internal/agentboximage/composed.go#L44-L75) — identity and npm ownership (base preparation at L82–L88).
 16. <a id="source-16"></a> [Pi golden](../../internal/agentbox/testdata/policy_golden/pi.yaml#L1).
 17. <a id="source-17"></a> [Pi v1.0.3 CLI options](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/cli/args.ts#L290).
 18. <a id="source-18"></a> [Pi v1.0.3 startup](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/main.ts#L573).
@@ -198,7 +198,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 20. <a id="source-20"></a> [Pi v1.0.3 OAuth](https://github.com/earendil-works/pi/tree/v1.0.3/packages/ai/src/auth/oauth) — provider exchange/refresh endpoints.
 21. <a id="source-21"></a> [Pi v1.0.3 credential precedence](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/docs/models.md#L25).
 22. <a id="source-22"></a> [HTTPS checks](../../scripts/smoke/common.sh#L48) — `smoke_check_https_status`, `smoke_require_allowed_egress`.
-23. <a id="source-23"></a> [Probe regressions](../../scripts/test_vm_smoke.py#L122) — status handling and attributed allowances.
+23. <a id="source-23"></a> [Probe regressions](../../scripts/test_vm_smoke.py#L383-L425) — status handling and attributed allowances.
 24. <a id="source-24"></a> [Extension packaging](../../internal/features/pi.go#L8-L37) — `PiRecipeExtension` and the Pi feature's image recipe.
 25. <a id="source-25"></a> [Profile copy](../../cmd/yoloctl/agent_catalog.go#L84-L94) — `copyAgent`; `holder_failure` rule in `Profile.Validate` (internal/agentprofile/profile.go); `TestAgentCopyKeepsTheWholeProfile` in cmd/yoloctl/catalog_test.go.
 26. <a id="source-26"></a> [Pi v1.9.1 selector](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/main.ts#L433-L461) — local ID, cross-project fork and absent session.

@@ -27,7 +27,7 @@ var BoxTeamSkill embed.FS
 // agentbox image(s) so the binary can build them on demand inside a space VM
 // when nerdctl reports one missing. Today this is just the base `agentbox`
 // image; each box's runtime image is the base COMPOSED with its features (see
-// internal/agentboximage.EnsureComposedImage), including the selected agent
+// internal/agentboximage.PrepareComposed), including the selected agent
 // CLI feature. Subtree layout:
 // containers/<image>/Dockerfile (+ any siblings).
 //

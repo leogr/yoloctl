@@ -240,7 +240,7 @@ func TestLookup_BuiltIn(t *testing.T) {
 	if p.StateContainerPath != "/home/sandbox/.claude" {
 		t.Errorf("StateContainerPath = %q, want /home/sandbox/.claude", p.StateContainerPath)
 	}
-	if p.Image != "yoloctl/agentbox:ubuntu-24.04" {
+	if p.Image != "localhost/yoloctl/agentbox:ubuntu-24.04" {
 		t.Errorf("Image = %q, want current plain base image", p.Image)
 	}
 }
@@ -267,7 +267,7 @@ func TestLookup_BuiltInIgnoresLegacyInstalledCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Lookup(claude): %v", err)
 	}
-	if p.Image != "yoloctl/agentbox:ubuntu-24.04" {
+	if p.Image != "localhost/yoloctl/agentbox:ubuntu-24.04" {
 		t.Fatalf("Lookup used stale disk image %q instead of the embedded plain base", p.Image)
 	}
 	if !containsAll(p.RequiresFeatures, "claude", "github") {

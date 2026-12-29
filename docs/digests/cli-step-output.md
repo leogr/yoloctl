@@ -16,8 +16,7 @@ starts with a box stop failure, the host logs every line of that diagnostic,
 including continuation lines. This also works with an older guest and without
 a steps block, where the earlier stderr bytes pass through unchanged.
 Container start/stop/rm, detached run and rmi never show their stdout, which
-only echoes an ID or digest; their stderr is unchanged. Pull keeps its stdout,
-where pinned nerdctl writes its progress.
+only echoes an ID or digest; their stderr is unchanged.
 [2](#source-2) [3](#source-3) [5](#source-5)
 
 [FACT] `space export --stop` and `space stop` ask the root-only
@@ -45,6 +44,6 @@ or durable maintenance log is added. [4](#source-4)
 
 1. <a id="source-1"></a> [Lock-wait progress](../../cmd/yoloctl/space_operation.go#L25) — `acquireSpaceOperationLock`; space_lock_progress_test.go exercises real lock acquisition, cancellation and uncontended silence.
 2. <a id="source-2"></a> [Child stderr under the block](../../cmd/yoloctl/infra_stderr.go#L1) — `infraStderr`, `infraLines`; controller_deploy.go `nativeInfrastructure`; cli_logging.go `cliOperation`; infra_stderr_test.go `TestInfraStderrGoesThroughTheStepsBlock`, `TestCLIOperationLeavesOneFinalLineUnderTheStepsBlock`.
-3. <a id="source-3"></a> [ID echoes](../../internal/container/container.go#L1177-L1186) — `nerdctlEcho`, `Run` (detached), `Start`, `Stop`, `ImageRemove`, `Remove` (`ImagePull` keeps stdout); stop_id.go, remove_id.go; echo_output_test.go `TestNerdctlIDEchoesAreNotShown`.
+3. <a id="source-3"></a> [ID echoes](../../internal/container/container.go#L1067-L1075) — `nerdctlEcho`, `Run` (detached), `Start`, `Stop`, `ImageRemove`, `Remove`; stop_id.go, remove_id.go; echo_output_test.go `TestNerdctlIDEchoesAreNotShown`.
 4. <a id="source-4"></a> [Restart diagnostics](../../cmd/yoloctl/controller_restart_output.go#L16) — `restartSessionOutput`, `restartDetailStream`; controller_sessions.go `hostSessionRestartOffer`; controller_restart_output_test.go framed ownership/plain/debug/pinned-VT controls.
 5. <a id="source-5"></a> [Workload-stop steps](../../cmd/yoloctl/stop_workloads.go#L25-L218) — `stopWorkloadsRequest`, `stopWorkloadRecords`, `runStopWorkloads`, `relayStopRecords`, `endStopStep`; space_lifecycle.go `stopSpaceBoxes`; controller_internal.go `stop-workloads`; controller_deploy.go `stopControllerSpace` (progress only from space stop); stop_workloads_test.go nesting, stray line, malformed record, cut stream, empty stream, request and unknown controls, `TestStopWorkloadsLogsFailuresFromOlderGuest`; controller_shutdown_test.go one step per running box, `TestSpaceShutdownCountsOnlyABusyNamespaceUnmountAsStopped` with and without progress.

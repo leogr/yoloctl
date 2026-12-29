@@ -136,7 +136,7 @@ effort at launch and resume are in [model and effort](resume-model-effort.md).
 23. <a id="source-23"></a> [Upstream npm service](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/util/src/npm.ts#L270-L285) — Arborist and script suppression.
 24. <a id="source-24"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L494) — REST configuration and encoded slash permission.
 25. <a id="source-25"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
-26. <a id="source-26"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).
+26. <a id="source-26"></a> [Image home ownership](../../internal/agentboximage/composed.go#L64-L72).
 27. <a id="source-27"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.
 28. <a id="source-28"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L28-L90) — `agentLaunchArgv`, `agentLaunchProfile` and `openCodeConfigPlugins`.
 29. <a id="source-29"></a> [Stable launch route](../../cmd/yoloctl/agent_prompt.go#L21-L44) — the native instructions list.

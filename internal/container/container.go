@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -177,17 +176,6 @@ func (c *Client) createOrRun(ctx context.Context, opts RunOptions, start bool, s
 	if err != nil {
 		return err
 	}
-	if guard, ok := ctx.Value(buildGuardKey{}).(BuildGuard); ok {
-		present, err := c.ImagePresent(ctx, opts.Image)
-		if err != nil {
-			return err
-		}
-		if !present {
-			if err := guard(ctx, []string{opts.Image}); err != nil {
-				return err
-			}
-		}
-	}
 	action := "create"
 	if start {
 		action = "run"
@@ -204,6 +192,9 @@ func (c *Client) createOrRun(ctx context.Context, opts RunOptions, start bool, s
 		}
 		args = []string{"--cgroup-manager", manager, action, "--cgroup-parent", resources.CgroupParent(systemd)}
 	}
+	// The image is a retained one. Without this, nerdctl asks a registry for
+	// whatever it misses, even for a bare digest.
+	args = append(args, "--pull=never")
 	if start && opts.Detach {
 		args = append(args, "-d")
 	}
@@ -421,16 +412,6 @@ func parseImages(r io.Reader) ([]Image, error) {
 	}
 }
 
-// ImagePull pulls a reference into the space's local cache. nerdctl
-// streams progress to stderr (preserved through the Client's stderr)
-// and prints the final digest to stdout.
-func (c *Client) ImagePull(ctx context.Context, ref string) error {
-	if err := checkBuildSpace(ctx, []string{ref}); err != nil {
-		return err
-	}
-	return c.nerdctl(ctx, "pull", ref)
-}
-
 // ImageRemove deletes ref from the space's local image cache
 // (`nerdctl rmi <ref>`). Used by `yoloctl image prune` to reclaim
 // feature-composed images no box references.
@@ -441,10 +422,7 @@ func (c *Client) ImageRemove(ctx context.Context, ref string) error {
 // ImagePresent reports whether ref already lives in the VM's local
 // image cache. Never makes a network call: maps to `sudo nerdctl
 // image inspect <ref>` and translates exit-1-with-"no such" into
-// (false, nil). Used by the image-ensure path before a `nerdctl run`
-// to decide whether the image needs a local build (yoloctl-managed
-// refs) or to leave the pull-or-fail to nerdctl run (everything
-// else).
+// (false, nil).
 func (c *Client) ImagePresent(ctx context.Context, ref string) (bool, error) {
 	var stderr bytes.Buffer
 	cmd := c.command(ctx, "sudo", "nerdctl", "image", "inspect",
@@ -462,94 +440,6 @@ func (c *Client) ImagePresent(ctx context.Context, ref string) (bool, error) {
 			ref, err, strings.TrimSpace(stderrText))
 	}
 	return true, nil
-}
-
-// BuildOptions configures a single `nerdctl build` invocation against
-// a tar-streamed context. Tag is required; everything else is
-// optional. Zero-value BuildOptions{} (no args, no extra flags) is the
-// same shape Build used to accept before this struct existed.
-type BuildOptions struct {
-	// Tag is the resulting image reference (repo:tag).
-	Tag string
-	// InputImages protects explicitly selected FROM images during GC preflight.
-	InputImages []string
-
-	// ContextTar is read until EOF and extracted into the VM-side
-	// build temp dir before `nerdctl build` runs there. Must yield a
-	// tar whose root contains a Dockerfile plus any COPY-referenced
-	// siblings.
-	ContextTar io.Reader
-
-	// BuildArgs are `--build-arg KEY=VALUE` pairs. Sorted by key
-	// before flag emission so two equivalent maps produce identical
-	// argv (stable across reconciles / test fixtures).
-	BuildArgs map[string]string
-
-	// NoCache passes `--no-cache` to nerdctl build, forcing every
-	// layer to rebuild rather than reuse the local cache. It also resets
-	// BuildKit cache mounts. Managed recipes normally use a fresh build ARG
-	// instead; custom bases/raw Dockerfile features retain a full rebuild.
-	NoCache bool
-}
-
-// Build streams a tar build context into a fresh temp dir on the
-// space VM and runs `sudo nerdctl build -t tag .` there. The
-// ContextTar reader must yield a tar archive whose root contains a
-// Dockerfile plus every file it COPYs. The temp dir is removed on
-// return (success or failure).
-//
-// Callers include the image-ensure layer in internal/agentboximage, which
-// tars the embedded base-image context, and the manual feature-image builder
-// in cmd/yoloctl/image.go, which tars a generated Dockerfile. Both produce
-// their tar in memory and never write the build context to host disk.
-func (c *Client) Build(ctx context.Context, opts BuildOptions) error {
-	if opts.Tag == "" {
-		return errors.New("Build: Tag must not be empty")
-	}
-	if opts.ContextTar == nil {
-		return errors.New("Build: ContextTar must not be nil")
-	}
-	if err := checkBuildSpace(ctx, append([]string{opts.Tag}, opts.InputImages...)); err != nil {
-		return err
-	}
-	if err := c.EnsureBuilder(ctx); err != nil {
-		return err
-	}
-	remoteCtx := fmt.Sprintf("/tmp/yoloctl-build-%d-%d",
-		os.Getpid(), time.Now().UnixNano())
-	if err := c.Shell(ctx, "mkdir", "-p", remoteCtx); err != nil {
-		return fmt.Errorf("mkdir %s: %w", remoteCtx, err)
-	}
-	defer func() {
-		// context.Background, not ctx: this cleanup must run even when
-		// ctx was cancelled (the reason we're tearing down the build).
-		rm := vmhost.ShellCommand(context.Background(), c.env, "rm", "-rf", remoteCtx)
-		_ = rm.Run()
-	}()
-	extract := vmhost.ShellCommandWithWorkdir(ctx, c.env, remoteCtx, "tar", "-xf", "-")
-	extract.Stdin = opts.ContextTar
-	if err := vmhost.RunWithFilteredStderr(extract, c.stderr); err != nil {
-		return fmt.Errorf("extract context to %s: %w", remoteCtx, err)
-	}
-	buildArgs := []string{"sudo", "nerdctl", "build", "-t", opts.Tag}
-	keys := make([]string, 0, len(opts.BuildArgs))
-	for k := range opts.BuildArgs {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		buildArgs = append(buildArgs, "--build-arg", fmt.Sprintf("%s=%s", k, opts.BuildArgs[k]))
-	}
-	if opts.NoCache {
-		buildArgs = append(buildArgs, "--no-cache")
-	}
-	buildArgs = append(buildArgs, ".")
-	build := vmhost.ShellCommandWithWorkdir(ctx, c.env, remoteCtx, buildArgs...)
-	build.Stdout = c.stdout
-	if err := vmhost.RunWithFilteredStderr(build, c.stderr); err != nil {
-		return fmt.Errorf("nerdctl build %s: %w", opts.Tag, err)
-	}
-	return nil
 }
 
 // EnsureBuilder starts the microVM's lazy build service or waits for Lima's
@@ -1177,8 +1067,7 @@ func (c *Client) nerdctl(ctx context.Context, args ...string) error {
 // nerdctlEcho runs a nerdctl command whose stdout only echoes the container
 // or image it acted on (start, stop and rm print the ID; rmi prints the
 // untagged/deleted digests). That echo is not shown: a bare hex line is no
-// progress for the user. Errors stay on stderr. Pull is not one of them: its
-// progress is written to stdout.
+// progress for the user. Errors stay on stderr.
 func (c *Client) nerdctlEcho(ctx context.Context, args ...string) error {
 	cmd := c.command(ctx, append([]string{"sudo", "nerdctl"}, args...)...)
 	cmd.Stdout = io.Discard

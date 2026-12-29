@@ -20,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/filelink"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/resources"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -437,7 +438,7 @@ func runControllerView(ctx context.Context, req controller.Request, out io.Write
 		}
 		return true, json.NewEncoder(out).Encode(view)
 	case "image.inventory":
-		filter := "yoloctl/*"
+		filter := imagename.ListFilter
 		if values := req.Flags["all"]; len(values) > 0 && values[0] == "true" {
 			filter = ""
 		}

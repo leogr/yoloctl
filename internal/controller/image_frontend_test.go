@@ -9,6 +9,7 @@ import (
 
 	"github.com/distribution/reference"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/imagename"
 	"github.com/moby/buildkit/client/llb"
 	"github.com/moby/buildkit/client/llb/sourceresolver"
 	"github.com/moby/buildkit/frontend/dockerfile/dockerfile2llb"
@@ -30,6 +31,7 @@ type stageFrontendClient struct {
 	policy   *sourcepolicy.Engine
 	mu       sync.Mutex
 	resolved []string
+	stored   []string
 }
 
 func (c *stageFrontendClient) BuildOpts() client.BuildOpts { return c.options }
@@ -38,10 +40,21 @@ func (c *stageFrontendClient) Inputs(context.Context) (map[string]llb.State, err
 	return map[string]llb.State{"context": llb.Scratch()}, nil
 }
 
-func (c *stageFrontendClient) ResolveImageConfig(ctx context.Context, ref string, _ sourceresolver.Opt) (string, digest.Digest, []byte, error) {
+func (c *stageFrontendClient) ResolveImageConfig(ctx context.Context, ref string, opt sourceresolver.Opt) (string, digest.Digest, []byte, error) {
+	// A nonempty rootfs retains the source vertex in the generated graph.
+	config := []byte(`{"architecture":"amd64","os":"linux","rootfs":{"type":"layers","diff_ids":["sha256:` + strings.Repeat("9", 64) + `"]},"config":{"Env":["PATH=/usr/bin:/bin"]}}`)
 	op := &pb.SourceOp{Identifier: "docker-image://" + ref}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if opt.OCILayoutOpt != nil {
+		named, err := reference.ParseNormalizedNamed(ref)
+		pinned, ok := named.(reference.Canonical)
+		if err != nil || !ok || opt.OCILayoutOpt.Store.StoreID != inputStore {
+			return "", "", nil, fmt.Errorf("frontend read %q from store %q", ref, opt.OCILayoutOpt.Store.StoreID)
+		}
+		c.stored = append(c.stored, pinned.String())
+		return pinned.String(), pinned.Digest(), config, nil
+	}
 	if _, err := c.policy.Evaluate(ctx, op); err != nil {
 		return "", "", nil, err
 	}
@@ -54,8 +67,6 @@ func (c *stageFrontendClient) ResolveImageConfig(ctx context.Context, ref string
 		return "", "", nil, fmt.Errorf("frontend resolved mutable source %q", ref)
 	}
 	c.resolved = append(c.resolved, pinned.String())
-	// A nonempty rootfs retains the source vertex in the generated graph.
-	config := []byte(`{"architecture":"amd64","os":"linux","rootfs":{"type":"layers","diff_ids":["sha256:` + strings.Repeat("9", 64) + `"]},"config":{"Env":["PATH=/usr/bin:/bin"]}}`)
 	return pinned.String(), pinned.Digest(), config, nil
 }
 
@@ -79,9 +90,13 @@ func TestImageNamedContextsPreserveDockerfileStageInstructions(t *testing.T) {
 			id := strings.Repeat("e", 64)
 			for i := range r.Images {
 				r.Images[i].Digest = "sha256:" + strings.Repeat(string(rune('a'+i)), 64)
-				r.Images[i].Source = fmt.Sprintf("yoloctl/prepared/%s-input-%d", id, i)
+				if imagename.Reserved(r.Images[i].Reference) {
+					r.Images[i].Retained = true
+				} else {
+					r.Images[i].Source = fmt.Sprintf("mirror.example/input-%d", i)
+				}
 			}
-			opt, err := privateSolveOptions(ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: "yoloctl/prepared/" + id, SolveRef: id}, t.TempDir(), r)
+			opt, err := privateSolveOptions(ImagePhase{PrivateVersion: 1, JobID: id, PreparedRef: imagename.Prepared(id), SolveRef: id}, t.TempDir(), r)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -119,7 +134,7 @@ func TestImageNamedContextsPreserveDockerfileStageInstructions(t *testing.T) {
 				t.Fatalf("frontend discarded custom stage instructions: RUN=%d COPY=%d", runs, copies)
 			}
 			if _, ok := opt.FrontendAttrs["context:yoloctl/agentbox:ubuntu-24.04"]; !ok {
-				t.Fatal("managed base metadata workaround was removed")
+				t.Fatal("managed base is not bound to the build's input store")
 			}
 			if base.name == "noncolliding-tag" {
 				if _, ok := opt.FrontendAttrs["context:alpine:3"]; !ok {
@@ -127,10 +142,10 @@ func TestImageNamedContextsPreserveDockerfileStageInstructions(t *testing.T) {
 				}
 			}
 			gateway.mu.Lock()
-			resolved := append([]string(nil), gateway.resolved...)
+			resolved, stored := append([]string(nil), gateway.resolved...), append([]string(nil), gateway.stored...)
 			gateway.mu.Unlock()
-			if len(resolved) != 2 {
-				t.Fatal("unexpected external image inventory", resolved)
+			if len(resolved) != 1 || len(stored) != 1 || !strings.Contains(stored[0], "yoloctl/agentbox") {
+				t.Fatal("unexpected image inventory", resolved, stored)
 			}
 			// Every actual LLB image source must already be immutable and
 			// admitted unchanged by the exact production source policy.

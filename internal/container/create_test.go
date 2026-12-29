@@ -2,7 +2,6 @@ package container
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -17,51 +16,28 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
-func TestCreateRefusesMissingPoolOrBuildGuardBeforeContainerCommand(t *testing.T) {
-	for _, buildGuard := range []bool{false, true} {
-		t.Run(fmt.Sprint(buildGuard), func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			t.Setenv("LIMA_HOME", t.TempDir())
-			dir := t.TempDir()
-			log := filepath.Join(dir, "commands.log")
-			t.Setenv("YOLOCTL_TEST_CREATE_LOG", log)
-			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-			// ImagePresent intentionally distinguishes known absence from an
-			// unavailable inspection. Name the absence so this branch actually
-			// reaches the build guard; an unexplained exit1 must stop earlier.
-			script := `#!/bin/sh
+func TestCreateRefusesMissingPoolBeforeContainerCommand(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("LIMA_HOME", t.TempDir())
+	dir := t.TempDir()
+	log := filepath.Join(dir, "commands.log")
+	t.Setenv("YOLOCTL_TEST_CREATE_LOG", log)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	script := `#!/bin/sh
 printf '%s\n' "$*" >> "$YOLOCTL_TEST_CREATE_LOG"
-case "$*" in
-  *'nerdctl image inspect'*) printf 'no such image\n' >&2 ;;
-esac
 exit 1
 `
-			if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(script), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			ctx := t.Context()
-			guardError := errors.New("fixture build admission denied")
-			if buildGuard {
-				ctx = WithBuildGuard(ctx, func(_ context.Context, refs []string) error {
-					if !slices.Equal(refs, []string{"unit-image"}) {
-						t.Fatal("build guard did not receive selected image", refs)
-					}
-					return guardError
-				})
-			}
-			client := New("fixture")
-			if !buildGuard {
-				fixtureCommandWatchdog(t, client, vmReadFailSafe)
-			}
-			_, err := client.Create(ctx, RunOptions{Name: "fixture", Image: "unit-image", WorkloadPool: true})
-			if err == nil || buildGuard && !errors.Is(err, guardError) {
-				t.Fatal("create bypassed existing guard", err)
-			}
-			raw, readErr := os.ReadFile(log)
-			if readErr != nil || strings.Contains(string(raw), "nerdctl create") || strings.Contains(string(raw), "nerdctl run") || strings.Contains(string(raw), "--cgroup-manager") {
-				t.Fatal("guard failure reached a container effect", string(raw), readErr)
-			}
-		})
+	if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	client := New("fixture")
+	fixtureCommandWatchdog(t, client, vmReadFailSafe)
+	if _, err := client.Create(t.Context(), RunOptions{Name: "fixture", Image: "unit-image", WorkloadPool: true}); err == nil {
+		t.Fatal("create went on without its workload pool")
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil || strings.Contains(string(raw), "nerdctl create") || strings.Contains(string(raw), "nerdctl run") || strings.Contains(string(raw), "--cgroup-manager") {
+		t.Fatal("a missing pool reached a container effect", string(raw), err)
 	}
 }
 
@@ -136,7 +112,7 @@ esac
 				if strings.Count(calls, "nerdctl ") != 1 || !strings.Contains(calls, "systemd "+action+" --cgroup-parent yoloctl-workloads.slice") || slices.Contains(strings.Fields(calls), "-d") == create || strings.Contains(calls, "nerdctl start") {
 					t.Fatal("unstarted create launched/retried or Run changed", calls)
 				}
-				for _, want := range []string{"--name fixture", "--label owner=fixture", "--cap-add SYS_ADMIN", "--security-opt seccomp=unconfined", "--security-opt apparmor=unconfined", "--user 0", "--cpus 2", "--memory 2147483648", "-v /unit/project:/workdir:ro", "-v /unit/data/ro:/var/lib/yoloctl/box-data/ro:bind,ro", "-v /unit/data/rw:/var/lib/yoloctl/box-data/rw:bind", "-e PUBLIC=visible", "unit-image /unit/helper fixed-role"} {
+				for _, want := range []string{"--pull=never", "--name fixture", "--label owner=fixture", "--cap-add SYS_ADMIN", "--security-opt seccomp=unconfined", "--security-opt apparmor=unconfined", "--user 0", "--cpus 2", "--memory 2147483648", "-v /unit/project:/workdir:ro", "-v /unit/data/ro:/var/lib/yoloctl/box-data/ro:bind,ro", "-v /unit/data/rw:/var/lib/yoloctl/box-data/rw:bind", "-e PUBLIC=visible", "unit-image /unit/helper fixed-role"} {
 					if !strings.Contains(calls, want) {
 						t.Fatal("shared create/run option lost", want, calls)
 					}
@@ -166,7 +142,7 @@ func TestCreateAcknowledgementRefusesChatterOversizeAndFailedCommandDespiteValid
 			script := fmt.Sprintf(`#!/bin/sh
 set -eu
 printf '%%s\n' "$*" >> "$YOLOCTL_TEST_ACK_DIR/commands.log"
-case "$*" in *'sudo nerdctl create --quiet '*) ;; *) exit 97;; esac
+case "$*" in *'sudo nerdctl create --pull=never --quiet '*) ;; *) exit 97;; esac
 cat "$YOLOCTL_TEST_ACK_DIR/reply"
 exit %d
 `, tc.exit)

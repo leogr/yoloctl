@@ -135,15 +135,15 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 1. <a id="source-1"></a> [AIRC installer](../../internal/features/airc.go#L141-L191) — `aircInstallDockerfile` and archive selection, verification and extraction.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L101) — feature registry; `Lookup` and `removedFeatures` at L313–L348.
 3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — repository, release tag, source commit and archive SHA-256s.
-4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
-5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L125) — `SessionCommand`; `Config.Validate` at L632.
+4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L39) — recipe identity.
+5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L126) — `SessionCommand`; `Config.Validate` at L632.
 6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L468) — `ensureAgentSession`; `resolveSessionArgv` at L1027.
 7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L1035-L1073) — `resolveSessionArgvWithPiBinding` for agentless commands and login-shell fallback.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L1356-L1365) — `applySetOptions` command replacement for the next session.
 9. <a id="source-9"></a> [cmd/yoloctl/airc_test.go](../../cmd/yoloctl/airc_test.go#L13) — persistence, copy, set/clear and inspect regressions.
 10. <a id="source-10"></a> [scripts/smoke/airc-runtime.py](../../scripts/smoke/airc-runtime.py#L74) — direct `aircd` and real-client driver; `shared_msgid`/`confirmed` at L51–L65 check named-client references.
 11. <a id="source-11"></a> [scripts/smoke/airc.sh](../../scripts/smoke/airc.sh#L1) — isolated deployment.
-12. <a id="source-12"></a> [internal/agentbox/session_command_test.go](../../internal/agentbox/session_command_test.go#L10) — argv validation boundaries.
+12. <a id="source-12"></a> [internal/agentbox/session_command_test.go](../../internal/agentbox/session_command_test.go#L12) — argv validation boundaries.
 13. <a id="source-13"></a> [internal/features/airc_test.go](../../internal/features/airc_test.go#L18) — source pin, installation contract, removed names and multiline recipe regressions.
 14. <a id="source-14"></a> [scripts/smoke/airc-attach.py](../../scripts/smoke/airc-attach.py#L14) — managed `aircd` session driver.
 
