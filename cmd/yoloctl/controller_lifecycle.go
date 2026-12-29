@@ -355,7 +355,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					return purgeSpaceBundle(space)
 				}
 				if err := startControllerSpace(cmd.Context(), boot, boot.VM.Backend != "firecracker", nil, cmd.ErrOrStderr()); err != nil {
-					return fmt.Errorf("replacement failed; persistent data retained; retry space start %s: %w", space, err)
+					return vmReplacementError(cmd.Context(), boot, err)
 				}
 				if err := recordChatDataVMRetirement(cmd.Context(), boot, cmd.ErrOrStderr()); err != nil {
 					return err

@@ -184,3 +184,17 @@ func commandNeedsVMCompatibility(cmd *cobra.Command) bool {
 	}
 	return false
 }
+
+// vmReplacementError is for a space whose old VM is gone and whose new one
+// failed. A Lima space can still select the previous build, which a plain
+// start refuses. Only an upgrade has box declarations left to update.
+func vmReplacementError(ctx context.Context, boot *spaceconfig.Bootstrap, cause error) error {
+	if boot.VM.Backend == "firecracker" {
+		return fmt.Errorf("replacement failed; persistent data retained; retry space start %s: %w", boot.Name, cause)
+	}
+	then := ""
+	if isSpaceUpgrade(ctx) {
+		then = fmt.Sprintf(", then yoloctl space upgrade %s again", boot.Name)
+	}
+	return fmt.Errorf("VM replacement failed. The data disk was kept. Run yoloctl space start %s --update-controller%s. Cause: %w", boot.Name, then, cause) //nolint:staticcheck // approved sentence
+}

@@ -22,7 +22,7 @@ func TestDamagedProgramSetRefusalNamesTheSpaceRecreate(t *testing.T) {
 		t.Cleanup(func() { installBrowserPeersFn = previous })
 	}
 	install(fmt.Errorf("install browser peers: %w", browserbridge.DamagedCurrentSet{Err: errors.New("installed program set directory has missing or unexpected members")}))
-	const want = "This VM's copy of the box programs is damaged. Run yoloctl space recreate work on the host. Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs, images and files stored only in containers are lost. Every box then needs a start. Cause: installed program set directory has missing or unexpected members"
+	const want = "This VM's copy of the box programs is damaged. Run yoloctl space recreate work on the host. Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs, container images, each box’s .cache, files in memory (tmpfs) and files stored only in containers are lost. Every box then needs a start. Cause: installed program set directory has missing or unexpected members"
 	var opts container.RunOptions
 	for name, refusal := range map[string]error{
 		"box create":               addBrowserMount(t.Context(), c, &opts),

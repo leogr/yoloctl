@@ -24,7 +24,7 @@ func stubSetDamage(t *testing.T, err error) *int {
 
 var testSetDamage = browserbridge.DamagedCurrentSet{Err: errors.New("installed program set directory has missing or unexpected members")}
 
-const wantSetDamage = "This VM's copy of the box programs is damaged. Run yoloctl space recreate default on the host. Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs, images and files stored only in containers are lost. Every box then needs a start. Cause: installed program set directory has missing or unexpected members"
+const wantSetDamage = "This VM's copy of the box programs is damaged. Run yoloctl space recreate default on the host. Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs, container images, each box’s .cache, files in memory (tmpfs) and files stored only in containers are lost. Every box then needs a start. Cause: installed program set directory has missing or unexpected members"
 
 // The sentence is built in one place; the action form is chat's own line.
 func TestDamagedProgramSetIsTheOneSentence(t *testing.T) {

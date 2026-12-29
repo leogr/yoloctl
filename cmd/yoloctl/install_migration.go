@@ -42,7 +42,7 @@ type adviceItem struct {
 }
 
 // newVMEffects is what every place says that replaces a space's VM.
-const newVMEffects = "Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs and files stored only in containers are lost."
+const newVMEffects = "Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs, container images, each box’s .cache, files in memory (tmpfs) and files stored only in containers are lost."
 
 const recreateEffects = "a fresh VM. " + newVMEffects + " Start boxes afterwards."
 

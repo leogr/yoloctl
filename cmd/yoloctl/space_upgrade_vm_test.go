@@ -196,7 +196,7 @@ func TestSpaceUpgradeVMRecreateConsent(t *testing.T) {
 			if !strings.Contains(logs.String(), "Space fixture needs a VM recreate to match this build: this space's VM image is not this build's default VM image.") {
 				t.Fatalf("reason not shown:\n%s", logs.String())
 			}
-			if !strings.Contains(logs.String(), "Recreation gives the space a fresh VM. Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs and files stored only in containers are lost. Start boxes afterwards.") {
+			if !strings.Contains(logs.String(), "Recreation gives the space a fresh VM. Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs, container images, each box’s .cache, files in memory (tmpfs) and files stored only in containers are lost. Start boxes afterwards.") {
 				t.Fatalf("effects not shown:\n%s", logs.String())
 			}
 			// The answer is read byte by byte: later box answers stay unread.

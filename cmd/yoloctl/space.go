@@ -988,9 +988,10 @@ func newSpaceRecreateCmd() *cobra.Command {
 		Long: `Stops space workloads, deletes its system disk, creates and starts a new
 VM from its host bootstrap, and reattaches the preserved data disk. Accounts,
 conversations, box settings and host workdirs stay. Running sessions stop.
-Ephemeral workdirs, images and files stored only in containers are lost. Start
-boxes explicitly afterward. --force skips confirmation, but a missing shared
-folder is still asked about.`,
+Ephemeral workdirs, container images, each box’s .cache, files in memory
+(tmpfs) and files stored only in containers are lost. Start boxes explicitly
+afterward. --force skips confirmation, but a missing shared folder is still
+asked about.`,
 		Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			name, err := resolveSpacePositional(args)
 			if err != nil {

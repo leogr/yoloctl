@@ -132,10 +132,21 @@ func TestVMCompatibilityUpgradeQuestionWarnsAboutTheChatRoom(t *testing.T) {
 			if tc.recreates != recreated || (!tc.recreates && got != cause) {
 				t.Fatalf("recreated %v, error %v", recreated, got)
 			}
-			at, question := strings.Index(out, warning), strings.Index(out, "Recreate VM fixture now? Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs and files stored only in containers are lost. The requested operation then continues. [y/N]: ")
+			at, question := strings.Index(out, warning), strings.Index(out, "Recreate VM fixture now? Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs, container images, each box’s .cache, files in memory (tmpfs) and files stored only in containers are lost. The requested operation then continues. [y/N]: ")
 			if question < 0 || (at >= 0) != tc.warns || (tc.warns && at > question) {
 				t.Fatalf("warning before the answer = %v, want %v: %q", at >= 0 && at < question, tc.warns, out)
 			}
 		})
+	}
+}
+
+// An ordinary Firecracker recreation needs this build selected before it
+// removes the VM, so a plain start finishes it.
+func TestAFailedFirecrackerRecreationKeepsPlainStart(t *testing.T) {
+	boot := &spaceconfig.Bootstrap{Name: "fixture", VM: spaceconfig.VMSettings{Backend: "firecracker"}}
+	cause := errors.New("the new VM can't be made")
+	const want = "replacement failed; persistent data retained; retry space start fixture: the new VM can't be made"
+	if err := vmReplacementError(t.Context(), boot, cause); err.Error() != want || !errors.Is(err, cause) {
+		t.Fatalf("the person reads\n%v\nwant\n%s", err, want)
 	}
 }

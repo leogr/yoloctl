@@ -268,7 +268,7 @@ func TestSpaceRecreateAsksWithEverythingANewVMChanges(t *testing.T) {
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(&asked)
 	err := cmd.ExecuteContext(t.Context())
-	want := "recreate space " + boot.Name + "? Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs and files stored only in containers are lost. [y/N]: "
+	want := "recreate space " + boot.Name + "? Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs, container images, each box’s .cache, files in memory (tmpfs) and files stored only in containers are lost. [y/N]: "
 	if err == nil || !strings.Contains(err.Error(), "recreate declined") || !strings.Contains(asked.String(), want) {
 		t.Fatalf("asked %q, %v", &asked, err)
 	}

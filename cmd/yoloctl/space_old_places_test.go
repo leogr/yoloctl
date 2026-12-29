@@ -259,7 +259,7 @@ func (s *oldPlacesSpace) selected() string {
 
 const (
 	oldPlacesQuestion = "This space's VM was made by an older yoloctl: this build keeps shared folders at other places inside the VM. " +
-		"Recreate VM fixture now? Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs and files stored only in containers are lost. " +
+		"Recreate VM fixture now? Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs, container images, each box’s .cache, files in memory (tmpfs) and files stored only in containers are lost. " +
 		"The requested operation then continues. Start boxes afterwards. [y/N]: "
 	oldPlacesSentence = "Space fixture stays on its current build: this build keeps shared folders at other places inside the VM, so it needs a new VM. " +
 		"Run yoloctl space upgrade fixture in a terminal and answer yes to the VM recreation question."
