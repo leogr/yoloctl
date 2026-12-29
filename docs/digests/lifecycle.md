@@ -212,7 +212,7 @@ physical power loss.
 12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L163) — staged publication, checksums and activation.
 13. <a id="source-13"></a> [Archive lifecycle](../../cmd/yoloctl/space_archive.go#L1) — export/import and recovery.
 
-14. <a id="source-14"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L137-L211) — stopSpaceBoxes, saveLastReports; concurrent grace, report fold and one reaper; `run` in stop_workloads.go (second try of the guard); `foldLaunchReports` in session_observe.go L126–171 and `stop-workloads` guard in controller_internal.go L275–309; `onlyStoppedRunMountBusy` follows wrappers and one-error joins.
+14. <a id="source-14"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L137-L211) — stopSpaceBoxes, saveLastReports; concurrent grace, report fold and one reaper; `run` in stop_workloads.go (second try of the guard); `foldLaunchReports` in session_observe.go L126–171 and `stop-workloads` guard in controller_internal.go L274–308; `onlyStoppedRunMountBusy` follows wrappers and one-error joins.
 15. <a id="source-15"></a> [internal/sandbox/stop.go](../../internal/sandbox/stop.go#L23) — bounded confined signalling and runtime fallback.
 16. <a id="source-16"></a> [runc v1.3.4 kill](https://github.com/opencontainers/runc/blob/v1.3.4/kill.go#L45) — obsolete all flag and init-only signal.
 17. <a id="source-17"></a> [scripts/smoke/box-stop.sh](../../scripts/smoke/box-stop.sh#L1) — isolated graceful shutdown acceptance.
