@@ -9,6 +9,7 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/strictyaml"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // NativeChatStore is only available after LoadRuntime has verified the native
@@ -92,7 +93,7 @@ func ImportedChatRoom(room *managedchat.Room, diskID, vmBackend string) (*manage
 	if err := room.Validate(); err != nil {
 		return nil, err
 	}
-	if vmBackend != "firecracker" && vmBackend != "lima" {
+	if !vmapi.KnownBackend(vmBackend) {
 		return nil, errors.New("chat import requires a selected VM backend")
 	}
 	source := *room

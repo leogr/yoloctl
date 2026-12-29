@@ -83,7 +83,9 @@ func TestImportedChatRoomIsAlwaysTheVMService(t *testing.T) {
 			}
 		}
 	}
-	if _, err := ImportedChatRoom(archivedRoom(""), managedchat.NewID(), ""); err == nil {
-		t.Fatal("an import without a selected VM backend was accepted")
+	for _, vm := range []string{"", "unknown"} {
+		if _, err := ImportedChatRoom(archivedRoom(""), managedchat.NewID(), vm); err == nil || err.Error() != "chat import requires a selected VM backend" {
+			t.Errorf("import with backend %q: %v", vm, err)
+		}
 	}
 }

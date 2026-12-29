@@ -10,18 +10,15 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 )
 
-func TestFirecrackerAdmissionDetectsLimaOrphanInRecordedHome(t *testing.T) {
-	if _, err := Driver("firecracker"); err != nil {
-		t.Skip(err)
-	}
-	t.Setenv("YOLOCTL_HOME", t.TempDir())
+func makeLimaOrphanInRecordedHome(t *testing.T, name string) string {
+	t.Helper()
 	home := filepath.Join(t.TempDir(), "recorded-lima")
 	legacy, err := spaceconfig.New("peer", t.TempDir(), "personal")
 	if err != nil {
 		t.Fatal(err)
 	}
 	legacy.AccountDiskUUID = "peer-uuid"
-	peer, _, err := spaceconfig.Split(legacy, os.Getuid(), os.Getgid(), "generation")
+	peer, _, err := spaceconfig.Split(legacy, 1000, 1000, "generation")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,13 +26,22 @@ func TestFirecrackerAdmissionDetectsLimaOrphanInRecordedHome(t *testing.T) {
 	if err := peer.Save(); err != nil {
 		t.Fatal(err)
 	}
-	orphan, err := layout.LimaInstanceDir(home, "dest")
+	orphan, err := layout.LimaInstanceDir(home, name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(orphan, 0700); err != nil {
 		t.Fatal(err)
 	}
+	return orphan
+}
+
+func TestFirecrackerAdmissionDetectsLimaOrphanInRecordedHome(t *testing.T) {
+	if _, err := Driver("firecracker"); err != nil {
+		t.Skip(err)
+	}
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	orphan := makeLimaOrphanInRecordedHome(t, "dest")
 	if inst, found, err := New().LookupBackend(t.Context(), "available", "firecracker"); found || err != nil {
 		t.Fatalf("unrelated Lima metadata blocks a new name: %+v %v %v", inst, found, err)
 	}

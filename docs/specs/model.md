@@ -64,7 +64,9 @@ selects transport and lifecycle. New Linux amd64 spaces default to Firecracker
 with KVM and a lazily prepared local image. Firecracker image assembly and
 transport require no installed host build or SSH tools. Other platforms default to Lima,
 preserving its Linux/macOS/Rosetta selection. Existing empty backend records
-continue to select Lima. Firecracker readiness uses current-boot log activity
+continue to select Lima. A host can read a known backend in a saved record
+even when its build cannot run it. Chat import requires an explicit known
+backend. [6](#source-6) Firecracker readiness uses current-boot log activity
 with a two-minute inactivity window and caller cancellation; activity alone is
 never readiness, and storage pauses retain the runtime. Guest containerd,
 lazy-builder readiness and each SSHFS grant have their own two-minute waits.

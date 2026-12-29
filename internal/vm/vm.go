@@ -446,7 +446,7 @@ func (c *Client) LookupBackend(ctx context.Context, name, backend string) (Insta
 	if err != nil {
 		return Instance{}, false, err
 	}
-	if d.Kind() == "firecracker" && !spaceenv.Native() {
+	if d.Kind() != "lima" && !spaceenv.Native() {
 		// The target has no bootstrap yet. A surviving Lima VM may be
 		// anywhere in the known homes, even with limactl unavailable.
 		homes, err := spaceconfig.LimaHomesStrict()

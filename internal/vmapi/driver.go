@@ -5,6 +5,12 @@ import (
 	"os/exec"
 )
 
+// KnownBackend reports whether name is an explicit VM choice in the record
+// format, independent of the drivers linked into the current binary.
+func KnownBackend(name string) bool {
+	return name == "lima" || name == "firecracker"
+}
+
 // Driver is a platform implementation of VM boot, owned storage and transport.
 // Business operations and workload confinement remain in the guest controller.
 // Implementations must never boot on read, shell, or copy operations.

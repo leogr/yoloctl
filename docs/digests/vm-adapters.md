@@ -2,6 +2,7 @@
 
 Verification: `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); other facts at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; re-read cited sources when changing behavior.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
+Backend recognition and selection verified at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 The saved nested virtualization preference is in
 [nested virtualization](nested-virtualization.md); the Firecracker helper,
@@ -10,22 +11,28 @@ its guest, build service and units in [Firecracker guest](firecracker-guest.md).
 
 [FACT] `internal/vmapi.Driver` separates VM lifecycle, owned disks, shell/copy
 transport, process termination proof and the fixed controller service from
-controller operations. `internal/vm` selects the persisted bootstrap backend.
-Empty/legacy selection means Lima; Firecracker is registered only on Linux
-amd64. Reads never boot VMs. Host lookup uses only the selected adapter,
+controller operations. `vmapi.KnownBackend` recognizes the explicit names
+`lima` and `firecracker` independently of the host build. A bootstrap can
+omit the name for legacy Lima. Chat import requires an explicit name.
+Both reject unknown names. [1](#source-1) [15](#source-15) [16](#source-16)
+
+[FACT] `internal/vm` lists linked drivers and selects the saved one.
+A build without Firecracker can read a valid Firecracker record and
+refuses driver selection. Only Linux amd64 registers Firecracker.
+Reads never boot VMs. Host lookup uses only the selected adapter,
 rejecting conflicting foreign metadata. A targeted Firecracker lookup reads
 only the named instance. Unreadable metadata for that target still causes an
 error, as it does in the whole-adapter inventory. Guest lookup reports only
 its own space. [1](#source-1)
 [2](#source-2) [3](#source-3) [14](#source-14)
 
-[FACT] New Linux amd64 spaces default to Firecracker; other builds default to
-Lima. Empty persisted backends remain Lima. Before a Firecracker create or
-import publishes a new space, lookup checks the requested Lima instance name
+[FACT] New Linux amd64 spaces default to Firecracker. Other builds default to
+Lima. For any non-Lima destination, create and import check the name before
+publishing the new space. Lookup checks for a matching Lima instance
 in legacy, new-space and recorded Lima homes. A retained same-name directory
 blocks admission even without `limactl`. If the host cannot inspect a peer
 bundle to find its recorded home, admission returns that inspection error.
-[2](#source-2)
+[2](#source-2) [17](#source-17)
 Image preparation, verification and cache ownership are documented separately.
 [2](#source-2) [4](#source-4)
 
@@ -53,8 +60,9 @@ observations. [5](#source-5)
 
 ## Sources
 
-1. <a id="source-1"></a> [VM boundary](../../internal/vmapi/driver.go#L10) — `Driver`.
-2. <a id="source-2"></a> [Adapter selection](../../internal/vm/vm.go#L1) — `Driver`, `ForSpace`, `lookup`, shell and lifecycle routing
+1. <a id="source-1"></a> [VM boundary](../../internal/vmapi/driver.go#L8-L51) — `KnownBackend` and `Driver`.
+2. <a id="source-2"></a> [Linked choices](../../internal/vm/vm.go#L47-L82) — `BackendNames`, `DefaultBackend` and `Driver`.
+   [Saved selection](../../internal/vm/vm.go#L126-L141) — `ForSpace`. [Host lookup](../../internal/vm/vm.go#L431-L514) — `Lookup`, `LookupBackend` and `lookup`.
 
 3. <a id="source-3"></a> [registration](../../internal/vm/firecracker_linux_amd64.go#L1) .
 
@@ -71,3 +79,6 @@ observations. [5](#source-5)
 12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L86) — optional `ValidateInstancePaths`.
 13. <a id="source-13"></a> [Lima entry points](../../internal/lima/lima.go#L41) — `Client.Create`, `Client.Start` before subprocesses.
 14. <a id="source-14"></a> [Firecracker instance lookup](../../internal/firecracker/driver_linux.go#L90) — `Lookup` and the shared inventory reader.
+15. <a id="source-15"></a> [Saved name](../../internal/spaceconfig/bootstrap.go#L112-L128) — `Bootstrap.Validate`.
+16. <a id="source-16"></a> [Destination name](../../internal/controller/chat.go#L89-L98) — `ImportedChatRoom`.
+17. <a id="source-17"></a> [Lima home inventory](../../internal/spaceconfig/lima_home.go#L95-L144) — `LimaHomesStrict` and `limaHomes`.

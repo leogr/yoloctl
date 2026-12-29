@@ -109,7 +109,7 @@ func (b *Bootstrap) Validate() error {
 	if b.ImageLayerCompression != "" && b.ImageLayerCompression != spaceenv.ImageLayerGzip {
 		return fmt.Errorf("unsupported image layer compression %q", b.ImageLayerCompression)
 	}
-	if b.VM.Backend != "" && b.VM.Backend != "lima" && b.VM.Backend != "firecracker" {
+	if b.VM.Backend != "" && !vmapi.KnownBackend(b.VM.Backend) {
 		return fmt.Errorf("unsupported VM backend %q", b.VM.Backend)
 	}
 	if b.VM.LimaHome != "" {

@@ -158,7 +158,7 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 5. <a id="source-5"></a> [Chat paths](../../internal/layout/chat.go#L24) — path helpers.
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L18-L55) — `NewIdentity`, `preserveIdentity`.
 7. <a id="source-7"></a> [Chat archive](../../internal/spacearchive/chat.go#L25) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
-8. <a id="source-8"></a> [Controller integration](../../internal/controller/chat.go#L14) — `NativeChatStore`, `ReidentifyImportedChat`.
+8. <a id="source-8"></a> [Controller integration](../../internal/controller/chat.go#L15) — `NativeChatStore`, `ReidentifyImportedChat`.
 9. <a id="source-9"></a> [Store regressions](../../internal/managedchat/store_test.go#L1) — ownership, interrupted writes, name reuse, revoke by name or ID, paths.
 10. <a id="source-10"></a> [Model](../../internal/managedchat/model.go#L61) — `Room`, `Validate`, `Reidentify`.
 11. <a id="source-11"></a> [No-follow directories](../../internal/safepath/directory.go#L14) — `VerifyPrivateDirectory`, `PrivateDirectory`.
@@ -182,7 +182,7 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 28. <a id="source-28"></a> [Native remap state](../../internal/spacearchive/chat_import.go#L124-L284) — `accountMap`, `FinishChatImport`, and the committed database proof. Verified on `4870cc3d` and accompanying changes.
 29. <a id="source-29"></a> [Activation](../../cmd/yoloctl/controller_deployment.go#L100-L116) — `activateNativeStore` completes the import under the native lock.
 30. <a id="source-30"></a> [Offline AIRC projection](../../internal/vmguest/chat_import_linux.go#L24-L33) — `chatImportProjections` keeps the executable and configs read-only and permits SQLite sidecars in the stopped destination.
-31. <a id="source-31"></a> [Independent room identity and backend](../../internal/controller/chat.go#L88-L111) — `ImportedChatRoom`.
+31. <a id="source-31"></a> [Independent room identity and backend](../../internal/controller/chat.go#L89-L112) — `ImportedChatRoom`.
 32. <a id="source-32"></a> [Room setup and first use](../../cmd/yoloctl/chat_runtime.go#L230-L276) — the ensure path. Re-read at `df91933d7` and accompanying changes.
 33. <a id="source-33"></a> [Access ledger](../../internal/managedchat/access_upgrade.go#L8) — `UpgradeInviteAccess`, `StartRoomWithInvites`. Verified against `3394ea212` and accompanying changes.
 34. <a id="source-34"></a> [One remedy](../../internal/legacychat/legacychat.go#L16-L61) — `Remedy`, `Error`, `Is`, `FromStatus`, `ErrRoom`; `requireServiceChatRoom` in cmd/yoloctl/chat_service.go; the status in `legacyChatStatus` (cmd/yoloctl/chat_observation.go); `checkChatDestroyMigration` in cmd/yoloctl/agentbox_destroy_chat.go; `TestRemedyRoundTrip` in legacychat_test.go, `TestLegacyRoomGetsTheOneRemedyAtEveryBoundary` in cmd/yoloctl/chat_legacy_boundary_test.go and `TestDestroyKeepsAMemberOfARoomThatHasToMove` in cmd/yoloctl/chat_destroy_fence_test.go.

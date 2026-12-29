@@ -38,6 +38,53 @@ func TestLegacyAdapterAndUnknownBackend(t *testing.T) {
 		t.Fatal("unknown backend accepted")
 	}
 }
+
+func useSelectionDrivers(t *testing.T, drivers map[string]func() vmapi.Driver) {
+	t.Helper()
+	registry.Lock()
+	old := registry.factories
+	registry.factories = drivers
+	registry.Unlock()
+	t.Cleanup(func() { registry.Lock(); registry.factories = old; registry.Unlock() })
+}
+
+func TestSavedBackendWithOnlyLimaLinked(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	useSelectionDrivers(t, map[string]func() vmapi.Driver{
+		"lima": func() vmapi.Driver {
+			t.Fatal("reading a Firecracker record selected Lima")
+			return nil
+		},
+	})
+	c, err := spaceconfig.New("trial", t.TempDir(), "account")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.AccountDiskUUID = "uuid"
+	b, _, err := spaceconfig.Split(c, 1000, 1000, "generation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.VM.Backend, b.VM.Image = "firecracker", "/images/firecracker"
+	if err := b.Save(); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := spaceconfig.LoadBootstrap("trial")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.VM != b.VM {
+		t.Fatalf("changed saved VM: %+v", saved.VM)
+	}
+	if _, err := ForSpace("trial"); err == nil || err.Error() != `VM backend "firecracker" is unavailable in this build` {
+		t.Fatalf("selecting saved driver: %v", err)
+	}
+	saved.VM.Backend = "unknown"
+	if err := saved.Validate(); err == nil || err.Error() != `unsupported VM backend "unknown"` {
+		t.Fatalf("unknown backend: %v", err)
+	}
+}
+
 func TestMissingLimaDoesNotHideExistingSpace(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
@@ -95,22 +142,20 @@ func (d lookupDriver) List(context.Context) ([]vmapi.Instance, error) {
 	*d.calls++
 	return []vmapi.Instance{{Name: "trial", Status: "Running"}}, nil
 }
+
 func TestLookupIgnoresUnrelatedBackendButRejectsOrphanMetadata(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	makeLimaOrphanInRecordedHome(t, "dest")
 	selected, foreign := 0, 0
 	root := t.TempDir()
-	registry.Lock()
-	old := registry.factories
-	registry.factories = map[string]func() vmapi.Driver{
+	useSelectionDrivers(t, map[string]func() vmapi.Driver{
 		"lima": func() vmapi.Driver {
 			return lookupDriver{kind: "lima", dir: filepath.Join(root, "lima"), calls: &selected}
 		},
 		"other": func() vmapi.Driver {
 			return lookupDriver{kind: "other", dir: filepath.Join(root, "other"), calls: &foreign}
 		},
-	}
-	registry.Unlock()
-	t.Cleanup(func() { registry.Lock(); registry.factories = old; registry.Unlock() })
+	})
 	if _, found, err := New().Lookup(t.Context(), "trial"); err != nil || !found {
 		t.Fatalf("lookup: %v %v", found, err)
 	}
@@ -120,8 +165,14 @@ func TestLookupIgnoresUnrelatedBackendButRejectsOrphanMetadata(t *testing.T) {
 	if _, found, err := New().LookupBackend(t.Context(), "trial", "other"); err != nil || !found {
 		t.Fatalf("explicit backend lookup: %v %v", found, err)
 	}
-	if selected != 1 || foreign != 1 {
-		t.Fatalf("explicit backend called default adapter: %d %d", selected, foreign)
+	if _, found, err := New().LookupBackend(t.Context(), "available", "other"); err != nil || found {
+		t.Fatalf("unrelated name: found=%v err=%v", found, err)
+	}
+	if selected != 1 || foreign != 2 {
+		t.Fatalf("explicit backend calls: %d %d", selected, foreign)
+	}
+	if _, found, err := New().LookupBackend(t.Context(), "dest", "other"); found || err == nil || err.Error() != `space "dest" has conflicting lima VM metadata` {
+		t.Fatalf("retained Lima instance in a recorded home: found=%v err=%v", found, err)
 	}
 	if err := os.MkdirAll(filepath.Join(root, "other", "trial"), 0700); err != nil {
 		t.Fatal(err)
@@ -129,7 +180,7 @@ func TestLookupIgnoresUnrelatedBackendButRejectsOrphanMetadata(t *testing.T) {
 	if _, _, err := New().Lookup(t.Context(), "trial"); err == nil {
 		t.Fatal("foreign orphan ignored")
 	}
-	if foreign != 1 {
+	if foreign != 2 {
 		t.Fatal("lookup ran foreign hypervisor")
 	}
 }
