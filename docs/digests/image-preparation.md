@@ -63,7 +63,9 @@ the remedy. [33](#source-33) [56](#source-56) [57](#source-57)
 
 [FACT] Session ensure (`box attach` and `box use`) also selects native creation
 mode before warming a missing container, retaining cached custom and composed
-images before apply. Existing stopped containers keep their recorded-generation
+images before apply. `box restart` of a missing container prepares its image
+at the same point, for ordinary and privileged boxes; a restart that keeps its
+container does no image work. [60](#source-60) Existing stopped containers keep their recorded-generation
 route; an unprepared recipe discovered after apply still refuses. [34](#source-34) [35](#source-35) [36](#source-36)
 
 [FACT] A managed request keeps its inherited view channel open across image
@@ -254,3 +256,4 @@ application replies retain the normal fence contract.
 57. <a id="source-57"></a> [Native policy and port worker regression](../../cmd/yoloctl/box_edit_native_warm_test.go#L96) — `TestNativeBoxPolicyAndPortEditsPrepareBeforeAdmission` exercises image retention, the effect gate, reconcile preflight and post-save recovery.
 58. <a id="source-58"></a> [Image gate order](../../cmd/yoloctl/image_gate_order_test.go#L1) — `TestImageCommandsAndALockHolderBothFinish` and `TestImageCommandsArePermittedOnceUnderTheLock`; `publishesPreparedImages` in controller_images.go. Verified at `b2a4c8191` and accompanying changes.
 59. <a id="source-59"></a> [Registry connection](../../internal/controller/image_backend.go#L88-L104) — `newRegistryTransport`, `newRegistryResolver`; `TestSlowRegistryIsWaitedForUntilTheCallerStops` in image_registry_test.go.
+60. <a id="source-60"></a> [Restart image preparation](../../cmd/yoloctl/openshell_default.go#L88) — `preflightRestartRuntime`; `TestRestartWithoutAContainerPreparesItsImage` and `TestRestartOfAnExistingContainerDoesNoImageWork` in restart_image_test.go.

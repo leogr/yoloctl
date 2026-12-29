@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -79,4 +80,24 @@ func prepareReconcileRuntime(ctx context.Context, c *container.Client, cfg *agen
 			return true, verifyExistingStorage(check)
 		})
 	}, nil
+}
+
+// preflightRestartRuntime lets a restart that has to create its container
+// prepare the image before apply begins, as box start does. A restart that
+// keeps its container checks no image.
+func preflightRestartRuntime(ctx context.Context, c *container.Client, cfg *agentbox.Config, qualify func(context.Context, *agentbox.Config) (bool, error)) error {
+	if state, ok := ctx.Value(warmKey{}).(*imageWarmState); ok {
+		box, err := newBoxStateResolver().ResolveOne(ctx, cfg.Space, cfg.Name, boxstate.RuntimeInventory)
+		if err != nil {
+			return err
+		}
+		if box.Runtime == boxstate.RuntimeMissing {
+			// The next pass reads the container again.
+			previous := state.imagesEnabled
+			state.imagesEnabled = true
+			defer func() { state.imagesEnabled = previous }()
+			ctx = defaultCreationContext(ctx, cfg)
+		}
+	}
+	return preflightAgentboxRuntimeQualified(ctx, c, cfg, true, qualify)
 }

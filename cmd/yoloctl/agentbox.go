@@ -3076,7 +3076,7 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 			return err
 		}
 	}
-	if err := preflightAgentboxRuntimeQualified(ctx, c, cfg, true, func(check context.Context, declared *agentbox.Config) (bool, error) {
+	if err := preflightRestartRuntime(ctx, c, cfg, func(check context.Context, declared *agentbox.Config) (bool, error) {
 		return qualifyNativeExistingStart(check, c, declared)
 	}); err != nil {
 		return err
