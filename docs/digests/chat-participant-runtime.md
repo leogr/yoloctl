@@ -118,7 +118,7 @@ Codex boxes report through their hook reporter ([Codex reporter](codex-observati
 11. <a id="source-11"></a> [Version and hint regressions](../../internal/chatui/participant_version_test.go#L1) — card Version row, stale card, hint-only empty card; chat_participant_runtime_test.go `TestParticipantRuntimeCarriesTheReportedVersion`, `TestReporterHintOnlyForAnAccountStatusLineAgentWithoutReports`, `TestAgentsLoopReadsEveryIntervalAndStopsOnClose`; `reporterHint` in chat_participant_runtime.go.
 12. <a id="source-12"></a> [Kept values](../../internal/chatui/runtime.go#L240-L300) — `agents`, `mergeRuntime`, `runtimeStale`, `AgentRuntime.Unread`; cmd/yoloctl/chat_participant_runtime.go `reportsUnreadNote`; `TestRefreshKeepsLastGoodValues` and `TestReportRetentionDoesNotRetainLaunchProof` in runtime_keep_test.go.
 13. <a id="source-13"></a> [Pi participant regression](../../cmd/yoloctl/chat_participant_runtime_test.go#L51) — `TestChatPiFailureUsesCurrentHolder`.
-14. <a id="source-14"></a> [Inventory report projection](../../cmd/yoloctl/controller_views.go#L30-L73) — `boxReportView`, `boxReportedValues`, supplied by `boxInventoryView` in plan_share.go L59–80.
+14. <a id="source-14"></a> [Inventory report projection](../../cmd/yoloctl/controller_views.go#L31-L74) — `boxReportView`, `boxReportedValues`, supplied by `boxInventoryView` in plan_share.go L59–80.
 15. <a id="source-15"></a> [Exact action waits](../../internal/chatui/yourcall.go#L345-L381) — `terminalRows` consumes the separate wait state and launch proof.
 
 16. <a id="source-16"></a> [Participant projection](../../cmd/yoloctl/chat_participant_runtime.go#L86-L216) — `participantRuntime`, `historicalReport`. Re-read on `b2a4c8191` and accompanying changes.

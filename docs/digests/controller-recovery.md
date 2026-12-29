@@ -99,7 +99,7 @@ establish native VM/power-loss qualification. [16](#source-16) [19](#source-19)
 12. <a id="source-12"></a> [internal/controller/verifier.go](../../internal/controller/verifier.go#L1) — `RunVerifier` descriptors and bounds.
 13. <a id="source-13"></a> [cmd/yoloctl/controller_verify.go](../../cmd/yoloctl/controller_verify.go#L27) — read-only verifier worker.
 14. <a id="source-14"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L412-L464) — `serveController` current identity verification;
-    [degraded recovery](../../cmd/yoloctl/controller_internal.go#L525-L527).
+    [degraded recovery](../../cmd/yoloctl/controller_internal.go#L524-L526).
 15. <a id="source-15"></a> [internal/controller/server.go](../../internal/controller/server.go#L1) — admission, gate, ping, receipt views and finalization.
 16. <a id="source-16"></a> [internal/controller/recovery_scheduler_test.go](../../internal/controller/recovery_scheduler_test.go#L1) — storage identity loss/restoration, responsive reads, repair and drain regressions.
 

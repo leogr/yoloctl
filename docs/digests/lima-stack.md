@@ -137,7 +137,7 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 15. <a id="source-15"></a> [Classifier](../../internal/agentbox/privileged.go#L109) — `ClassifyRuntime` agreement.
 16. <a id="source-16"></a> [Agreement regression](../../internal/agentbox/privileged_test.go#L286) — `TestClassifyRuntimeRequiresAgreeingEvidence`.
 17. <a id="source-17"></a> [Parsing regression](../../internal/container/runtime_state_test.go#L9) — `TestInspectDoesNotInferUnreportedPrivilege`.
-18. <a id="source-18"></a> [Host runner](../../scripts/smoke/lima_stack.py#L1) — owned fixture, cache wrapper, deadlines, cleanup and observation; `group_alive`/`settle_command` L183-L222 and `cleanup` at L594 retain verified cancellation before destruction.
+18. <a id="source-18"></a> [Host runner](../../scripts/smoke/lima_stack.py#L1) — owned fixture, cache wrapper, deadlines, cleanup and observation; `group_alive`/`settle_command` L185-L224 and `cleanup` at L596 retain verified cancellation before destruction.
 19. <a id="source-19"></a> [Archives](space-archives.md) — explicit export boundary.
 20. <a id="source-20"></a> [Runner tests](../../scripts/test_lima_stack.py#L1) — hermetic routing/failure checks; `CommandGroupTests` at L581 covers denied null signals, live/zombie groups, invalid inventories and preserved timeout settlement.
 21. <a id="source-21"></a> [Go toolchains](https://go.dev/doc/toolchain#download) — exact toolchain names, module selection, private module-cache downloads and checksum verification.

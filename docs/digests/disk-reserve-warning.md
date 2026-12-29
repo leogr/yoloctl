@@ -36,7 +36,7 @@ events are unchanged. There is no new margin, quota or cleanup ownership.
 3. <a id="source-3"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L655-L661) — warning after authorization, outside warming retries.
 4. <a id="source-4"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L209-L230) — successful host start observation.
 5. <a id="source-5"></a> [server.go](../../internal/controller/server.go#L415-L442) — admin ping and opt-in result.
-6. <a id="source-6"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L137-L166) — human all-space list, JSON suppression and one notice.
+6. <a id="source-6"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L138-L167) — human all-space list, JSON suppression and one notice.
 7. <a id="source-7"></a> [storage_warning_test.go](../../cmd/yoloctl/storage_warning_test.go#L1) — threshold, unknown read, JSON and optional host read controls.
 8. <a id="source-8"></a> [Ping controls](../../internal/controller/storage_warning_test.go#L1) — ordinary output, operator refusal and maintenance.
 9. <a id="source-9"></a> [disk.go](../../internal/spacetelemetry/disk.go#L17) — unchanged view pressure thresholds.
