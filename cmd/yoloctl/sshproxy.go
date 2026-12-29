@@ -31,7 +31,7 @@ func newSSHProxyCmd() *cobra.Command {
 				"sudo", "socat", "-", "UNIX-CONNECT:"+sandbox.SocketHostPath(ab))
 			sh.Stdin = os.Stdin
 			sh.Stdout = os.Stdout
-			err := vmhost.RunWithFilteredStderr(sh, os.Stderr)
+			err := vmhost.Notices(os.Stderr).Run(sh)
 			// ssh terminates its ProxyCommand when the SSH session ends,
 			// including successful execs. That signal cancels our bridge;
 			// it is not a second, user-visible command failure.

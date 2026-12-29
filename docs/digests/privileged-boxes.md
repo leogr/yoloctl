@@ -168,7 +168,7 @@ were not run. [28](#source-28)
 2. <a id="source-2"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L23-L74) — `PrivilegedAuthority`, `PrivilegedOperatorAccess` and `RuntimeFeatures`.
 3. <a id="source-3"></a> [internal/features/privileged.go](../../internal/features/privileged.go#L5-L61) — internal installer and its identity note.
 4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L470-L478) — privileged launch; creation check at L379–L387.
-5. <a id="source-5"></a> [internal/container/container.go](../../internal/container/container.go#L143-L147) — run option; inspected record at L694–L698, L807 and L950.
+5. <a id="source-5"></a> [internal/container/container.go](../../internal/container/container.go#L142-L146) — run option; inspected record at L686–L690, L799 and L942.
 6. <a id="source-6"></a> [nerdctl v2.4.5 run_security_linux.go](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/cmd/container/run_security_linux.go#L43-L48) — spec options; `dockercompat.go#L690` and `create.go#L999` record it and reserve its label.
 7. <a id="source-7"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L138-L189) — binary verification.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2459-L2465) — runtime preflight.
@@ -198,5 +198,5 @@ were not run. [28](#source-28)
 32. <a id="source-32"></a> [Live space view](space-view.md) — inventory launch evidence and the privilege pill rule.
 
 33. <a id="source-33"></a> [internal/boxendpoint/main_session_linux_test.go](../../internal/boxendpoint/main_session_linux_test.go#L1-L227) — real serving/stop path with unprivileged isolated process groups; output/status, holder loss, probe, unmarked and failed-start controls.
-34. <a id="source-34"></a> [Container launch](../../internal/container/container.go#L174) — `createOrRun` inherits the private entry and discards stderr for that launch.
+34. <a id="source-34"></a> [Container launch](../../internal/container/container.go#L173) — `createOrRun` inherits the private entry and discards stderr for that launch.
 35. <a id="source-35"></a> [nerdctl 2.4.5 environment resolution](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/flagutil/flagutil.go) — `MergeEnvFileAndOSEnv`, `withOSEnv`.

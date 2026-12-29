@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
+	"github.com/leogr/yoloctl/internal/vm/guest"
 )
 
 // A fixed, root-only lifecycle transaction, never an operator RPC. Grouping
@@ -108,7 +109,7 @@ func activateNativeStore(ctx context.Context, native *spaceenv.Context) error {
 		return err
 	}
 	if err := spacearchive.FinishChatImport(ctx, store, func(ctx context.Context, room *managedchat.Room, mapping []byte) ([]byte, error) {
-		return runOfflineChatImport(ctx, store, room, native.ServiceManager != "microvm", mapping)
+		return guest.OfflineChatImport(ctx, store, room, native, mapping)
 	}); err != nil {
 		return err
 	}

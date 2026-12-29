@@ -165,7 +165,7 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 12. <a id="source-12"></a> [Atomic writes](../../internal/safepath/safepath.go#L166) — `WriteFileOwned`.
 13. <a id="source-13"></a> [Copy options](../../cmd/yoloctl/agentbox_copy.go#L230) — `copyOptionsFromSource`.
 14. <a id="source-14"></a> [Native archive](../../internal/spacearchive/state.go#L32) — `readDeclarations`, `WriteState`, `inspectState`, `RestoreState`.
-15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L541) — `prepareImportedSpaceWith`.
+15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L540) — `prepareImportedSpaceWith`.
 16. <a id="source-16"></a> [Archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore, unsafe inventories.
 17. <a id="source-17"></a> [Identity regressions](../../internal/agentbox/identity_test.go#L1) — ordinary saves, immutability, name reuse.
 18. <a id="source-18"></a> [Controller/copy regressions](../../cmd/yoloctl/controller_chat_test.go#L1) — authorization, inventory, copy boundary.
@@ -180,7 +180,7 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 26. <a id="source-26"></a> [Member store verification](../../internal/managedchat/client_store.go#L49) — `participantClientStore`.
 27. <a id="source-27"></a> [Native participant allocation](../../internal/managedchat/participant_layout.go#L152-L177) — `ReadParticipantFolders`, `CheckParticipantAllocation` (L225–236) and `PrepareParticipantAllocation` (L302–319).
 28. <a id="source-28"></a> [Native remap state](../../internal/spacearchive/chat_import.go#L124-L284) — `accountMap`, `FinishChatImport`, and the committed database proof. Verified on `4870cc3d` and accompanying changes.
-29. <a id="source-29"></a> [Activation](../../cmd/yoloctl/controller_deployment.go#L100-L116) — `activateNativeStore` completes the import under the native lock.
+29. <a id="source-29"></a> [Activation](../../cmd/yoloctl/controller_deployment.go#L101-L117) — `activateNativeStore` completes the import under the native lock.
 30. <a id="source-30"></a> [Offline AIRC projection](../../internal/vmguest/chat_import_linux.go#L24-L33) — `chatImportProjections` keeps the executable and configs read-only and permits SQLite sidecars in the stopped destination.
 31. <a id="source-31"></a> [Independent room identity and backend](../../internal/controller/chat.go#L89-L112) — `ImportedChatRoom`.
 32. <a id="source-32"></a> [Room setup and first use](../../cmd/yoloctl/chat_runtime.go#L230-L276) — the ensure path. Re-read at `df91933d7` and accompanying changes.

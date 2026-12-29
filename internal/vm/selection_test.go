@@ -79,6 +79,12 @@ func TestSavedBackendWithOnlyLimaLinked(t *testing.T) {
 	if _, err := ForSpace("trial"); err == nil || err.Error() != `VM backend "firecracker" is unavailable in this build` {
 		t.Fatalf("selecting saved driver: %v", err)
 	}
+	if vmInit, err := ServicesUseVMInit("trial"); err != nil || !vmInit {
+		t.Fatalf("saved services without linked driver: %t, %v", vmInit, err)
+	}
+	if _, err := WorkloadSystemd("trial"); err == nil || err.Error() != `VM backend "firecracker" is unavailable in this build` {
+		t.Fatalf("workload layout without linked driver: %v", err)
+	}
 	saved.VM.Backend = "unknown"
 	if err := saved.Validate(); err == nil || err.Error() != `unsupported VM backend "unknown"` {
 		t.Fatalf("unknown backend: %v", err)
@@ -101,6 +107,7 @@ func TestMissingLimaDoesNotHideExistingSpace(t *testing.T) {
 	if e = b.Save(); e != nil {
 		t.Fatal(e)
 	}
+	checkSystemdSelection(t, "legacy")
 	const want = "space legacy needs Lima: install it and put limactl on PATH"
 	if _, e = New().List(context.Background()); e == nil || !strings.HasSuffix(e.Error(), want) {
 		t.Fatalf("hidden unavailable legacy runtime: %v", e)
@@ -115,10 +122,23 @@ func TestMissingLimaDoesNotHideExistingSpace(t *testing.T) {
 	if _, e = New().List(context.Background()); e == nil || !strings.HasSuffix(e.Error(), want) {
 		t.Fatalf("hidden space of an earlier schema: %v", e)
 	}
+	checkSystemdSelection(t, "legacy")
 }
+
+func checkSystemdSelection(t *testing.T, name string) {
+	t.Helper()
+	if vmInit, err := ServicesUseVMInit(name); err != nil || vmInit {
+		t.Fatalf("%s services: init=%t, err=%v", name, vmInit, err)
+	}
+	if systemd, err := WorkloadSystemd(name); err != nil || !systemd {
+		t.Fatalf("%s workload: systemd=%t, err=%v", name, systemd, err)
+	}
+}
+
 func TestReadDoesNotCreateHostState(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "config")
 	t.Setenv("XDG_CONFIG_HOME", root)
+	checkSystemdSelection(t, "absent")
 	d, e := ForSpace("absent")
 	if e != nil || d.Kind() != "lima" {
 		t.Fatalf("selection: %v", e)

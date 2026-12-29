@@ -125,10 +125,10 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 3. <a id="source-3"></a> [nerdctl v2.4.5](https://github.com/containerd/nerdctl/releases/tag/v2.4.5) — bundle versions/checksums.
 4. <a id="source-4"></a> [Lima v2.2.1 defaults](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/limayaml/defaults.go#L572) — precedence/fallback.
 5. <a id="source-5"></a> [Lima v2.2.1 installer](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.TEMPLATE.d/boot.Linux/40-install-containerd.sh#L18) — mtime comparison.
-6. <a id="source-6"></a> [Reuse](../../internal/lima/lima.go#L69) — `Ensure`, mount updates.
+6. <a id="source-6"></a> [Reuse](../../internal/lima/lima.go#L70) — `Ensure`, mount updates.
 7. <a id="source-7"></a> [Resources](../../internal/lima/resources.go#L21) — resource-only update.
 8. <a id="source-8"></a> [Disk attachment](../../internal/lima/disk_yaml.go#L16) — `setInstanceAccountDisk`.
-9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L259-L329) — bundle/disk verification, teardown/recreation.
+9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L258-L331) — bundle/disk verification, teardown/recreation.
 10. <a id="source-10"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L182) — `startControllerSpace`.
 11. <a id="source-11"></a> [Adapter](../../internal/vm/lima.go#L23-L28) — current template.
 12. <a id="source-12"></a> [Preservation regression](../../cmd/yoloctl/space_recreate_test.go#L94) — `TestSpaceRecreatePreservesAccountDiskAndManifests`.

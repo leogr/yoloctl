@@ -15,7 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/storagegc"
-	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 var storageWarningDisk = storagegc.RootDisk
@@ -73,7 +73,7 @@ var diskWarningCall = callHostController
 // Startup already proved the matching controller is running. This optional
 // admin ping observes only statfs; failure never changes the lifecycle result.
 func warnHostDisk(ctx context.Context, boot *spaceconfig.Bootstrap) bool {
-	ctx, cancel := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, vmapi.GuestProbeTimeout)
 	defer cancel()
 	var raw bytes.Buffer
 	request := controller.Request{ID: rand.Text(), Method: "control.ping", Space: boot.Name,

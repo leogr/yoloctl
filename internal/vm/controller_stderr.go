@@ -1,4 +1,4 @@
-package main
+package vm
 
 import (
 	"context"
@@ -10,20 +10,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
-func attachControllerBridgeStderr(ctx context.Context, bridge *exec.Cmd, req controller.Request, streams controller.ClientIO) func() {
-	// The terminal frontend provides a log sink for user-facing attach
-	// output. Other bridge destinations include private diagnostic tails.
-	if req.Method != "box.attach" || streams.Log == nil || filepath.Base(bridge.Path) != lima.DefaultBinary {
-		return lima.AttachFilteredStderrContext(ctx, bridge, streams.Err, nil)
+// AttachInteractive routes recognized launcher records to the terminal log.
+// Plain diagnostics and any other bridge keep their usual destination.
+func (n GuestNotices) AttachInteractive(ctx context.Context, bridge *exec.Cmd) func() {
+	if filepath.Base(bridge.Path) != lima.DefaultBinary {
+		return n.Attach(ctx, bridge)
 	}
 	logger := logging.Logger()
-	return lima.AttachFilteredStderrContext(ctx, bridge, streams.Err, func(line string) bool {
+	return lima.AttachFilteredStderrContext(ctx, bridge, n.dst, func(line string) bool {
 		record, ok := limaControllerLogRecord(line)
 		if ok {
 			_ = logger.Handle(ctx, record)
@@ -40,7 +39,9 @@ func limaControllerLogRecord(line string) (slog.Record, bool) {
 	return record, ok
 }
 
-func withSpaceUpgradeDiagnostics(ctx context.Context, space string) context.Context {
+// WithUpgradeDiagnostics suppresses only the expected stopped-instance
+// record of the space being upgraded, including in debug mode.
+func WithUpgradeDiagnostics(ctx context.Context, space string) context.Context {
 	instance := lima.InstanceName(space)
 	stopped := fmt.Sprintf("instance `%[1]s` is stopped, run `limactl start %[1]s` to start the instance", instance)
 	return lima.WithDiagnosticFilter(ctx, func(line string) bool {

@@ -23,12 +23,12 @@ func TestExistingGrantIgnoresTheUnusedNewLimaHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := filepath.Join(dotConfig, "yoloctl", "lima")
-	saved := limaHomesForNewGrants
-	limaHomesForNewGrants = func() ([]string, error) {
+	saved := homesForNewGrants
+	homesForNewGrants = func() ([]string, error) {
 		homes, err := spaceconfig.LimaHomes()
 		return append(homes, next), err
 	}
-	t.Cleanup(func() { limaHomesForNewGrants = saved })
+	t.Cleanup(func() { homesForNewGrants = saved })
 
 	old := imageUpdateFixture(t)
 	old.Name = "old"

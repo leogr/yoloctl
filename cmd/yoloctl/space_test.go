@@ -195,6 +195,7 @@ func TestSplitSpaceShellArgs(t *testing.T) {
 }
 
 func TestSpaceShellLimaArgs(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
 	join := func(s []string) string { return strings.Join(s, "\x00") }
 	cases := []struct {
 		name   string
@@ -206,27 +207,28 @@ func TestSpaceShellLimaArgs(t *testing.T) {
 		{
 			"interactive user shell",
 			"default", false, nil,
-			[]string{"shell", vmhost.InstanceName("default")},
+			[]string{"shell", "yolo-default"},
 		},
 		{
 			"interactive root shell",
 			"default", true, nil,
-			[]string{"shell", vmhost.InstanceName("default"), "--", "sudo", "-i"},
+			[]string{"shell", "yolo-default", "--", "sudo", "-i"},
 		},
 		{
 			"command as user",
 			"default", false, []string{"uname", "-a"},
-			[]string{"shell", vmhost.InstanceName("default"), "--", "uname", "-a"},
+			[]string{"shell", "yolo-default", "--", "uname", "-a"},
 		},
 		{
 			"command as root",
 			"prod", true, []string{"journalctl", "-u", "containerd"},
-			[]string{"shell", vmhost.InstanceName("prod"), "--", "sudo", "journalctl", "-u", "containerd"},
+			[]string{"shell", "yolo-prod", "--", "sudo", "journalctl", "-u", "containerd"},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := spaceShellLimaArgs(tc.space, tc.root, tc.remote)
+			cmd := vmhost.LegacyShell(t.Context(), tc.space, tc.root, tc.remote)
+			got := cmd.Args[1:]
 			if join(got) != join(tc.want) {
 				t.Fatalf("args = %v, want %v", got, tc.want)
 			}

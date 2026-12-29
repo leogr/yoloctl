@@ -2,7 +2,7 @@
 
 Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Later-release warning verified at `baccd31f` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes. Helper build roots verified at `98fd14d8` with accompanying changes. Reproducibility proof, gate and CI citations verified at `9817080f121bde8e0154e9e8ca6f0e1c5a0f2de8` and accompanying changes.
 Stable text declaration upgrade and final stops verified on `df91933d70c1c43e769e7f112271a3415307ebf3` and the accompanying foundation and upgrade changes.
-Read-only VM comparisons checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
+Read-only VM comparisons, startup and version checks verified at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 [FACT] Coordinated builds stamp hosts and Linux companions with one version and
 random bundle. Only strict `vMAJOR.MINOR.PATCH[-PRERELEASE]` selects release;
@@ -157,8 +157,8 @@ ends the remaining advice walk. [9](#source-9)
 2. <a id="source-2"></a> [Roots](../../internal/layout/layout.go#L117-L171), `ConfigRoot`, `CacheRoot`, `selectedHome`;
    [matrix](../../internal/layout/homes_test.go#L1-L92); test-binary isolation in [testhome.go](../../internal/layout/testhome.go#L1), sentinel regression in [home_isolation_test.go](../../internal/layout/home_isolation_test.go#L1).
 3. <a id="source-3"></a> [Startup](../../cmd/yoloctl/main.go#L101-L139), `main`;
-   [routing](../../cmd/yoloctl/main.go#L298-L309), `readOnlyStartup`;
-   [bounded probe](../../cmd/yoloctl/version.go#L89-L108).
+   [routing](../../cmd/yoloctl/main.go#L293-L310), `readOnlyStartup`;
+   [host setup and bounded probe](../../internal/vm/compat.go#L18-L57) — `SetupHost`, `InspectHostTools`. [Version cases](../../cmd/yoloctl/version_test.go#L11-L37).
 4. <a id="source-4"></a> [Smoke roots](../../scripts/smoke/common.sh#L170-L218), `smoke_init`;
    [sentinel regression](../../scripts/test_vm_smoke.py#L101-L130);
    [Lima gate](../../scripts/smoke/lima_stack.py#L392), `identity`, `setup`, `check`;
@@ -186,7 +186,7 @@ ends the remaining advice walk. [9](#source-9)
    `TestLockRetriesOnlySpuriousENOENT` in lock_retry_test.go;
    [overlap regressions](../../internal/installer/paths_test.go#L1-L193).
 9. <a id="source-9"></a> [Space advice](../../cmd/yoloctl/install_migration.go#L48-L189), `installSpaceAdvice`, `printSpaceAdvice` and `installImageAdvice`.
-   [Image comparisons](../../internal/vm/image_comparison.go#L18-L211), `InstallPrerequisite`, `InstallDifference`, `firecrackerImageState` and `readLimaStackState`. The last two also serve `space upgrade`. See [recreate arguments](../../internal/vm/compatibility.go#L12-L19) and the [read-only inventory test](../../cmd/yoloctl/install_test.go#L89-L193).
+   [Image comparisons](../../internal/vm/image_comparison.go#L18-L216), `InstallPrerequisite`, `InstallDifference`, `firecrackerImageState` and `readLimaStackState`. The last two also serve `space upgrade`. See [recreate arguments](../../internal/vm/compatibility.go#L12-L19) and the [read-only inventory test](../../cmd/yoloctl/install_test.go#L89-L193).
    [inventory](../../cmd/yoloctl/install_inventory.go#L1-L45), `consentSnapshot`, `readInstallConsent`;
    [default metadata](../../internal/firecracker/recipe_linux.go#L61-L89), `ReadDefaultImage`.
 10. <a id="source-10"></a> [Install shell setup](install-shell-setup.md).
@@ -199,4 +199,4 @@ ends the remaining advice walk. [9](#source-9)
     [recorded family](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason`;
     [reserved server](../../internal/agentbox/chat.go#L280) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.
 
-14. <a id="source-14"></a> [Version JSON capability](../../cmd/yoloctl/version.go#L23-L86) — `versionInfo`, `collectVersions`. what the upgrade reads of it (`cmd/yoloctl/space_upgrade_declarations.go:L29-L35`).
+14. <a id="source-14"></a> [Version JSON capability](../../cmd/yoloctl/version.go#L20-L81) — `versionInfo`, `collectVersions`. what the upgrade reads of it (`cmd/yoloctl/space_upgrade_declarations.go:L29-L35`).

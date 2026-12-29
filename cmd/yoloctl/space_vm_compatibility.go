@@ -160,7 +160,7 @@ func commandNeedsVMCompatibility(cmd *cobra.Command) bool {
 // failed. A Lima space can still select the previous build, which a plain
 // start refuses. Only an upgrade has box declarations left to update.
 func vmReplacementError(ctx context.Context, boot *spaceconfig.Bootstrap, cause error) error {
-	if boot.VM.Backend == "firecracker" {
+	if !vmhost.UpdateControllerOnReplacement(boot) {
 		return fmt.Errorf("replacement failed; persistent data retained; retry space start %s: %w", boot.Name, cause)
 	}
 	then := ""

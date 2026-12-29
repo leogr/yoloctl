@@ -35,6 +35,12 @@ func CheckRetainedImage(boot *spaceconfig.Bootstrap, bundle string) error {
 	return nil
 }
 
+// UpdateControllerOnReplacement selects the current build for a freshly
+// provisioned VM. A retained bundle keeps its existing controller choice.
+func UpdateControllerOnReplacement(boot *spaceconfig.Bootstrap) bool {
+	return !usesImageBundle(boot.VM.Backend)
+}
+
 // PendingImageUpdate gives the remedy for a saved replacement checkpoint.
 func PendingImageUpdate(boot *spaceconfig.Bootstrap) error {
 	return fmt.Errorf("space %s has a pending VM image update; resume with space recreate %s --update-vm-image, or recover with --rollback-vm-image (compatible images only)", boot.Name, boot.Name)

@@ -48,10 +48,10 @@ func (s *oldPlacesSpace) record(event string) { s.events = append(s.events, even
 func newOldPlacesSpace(t *testing.T, backend, status string) *oldPlacesSpace {
 	t.Helper()
 	oldTTY, oldInstance, oldInit, oldControl, oldWorkloads, oldGraceful := stdinIsTerminalFn, spaceOpenShellInstance, spaceOpenShellInitCommand, spaceStopControl, spaceStopWorkloads, gracefulVMStop
-	media, find, remove, place, realMounts := prepareLimaChatMedia, spaceDestroyFindInstance, spaceDestroyDelete, vmapi.SharePlace, configuredMounts
+	media, find, remove, place, realMounts := prepareChatMedia, spaceDestroyFindInstance, spaceDestroyDelete, vmapi.SharePlace, configuredMounts
 	t.Cleanup(func() {
 		stdinIsTerminalFn, spaceOpenShellInstance, spaceOpenShellInitCommand, spaceStopControl, spaceStopWorkloads, gracefulVMStop = oldTTY, oldInstance, oldInit, oldControl, oldWorkloads, oldGraceful
-		prepareLimaChatMedia, spaceDestroyFindInstance, spaceDestroyDelete, vmapi.SharePlace = media, find, remove, place
+		prepareChatMedia, spaceDestroyFindInstance, spaceDestroyDelete, vmapi.SharePlace = media, find, remove, place
 	})
 	s := &oldPlacesSpace{t: t, boot: retainedUpgradeFixture(t, backend, false), status: status}
 	t.Cleanup(bindCLITestLogger(t, &s.logs))
@@ -105,7 +105,7 @@ esac
 			mountSetter
 		}{oldPlacesVM{s: s}, setMounts}
 	}
-	prepareLimaChatMedia = func(context.Context) error { return nil }
+	prepareChatMedia = func(context.Context) error { return nil }
 	spaceDestroyDelete = func(context.Context, string, bool) error { return s.removeVM() }
 	recreateCompatibleSpace = executeCompatibleSpaceRecreate
 	if backend != "lima" {
@@ -161,6 +161,10 @@ func (s *oldPlacesSpace) replaceImage(cmd *cobra.Command, boot *spaceconfig.Boot
 	})
 }
 
+func fixtureTemplateWithDisk(id string) []byte {
+	return lima.TemplateWithAccountDisk(nil, id, false)
+}
+
 type mountSetter func(string, []vmhost.Mount) error
 
 func (f mountSetter) SetInstanceMounts(space string, m []vmhost.Mount) error { return f(space, m) }
@@ -184,7 +188,7 @@ func (v oldPlacesVM) CreateWithSpec(_ context.Context, space string, spec vmhost
 	if v.s.boot.VM.Backend == "lima" {
 		path, err := lima.InstanceConfigPath(space)
 		if err == nil {
-			err = os.WriteFile(path, vmhost.TemplateWithAccountDisk(nil, "", false), 0o600)
+			err = os.WriteFile(path, fixtureTemplateWithDisk(""), 0o600)
 		}
 		if err != nil {
 			return err

@@ -14,7 +14,6 @@ import (
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
-	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -102,7 +101,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 		if upgrade {
 			ctx := cmd.Context()
 			reader := &retainedChatReader{}
-			upgradeCtx := withSpaceUpgradeDiagnostics(context.WithValue(ctx, spaceUpgradeKey{}, true), space)
+			upgradeCtx := vmhost.WithUpgradeDiagnostics(context.WithValue(ctx, spaceUpgradeKey{}, true), space)
 			cmd.SetContext(context.WithValue(upgradeCtx, retainedChatInventoryKey{}, reader))
 			defer cmd.SetContext(ctx)
 			defer reader.closeRetained(ctx)
@@ -319,20 +318,19 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 						resumeChat()
 					}
 				}()
-				if action == "recreate" && (boot.VM.Backend == "lima" || boot.VM.Backend == "") {
-					if err := prepareLimaChatMedia(cmd.Context()); err != nil {
-						return fmt.Errorf("could not prepare Lima chat media. Old VM retained: %w", err)
+				if action == "recreate" {
+					ctx := cmd.Context()
+					chat := vmhost.ChatReplacement{
+						PrepareMedia: prepareChatMedia, Verify: verifyChatDataBeforeVMRemoval,
+						Drain: drainBeforeDeployment, Control: controllerControl, Upgrade: isSpaceUpgrade(ctx),
+						Failure: func(err error) (error, bool) {
+							err = spaceUpgradeConnectionError(ctx, boot, err, false)
+							return err, haltSpaceUpgrade(err)
+						},
 					}
-					if err := verifyChatDataBeforeVMRemoval(cmd.Context(), boot, cmd.ErrOrStderr()); err != nil {
-						return err
-					}
-					resume, err := quiesceLimaChatForReplacement(cmd.Context(), boot, cmd.ErrOrStderr())
+					resume, err := chat.BeforeRemoval(ctx, boot, cmd.ErrOrStderr())
 					if err != nil {
-						err = spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
-						if haltSpaceUpgrade(err) {
-							return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w", err)
-						}
-						return limaChatRetirementError(cmd.Context(), space, err)
+						return err
 					}
 					resumeChat = resume
 				}
@@ -353,7 +351,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					}
 					return purgeSpaceBundle(space)
 				}
-				if err := startControllerSpace(cmd.Context(), boot, boot.VM.Backend != "firecracker", nil, cmd.ErrOrStderr()); err != nil {
+				if err := startControllerSpace(cmd.Context(), boot, vmhost.UpdateControllerOnReplacement(boot), nil, cmd.ErrOrStderr()); err != nil {
 					return vmReplacementError(cmd.Context(), boot, err)
 				}
 				if err := recordChatDataVMRetirement(cmd.Context(), boot, cmd.ErrOrStderr()); err != nil {
@@ -588,4 +586,4 @@ func newSpaceOperationCmd() *cobra.Command {
 }
 
 // Tests replace the media fetch to exercise replacement without network access.
-var prepareLimaChatMedia = lima.PrepareChatMedia
+var prepareChatMedia func(context.Context) error

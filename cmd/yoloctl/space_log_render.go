@@ -6,11 +6,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/logging"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -32,16 +32,10 @@ type spaceLogOutput struct {
 }
 
 func newSpaceLogOutput(w io.Writer, settings logging.Settings, logPath string) *spaceLogOutput {
-	parse := spaceLogRecord
-	switch filepath.Base(logPath) {
-	case "ha.stdout.log":
-		parse = limaSpaceLogRecord
-	case "vm.log":
-		out := newLogView(w, settings, newFirecrackerSpaceLogRecord())
-		out.trimCR = true
-		return out
-	}
-	return newLogView(w, settings, parse)
+	format := vmhost.BootLogFormat(logPath, spaceLogRecord)
+	out := newLogView(w, settings, format.Parse)
+	out.trimCR = format.TrimCR
+	return out
 }
 
 // newLogView is a human log view of a line stream on w, read by parse.

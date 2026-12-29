@@ -11,8 +11,8 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/leogr/yoloctl/pkg/prettylog/stepview"
 	"github.com/spf13/cobra"
@@ -143,7 +143,7 @@ func cliOperation(cmd *cobra.Command, title, success, space string, run func() e
 	_, nested := ctx.Value(cliStepContextKey{}).(*prettylog.Step)
 	cliUsingSpace(space)
 	step := cliStep(ctx, title, prettylog.Actor(logging.Host), slog.String(logging.KeySpace, space))
-	cmd.SetContext(lima.WithProgress(context.WithValue(ctx, cliStepContextKey{}, step), step.Detail()))
+	cmd.SetContext(vmapi.WithProgress(context.WithValue(ctx, cliStepContextKey{}, step), step.Detail()))
 	defer cmd.SetContext(ctx)
 	defer func() {
 		if errors.Is(result, errChatDataUpgradeDeclined) && isSpaceUpgrade(ctx) && !nested {
@@ -184,7 +184,7 @@ func cliOperation(cmd *cobra.Command, title, success, space string, run func() e
 
 func cliRunStep(ctx context.Context, title string, run func(context.Context) error) error {
 	step := cliStep(ctx, title)
-	ctx = lima.WithProgress(context.WithValue(ctx, cliStepContextKey{}, step), step.Detail())
+	ctx = vmapi.WithProgress(context.WithValue(ctx, cliStepContextKey{}, step), step.Detail())
 	err := run(ctx)
 	cliEndStep(step, err)
 	return err

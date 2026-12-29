@@ -1,11 +1,12 @@
 //go:build linux
 
-package main
+package guest
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/leogr/yoloctl/internal/container"
@@ -17,7 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
-func runLimaChatInfrastructure(ctx context.Context, args []string) error {
+func RunChat(ctx context.Context, args []string, decodeBoundedJSON func(io.Reader, any, int64) error) error {
 	if os.Geteuid() != 0 || len(args) == 0 {
 		return errors.New("chat infrastructure on Lima requires VM root and a fixed action")
 	}
@@ -89,6 +90,6 @@ func runLimaChatInfrastructure(ctx context.Context, args []string) error {
 	}
 }
 
-func runOfflineChatImport(ctx context.Context, store managedchat.Store, room *managedchat.Room, systemd bool, mapping []byte) ([]byte, error) {
-	return vmguest.RunOfflineChatImport(ctx, store, room, systemd, mapping)
+func OfflineChatImport(ctx context.Context, store managedchat.Store, room *managedchat.Room, native *spaceenv.Context, mapping []byte) ([]byte, error) {
+	return vmguest.RunOfflineChatImport(ctx, store, room, usesProfile(native), mapping)
 }

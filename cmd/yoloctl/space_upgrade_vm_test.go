@@ -31,9 +31,9 @@ func stubDefaultImage(t *testing.T, path string, err error) {
 // effective lima.yaml; an empty instance value leaves the space unpinned.
 func limaStackFixture(t *testing.T, space, desired, instance string) {
 	t.Helper()
-	old := vmhost.TemplateWithAccountDisk
-	t.Cleanup(func() { vmhost.TemplateWithAccountDisk = old })
-	vmhost.TemplateWithAccountDisk = func([]vmhost.Mount, string, bool) []byte { return []byte(desired) }
+	old := spaceImages.StackTemplate
+	t.Cleanup(func() { spaceImages.StackTemplate = old })
+	spaceImages.StackTemplate = func() []byte { return []byte(desired) }
 	dir, err := vmhost.InstanceDir(space)
 	if err != nil {
 		t.Fatal(err)
@@ -321,7 +321,7 @@ func TestSpaceUpgradeAsksAboutTheVMBeforeTheControllerUpdate(t *testing.T) {
 			}
 			// The real template (its OpenShell provisioning passes the deploy
 			// check), with one container-stack pin changed.
-			template := string(vmhost.TemplateWithAccountDisk(nil, "", false))
+			template := string(spaceImages.StackTemplate())
 			pin := "sha256:b1469806059d46646877fe02981a943d41a35c99cf87d1fc18966ac893bcf9b1"
 			if !strings.Contains(template, pin) {
 				t.Fatal("template pin not found; update this fixture")

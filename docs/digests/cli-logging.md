@@ -1,6 +1,7 @@
 # CLI log routing and outcomes
 
 Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes, with interrupted outcomes re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`. Step summaries re-read at `0a1e47d47001eab39274faf83f3af36419b04f2b` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
+Launcher and bridge diagnostics checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 Lock-wait steps, child stderr and restart diagnostics under the steps block
@@ -94,12 +95,13 @@ notice's existing once-per-attachment rule are unchanged.
 2. <a id="source-2"></a> [Reconcile output](../../cmd/yoloctl/agentbox_reconcile.go#L287) — `printDryRun`; `printReconcileResult` at L1613 for applied output; account.go command results; internal/openshell/helper_pins.go `existingHelperNotice`.
 3. <a id="source-3"></a> [Controller routing](../../cmd/yoloctl/controller_client.go#L135) — `routeControllerCommands`, `reportClientDetached`; internal/controller/client.go `ExitError.State`, `OutcomeRendered`.
 4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/cli_logging_test.go#L47) — finalization, error identity/status, uncertainty, sink rejection, JSON/raw command routing and warning separation.
-5. <a id="source-5"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L78) — `hostControllerLifecycle`, `createControllerSpace`; controller_deploy.go `startControllerSpaceImpl`, `stopControllerSpace`; space_archive.go export/import wrappers.
+5. <a id="source-5"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L77) — `hostControllerLifecycle`, `createControllerSpace`; controller_deploy.go `startControllerSpaceImpl`, `stopControllerSpace`; space_archive.go export/import wrappers.
 6. <a id="source-6"></a> [Input boundary](../../cmd/yoloctl/agent.go#L331) — `promptYesNo`, `awaitLine`, `readAnswer`; agentbox_reconcile.go `runEditor`, session_client.go `attachToSession`, controller_mounts.go `controllerSpaceShell`, install_migration.go `confirmInstall`.
 7. <a id="source-7"></a> [Installer output](../../cmd/yoloctl/install_output.go#L34) — `paint`, `ok`, `warn`, `bad`; install.go command outcome wrapper.
 8. <a id="source-8"></a> [Authority warnings](../../cmd/yoloctl/privileged_operator.go#L72) — `guardPrivilegedLaunch`, `warnBoxAuthority`; controller_operator.go `warnBoxOperator`; CLI regression `TestCLIPrivilegedAuthoritySurvivesMessageCap`.
 
-9. <a id="source-9"></a> [Launcher capture](../../internal/lima/diagnostics.go#L173-L190) — `WithProgress`, `runWithProgress`; lima.go lifecycle callers; diagnostics_test.go progress and daemon-FD fixtures.
+9. <a id="source-9"></a> [Operation detail](../../internal/vmapi/progress.go#L10-L20) — `WithProgress`, `Progress`.
+   [Launcher capture](../../internal/lima/diagnostics.go#L169-L202) — `runWithSpaceProgress`. [Lifecycle calls](../../internal/lima/lima.go#L109-L121).
 
 10. <a id="source-10"></a> [Ephemeral notice](../../cmd/yoloctl/agentbox.go#L2273-L2286) — `noticeEphemeralWorkdir`, called by `createAgentbox` at L2308 and L2364; ephemeral_notice_test.go two-pass warm/admission regression.
 
@@ -108,5 +110,6 @@ notice's existing once-per-attachment rule are unchanged.
 
 13. <a id="source-13"></a> [Report routing](../../cmd/yoloctl/cli_logging.go#L31-L64) — `cliLogLines`, `cliReportTo`; chat_export.go `exportChat`, `finishChatExportChannel`, `writeChatExport`; controller_sessions.go and space.go listings; agentbox.go `warnPostAutoupdateFailure`; cli_report_test.go.
 
-14. <a id="source-14"></a> [Lima bridge diagnostics](../../cmd/yoloctl/controller_lima_stderr.go#L18) — `attachControllerBridgeStderr`.
+14. <a id="source-14"></a> [Bridge destination](../../cmd/yoloctl/controller_deploy.go#L91-L97) — `attachControllerBridgeStderr`.
+    [Interactive bridge](../../internal/vm/controller_stderr.go#L18-L40) — `AttachInteractive`.
 15. <a id="source-15"></a> [Controller attach fixture](../../cmd/yoloctl/controller_stderr_test.go#L28) — Lima warning formatting, identical guest stderr frames, malformed text and private capture.

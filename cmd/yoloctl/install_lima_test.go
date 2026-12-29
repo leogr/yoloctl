@@ -16,9 +16,9 @@ func TestInstallerLimaAdviceRequiresProvedEffectivePins(t *testing.T) {
 			t.Setenv("YOLOCTL_HOME", t.TempDir())
 			boot, _ := resourceSpaceFixture(t)
 			desired := []byte("containerd:\n  archives:\n  - arch: x86_64\n    location: https://example.test/nerdctl.tar.gz\n    digest: sha256:" + strings.Repeat("a", 64) + "\n")
-			old := vmhost.TemplateWithAccountDisk
-			t.Cleanup(func() { vmhost.TemplateWithAccountDisk = old })
-			vmhost.TemplateWithAccountDisk = func([]vmhost.Mount, string, bool) []byte {
+			old := spaceImages.StackTemplate
+			t.Cleanup(func() { spaceImages.StackTemplate = old })
+			spaceImages.StackTemplate = func() []byte {
 				if scenario == "no-pins" {
 					return []byte("containerd:\n  system: true\n")
 				}

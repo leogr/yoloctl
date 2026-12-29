@@ -56,7 +56,7 @@ func TestSpaceExportRestoresOriginalVMStateAfterStartupFailure(t *testing.T) {
 			if err := boot.Save(); err != nil {
 				t.Fatal(err)
 			}
-			template := string(vmhost.TemplateWithAccountDisk(nil, boot.DiskID, false))
+			template := string(fixtureTemplateWithDisk(boot.DiskID))
 			limaStackFixture(t, boot.Name, template, template)
 			dir, err := vmhost.InstanceDir(boot.Name)
 			if err != nil {

@@ -125,4 +125,4 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 24. <a id="source-24"></a> [Pinned OpenShell policy](../../third_party/openshell/sandbox-policy-0.1.13.rego#L107-L125) — `endpoint_allowed` uses dot-delimited matching.
 25. <a id="source-25"></a> [Rust environment](rust.md) — `network.rust` grants and their limits.
 26. <a id="source-26"></a> [Tmpfs policy regressions](../../internal/agentbox/policy_golden_test.go#L420-L477) — covered, uncovered, both orders, sibling prefix and PATH refusal in `TestPolicyGrantsDeclaredExtraMounts`.
-27. <a id="source-27"></a> [Tmpfs argv](../../internal/container/container.go#L86-L94) — `tmpfsSpec`: `size`, `uid`, `gid`, `mode=0700`, `exec`, `nosuid`, `nodev`.
+27. <a id="source-27"></a> [Tmpfs argv](../../internal/container/container.go#L85-L93) — `tmpfsSpec`: `size`, `uid`, `gid`, `mode=0700`, `exec`, `nosuid`, `nodev`.

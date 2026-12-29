@@ -19,7 +19,6 @@ import (
 	"github.com/leogr/yoloctl/internal/manifestio"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/strictyaml"
-	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
@@ -48,7 +47,7 @@ func TestEveryWayToThisBuildEndsWithTheSameBoxes(t *testing.T) {
 			t.Cleanup(func() { vmapi.SharePlace = place })
 			vmapi.SharePlace = func(share string) string { return "/mnt/host" + share }
 			limaChatReplacementFixture(t, "Running")
-			template := string(vmhost.TemplateWithAccountDisk(nil, "", false))
+			template := string(spaceImages.StackTemplate())
 			limaStackFixture(t, "work", template, template)
 			// The VM is running, but its controller isn't, and it never had the
 			// chat service.

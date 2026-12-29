@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 func TestControllerReadyBudgetAndRetry(t *testing.T) {
@@ -17,7 +17,7 @@ func TestControllerReadyBudgetAndRetry(t *testing.T) {
 	err := waitControllerReady(t.Context(), func(ctx context.Context) error {
 		calls++
 		deadline, ok := ctx.Deadline()
-		if !ok || time.Until(deadline) > vmhost.GuestProbeTimeout || !deadline.After(time.Now()) {
+		if !ok || time.Until(deadline) > vmapi.GuestProbeTimeout || !deadline.After(time.Now()) {
 			t.Fatalf("per-attempt deadline %v", deadline)
 		}
 		if calls == 1 {

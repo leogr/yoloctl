@@ -9,7 +9,6 @@ import (
 	"github.com/leogr/yoloctl/internal/buildinfo"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/followview"
-	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/mermaid"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/port"
@@ -18,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/terminal"
 	"github.com/leogr/yoloctl/internal/tui"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vm/guest"
 	"github.com/leogr/yoloctl/internal/vmwire"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -76,7 +76,7 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == vmwire.LimaChatCommand {
 		ctx, cancel := commandSignalContext()
-		err := runLimaChatInfrastructure(ctx, os.Args[2:])
+		err := guest.RunChat(ctx, os.Args[2:], decodeBoundedJSON)
 		cancel()
 		// The client already wrote its own diagnostic and report.
 		if exit := (vmwire.ChatClientExit{}); errors.As(err, &exit) && exit.Status == 1 {
@@ -124,27 +124,13 @@ func main() {
 		}
 	}
 
-	// Set the legacy Lima default before external-tool queries. Targeted
-	// VM/disk commands override their child's LIMA_HOME from the bootstrap,
-	// so old and new macOS homes coexist without changing process state.
-	// Never silently fall back to the user's unrelated ~/.lima.
 	operator, err := loadOperatorClient()
 	if err != nil {
 		renderCLIError(&cobra.Command{}, err)
 		os.Exit(exitRuntime)
 	}
-	if operator == nil && readOnlyStartup(os.Args[1:]) {
-		home, err := layout.LimaHome()
-		if err == nil {
-			err = os.Setenv("LIMA_HOME", home)
-		}
-		if err != nil {
-			renderCLIError(&cobra.Command{}, err)
-			os.Exit(exitRuntime)
-		}
-	}
-	if operator == nil && !readOnlyStartup(os.Args[1:]) {
-		if err := vmhost.SetupHome(); err != nil {
+	if operator == nil {
+		if err := vmhost.SetupHost(readOnlyStartup(os.Args[1:])); err != nil {
 			renderCLIError(&cobra.Command{}, err)
 			os.Exit(exitRuntime)
 		}

@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/guestbinary"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // BinaryCheckArgument requests a side-effect-free startup check, before CLI
@@ -85,7 +86,7 @@ func ensureVMBinaryFrom(ctx context.Context, c *container.Client, self string) e
 // binaryInstallProbe retains caller cancellation and earlier deadlines while
 // allowing a silent full hash or loader check its installation-specific budget.
 func binaryInstallProbe(ctx context.Context, shell func(context.Context, ...string) (string, error), argv ...string) (string, error) {
-	probe, cancel := context.WithTimeout(ctx, vmhost.BinaryInstallProbeTimeout)
+	probe, cancel := context.WithTimeout(ctx, vmapi.BinaryInstallProbeTimeout)
 	defer cancel()
 	out, err := shell(probe, argv...)
 	if probe.Err() != nil {

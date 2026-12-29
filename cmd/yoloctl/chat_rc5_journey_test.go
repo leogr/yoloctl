@@ -214,8 +214,8 @@ func rc5NativeJourney(t *testing.T, backend, out string) {
 	provision := "installed"
 	pair := vmguest.ChatProgramFeatures{}
 	probes := 0
-	limaChatProvisionState = func() (string, error) { return provision, nil }
-	installedChatFeatures = func(_ context.Context, lima bool) (vmguest.ChatProgramFeatures, error) {
+	chatPrograms.ProfileState = func() (string, error) { return provision, nil }
+	chatPrograms.Probe = func(_ context.Context, lima bool) (vmguest.ChatProgramFeatures, error) {
 		if lima != (backend == "lima") {
 			t.Fatalf("pair probe for lima=%v on %s", lima, backend)
 		}

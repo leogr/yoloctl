@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -287,8 +286,8 @@ This is not a reservation; VMs still share host CPUs. Use --cpus 4 explicitly.
 			if err != nil {
 				return err
 			}
-			template := vmhost.TemplateWithAccountDisk(mounts, cfg.AccountDiskID, true)
-			if err := c.Create(cmd.Context(), name, template); err != nil {
+			machine := vmhost.PrepareLegacy(mounts, cfg.AccountDiskID, true)
+			if err := machine.Create(cmd.Context(), name); err != nil {
 				return err
 			}
 			if err := c.Start(cmd.Context(), name); err != nil {
@@ -533,7 +532,7 @@ var (
 	spaceMountStart = func(ctx context.Context, name string) error {
 		return ensureSpaceRunning(ctx, name)
 	}
-	spaceMountRefresh = refreshLimaConfig
+	spaceMountRefresh = refreshLegacyMounts
 )
 
 // confirmSpaceMountRestart determines whether a mount mutation needs a VM
@@ -700,28 +699,22 @@ func effectiveSpaceConfig(spaceName string) (*spaceconfig.Config, error) {
 	return spaceconfig.Load(spaceName)
 }
 
-// buildLimaTemplateForSpace renders the full Lima YAML template for env
-// creation, with the writable mounts spliced in. Use this only at create
-// time: the template selects the pinned guest images during Create.
-// On already-created envs, prefer SetInstanceMounts (which
-// preserves the resolved fields and rewrites only the mounts section).
-func buildLimaTemplateForSpace(spaceName string) ([]byte, error) {
+// Prepare the older declaration before the current VM is disturbed.
+func checkLegacySettings(spaceName string) error {
 	mounts, err := spaceWritableMounts(spaceName)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	cfg, err := spaceconfig.Load(spaceName)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return vmhost.TemplateWithAccountDisk(mounts, cfg.AccountDiskID, false), nil
+	_ = vmhost.PrepareLegacy(mounts, cfg.AccountDiskID, false)
+	return nil
 }
 
-// refreshLimaConfig rewrites only the `mounts:` section of an existing
-// space's active lima.yaml from its persistent config, so a grant added since the last boot is picked up at next Start.
-// Silently no-ops if the space dir doesn't exist yet (Create writes the
-// initial config from buildLimaTemplateForSpace).
-func refreshLimaConfig(spaceName string) error {
+// Only the mounts of an existing machine change. Creation sets them separately.
+func refreshLegacyMounts(spaceName string) error {
 	mounts, err := spaceWritableMounts(spaceName)
 	if err != nil {
 		return err
@@ -783,7 +776,7 @@ func ensureSpaceRunning(ctx context.Context, name string) error {
 			return fmt.Errorf("check pending account disk initialization: %w", err)
 		}
 	}
-	if err := refreshLimaConfig(name); err != nil {
+	if err := refreshLegacyMounts(name); err != nil {
 		return err
 	}
 	if err := c.SetAccountDisk(name, cfg.AccountDiskID, format); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -794,7 +787,7 @@ func ensureSpaceRunning(ctx context.Context, name string) error {
 		return err
 	}
 	if !found {
-		if err := c.Create(ctx, name, vmhost.TemplateWithAccountDisk(mounts, cfg.AccountDiskID, format)); err != nil {
+		if err := vmhost.PrepareLegacy(mounts, cfg.AccountDiskID, format).Create(ctx, name); err != nil {
 			return err
 		}
 	}
@@ -952,11 +945,11 @@ Use space recreate for a fresh VM that preserves accounts and declarations.
 			}
 			cfg, err := spaceconfig.Load(name)
 			if errors.Is(err, fs.ErrNotExist) {
-				home, homeErr := spaceconfig.LimaHome(name)
+				command, homeErr := vmhost.LegacyOrphanCommand(name, shellQuote)
 				if homeErr != nil {
 					return homeErr
 				}
-				return asUserError(fmt.Errorf("space %q has no declaration; restore its bundle to manage its account disk, or remove only the orphan VM with LIMA_HOME=%s limactl delete %s after stopping it (account disks are preserved)", name, shellQuote(home), vmhost.InstanceName(name)))
+				return asUserError(fmt.Errorf("space %q has no declaration; restore its bundle to manage its account disk, or remove only the orphan VM with %s after stopping it (account disks are preserved)", name, command))
 			}
 			if err != nil {
 				return err
@@ -1001,7 +994,7 @@ asked about.`,
 			if err != nil {
 				return err
 			}
-			if _, err := buildLimaTemplateForSpace(name); err != nil {
+			if err := checkLegacySettings(name); err != nil {
 				return err
 			}
 			if err := vmhost.New().RequireAccountDisk(cmd.Context(), name, cfg.AccountDiskID); err != nil {
@@ -1126,10 +1119,10 @@ connecting.
 			if err := releaseSpaceOperation(cmd.Context()); err != nil {
 				return err
 			}
-			sh := vmhost.CommandForSpace(cmd.Context(), name, spaceShellLimaArgs(name, root, remote)...)
+			sh := vmhost.LegacyShell(cmd.Context(), name, root, remote)
 			sh.Stdin = os.Stdin
 			sh.Stdout = os.Stdout
-			return asPassthroughExitError(vmhost.RunWithFilteredStderr(sh, os.Stderr))
+			return asPassthroughExitError(vmhost.Notices(os.Stderr).Run(sh))
 		},
 	}
 	cmd.Flags().BoolVar(&start, "start", false, "Refresh mounts and start the space first if it is stopped (never creates)")
@@ -1159,30 +1152,6 @@ func splitSpaceShellArgs(args []string, dash int) (spaceArg, remote []string, er
 	return spaceArg, remote, nil
 }
 
-// spaceShellLimaArgs builds the limactl argv for `space ssh`. With no
-// remote command it omits the trailing `--`, so limactl opens an
-// interactive login shell; with one, the command runs (limactl/ssh
-// allocate a PTY only when stdin is a terminal). --root wraps the remote
-// side in sudo: `sudo -i` for an interactive root login shell, `sudo
-// CMD...` for a one-shot.
-func spaceShellLimaArgs(space string, root bool, remote []string) []string {
-	args := []string{"shell", vmhost.InstanceName(space)}
-	var tail []string
-	switch {
-	case root && len(remote) == 0:
-		tail = []string{"sudo", "-i"}
-	case root:
-		tail = append([]string{"sudo"}, remote...)
-	default:
-		tail = remote
-	}
-	if len(tail) > 0 {
-		args = append(args, "--")
-		args = append(args, tail...)
-	}
-	return args
-}
-
 // ensureSpaceRunningForShell verifies the named space exists and is
 // running before `space ssh` connects. It never creates a VM (PLAN
 // missing space is a hard error. A stopped space errors with a
@@ -1209,7 +1178,7 @@ func ensureSpaceRunningForShell(ctx context.Context, name string, start bool) er
 				"yoloctl space start %s  (or pass --start)", name, inst.Status, name))
 	}
 	cliInfo(logging.Host, "starting space %s...", name)
-	if err := refreshLimaConfig(name); err != nil {
+	if err := refreshLegacyMounts(name); err != nil {
 		return err
 	}
 	return ensureSpaceRunning(ctx, name)
@@ -1322,11 +1291,12 @@ func collectSpaceShow(ctx context.Context, name string) (*spaceShowData, error) 
 	if err != nil {
 		return nil, err
 	}
+	configPath, logPath := vmhost.LegacyInstanceFiles(inst.Dir)
 	data := &spaceShowData{
 		DefaultAccount: cfg.DefaultAccount, AccountDiskID: cfg.AccountDiskID, AccountDiskUUID: cfg.AccountDiskUUID,
 		Instance:             inst,
-		ConfigPath:           filepath.Join(inst.Dir, "lima.yaml"),
-		HostAgentLogPath:     filepath.Join(inst.Dir, "ha.stdout.log"),
+		ConfigPath:           configPath,
+		HostAgentLogPath:     logPath,
 		Workdirs:             workdirs,
 		ConfiguredAgentboxes: configured,
 		RuntimeStatus:        "skipped",

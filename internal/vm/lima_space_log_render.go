@@ -1,4 +1,4 @@
-package main
+package vm
 
 import (
 	"encoding/json"
@@ -53,8 +53,7 @@ type limaCloudProgress struct {
 	Active    bool   `json:"active"`
 }
 
-func limaSpaceLogRecord(line string) slog.Record {
-	fallback := spaceLogRecord(line)
+func limaSpaceLogRecord(line string, fallback slog.Record) slog.Record {
 	if !utf8.ValidString(line) {
 		return fallback
 	}

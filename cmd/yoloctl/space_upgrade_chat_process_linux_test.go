@@ -48,8 +48,8 @@ func TestTheChatIsInspectedWithoutTheInstalledProgram(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	limaChatProvisionState = func() (string, error) { return "installed", nil }
-	installedChatFeatures = func(context.Context, bool) (vmguest.ChatProgramFeatures, error) {
+	chatPrograms.ProfileState = func() (string, error) { return "installed", nil }
+	chatPrograms.Probe = func(context.Context, bool) (vmguest.ChatProgramFeatures, error) {
 		return vmguest.ChatProgramFeatures{Invites: true, UploadIDs: true}, nil
 	}
 	var fact retainedChatRoom

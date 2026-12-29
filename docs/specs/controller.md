@@ -49,8 +49,10 @@ initiator’s secondary mirror feeds the controller’s live views and optional
 unlinked spool independently of command I/O and receipts. [25](#source-25)
 
 [FACT] Ordinary declaration/runtime commands require a running, matching
-controller; they never boot or perform offline declaration edits. `space start`
-and explicit import/update own deployment. Recreate retains the data disk;
+controller. They never boot or perform offline declaration edits. Explicit
+deployment and the grant check after drain reach guest tools independently
+of that controller. [1](#source-1) [5](#source-5) `space start` and explicit
+import/update own deployment. Recreate retains the data disk;
 destroy deletes it after VM termination. An interrupted mutation is queried by
 request ID and never automatically replayed. Explicit `space upgrade` uses
 host-only workers to publish strictly validated declaration projections and

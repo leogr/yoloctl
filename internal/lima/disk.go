@@ -84,7 +84,7 @@ func (c *Client) DeleteAccountDisk(ctx context.Context, id string) error {
 	}
 	cmd := c.commandAtHome(ctx, home, "disk", "delete", layout.AccountDiskName(id))
 	cmd.Stdout = c.stdout
-	if err := runWithSpaceProgress(ctx, cmd, progressFrom(ctx), ""); err != nil {
+	if err := runWithSpaceProgress(ctx, cmd, vmapi.Progress(ctx), ""); err != nil {
 		return err
 	}
 	// Lima can log a failed disk inspection and still exit successfully.

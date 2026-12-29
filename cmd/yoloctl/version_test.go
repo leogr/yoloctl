@@ -1,20 +1,22 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 )
 
-// extractLimactlVersion mirrors limactlVersion's third-token rule.
-func extractLimactlVersion(out string) (string, bool) {
-	fields := strings.Fields(strings.TrimSpace(out))
-	if len(fields) < 3 {
-		return "", false
-	}
-	return fields[2], true
-}
-
 func TestLimactlVersionParse(t *testing.T) {
+	home, bin := t.TempDir(), t.TempDir()
+	t.Setenv("YOLOCTL_HOME", home)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	script := "#!/bin/sh\n[ \"$#\" = 1 ] && [ \"$1\" = --version ] || exit 1\nprintf '%s' \"$PROBE_VERSION\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "limactl"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		out, want string
 		ok        bool
@@ -25,7 +27,9 @@ func TestLimactlVersionParse(t *testing.T) {
 		{"limactl\n", "", false},
 	}
 	for _, c := range cases {
-		got, ok := extractLimactlVersion(c.out)
+		t.Setenv("PROBE_VERSION", c.out)
+		got := vmhost.InspectHostTools(t.Context()).Limactl
+		ok := got != ""
 		if got != c.want || ok != c.ok {
 			t.Errorf("input %q: got (%q,%v) want (%q,%v)", c.out, got, ok, c.want, c.ok)
 		}

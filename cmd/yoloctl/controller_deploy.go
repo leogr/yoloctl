@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -17,13 +18,13 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
-	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"golang.org/x/sys/unix"
 )
 
@@ -71,7 +72,7 @@ var deployControllerInfrastructure = nativeInfrastructure
 var pingDeployedController = controllerControl
 
 func nativeInfrastructure(ctx context.Context, space, action string, input any, out, errw io.Writer) error {
-	cmd := vmhost.ShellCommand(ctx, space, "sudo", session.VMBinaryPath, "controller-internal", action)
+	cmd := vmhost.Connect(space).GuestTool(ctx, session.VMBinaryPath, action)
 	if input != nil {
 		raw, err := json.Marshal(input)
 		if err != nil {
@@ -82,19 +83,27 @@ func nativeInfrastructure(ctx context.Context, space, action string, input any, 
 	stderr, flush := infraStderr(errw, action)
 	defer flush()
 	cmd.Stdout = out
-	stop := lima.AttachDiagnosticStderr(ctx, cmd, stderr)
+	stop := vmhost.Notices(stderr).AttachTool(ctx, cmd)
 	defer stop()
 	return cmd.Run()
+}
+
+func attachControllerBridgeStderr(ctx context.Context, bridge *exec.Cmd, req controller.Request, streams controller.ClientIO) func() {
+	notices := vmhost.Notices(streams.Err)
+	if req.Method == "box.attach" && streams.Log != nil {
+		return notices.AttachInteractive(ctx, bridge)
+	}
+	return notices.Attach(ctx, bridge)
 }
 
 // callHostController does not boot or install anything. Host lifecycle is the
 // only place that can select a deployment or bring a stopped space online.
 func callHostController(ctx context.Context, boot *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
-	bridge := vmhost.ShellCommand(ctx, boot.Name, "sudo", session.VMBinaryPath, "controller-internal", "connect")
+	bridge := vmhost.Connect(boot.Name).Controller(ctx)
 	flush := attachControllerBridgeStderr(ctx, bridge, req, streams)
 	defer flush()
 	streams.DialExecMirror = func(ctx context.Context) (io.ReadWriteCloser, error) {
-		bridge := vmhost.ShellCommand(ctx, boot.Name, "sudo", session.VMBinaryPath, "controller-internal", "connect")
+		bridge := vmhost.Connect(boot.Name).Controller(ctx)
 		bridge.Stderr = io.Discard
 		return controller.StartTransport(bridge)
 	}
@@ -245,10 +254,8 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 	if err := validateInstancePaths(boot.VM.Backend, boot.Name); err != nil {
 		return asUserError(err)
 	}
-	if boot.VM.Backend != "firecracker" {
-		if err := checkSpaceOpenShellImage(ctx, boot); err != nil {
-			return err
-		}
+	if err := spaceImageProbe(ctx).BeforeStart(ctx, boot); err != nil {
+		return err
 	}
 	identity, err := controller.ExecutableIdentity()
 	if err != nil {
@@ -322,7 +329,7 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 		if err := drainControllerForDeployment(func(log io.Writer) error {
 			return drainBeforeDeployment(ctx, boot, log)
 		}, func() ([]byte, error) {
-			return vmhost.ControllerService(ctx, boot.Name, "state").Output()
+			return vmhost.Connect(boot.Name).ControllerService(ctx, "state").Output()
 		}, errw); err != nil {
 			return err
 		}
@@ -353,7 +360,7 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 	}
 	// A new VM has this build's program now. Select it before the chat
 	// download: a later upgrade deploys the saved selection with that program.
-	if err := provisionLimaChat(ctx, boot, func() error {
+	if err := vmhost.ProvisionChat(ctx, boot, func() error {
 		selectBuild()
 		return boot.Save()
 	}, errw); err != nil {
@@ -383,16 +390,6 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 		if err := completeHostImport(ctx, root, boot); err != nil {
 			_, _ = fmt.Fprintf(errw, "Host import receipt still needs completion: %v\n", err)
 		}
-	}
-	return nil
-}
-
-func provisionLimaChat(ctx context.Context, boot *spaceconfig.Bootstrap, pending func() error, errw io.Writer) error {
-	if boot.VM.Backend != "lima" && boot.VM.Backend != "" {
-		return nil
-	}
-	if err := lima.ProvisionChat(ctx, boot.Name, pending, errw); err != nil {
-		return fmt.Errorf("provision Lima chat profile: %w. If provisioning keeps failing, %s", err, limaChatReplacementRemedy(boot.Name))
 	}
 	return nil
 }
@@ -448,7 +445,7 @@ func waitControllerReady(ctx context.Context, ping func(context.Context) error) 
 		if err := readyCtx.Err(); err != nil {
 			return fmt.Errorf("controller did not become ready: %w", err)
 		}
-		probe, stop := context.WithTimeout(readyCtx, vmhost.GuestProbeTimeout)
+		probe, stop := context.WithTimeout(readyCtx, vmapi.GuestProbeTimeout)
 		err := ping(probe)
 		stop()
 		// Cancellation wins even if the transport returned a simultaneous success.
@@ -566,7 +563,7 @@ func (d *spaceDrain) spaceClosed(ctx context.Context, boot *spaceconfig.Bootstra
 	case <-time.After(90 * time.Second):
 	}
 	for {
-		try, stop := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
+		try, stop := context.WithTimeout(ctx, vmapi.GuestProbeTimeout)
 		err := spaceStopControl(try, boot, "control.ping", io.Discard)
 		stop()
 		var refused *controller.ExitError
@@ -620,8 +617,8 @@ func drainBeforeDeployment(ctx context.Context, boot *spaceconfig.Bootstrap, log
 	if !controller.RefusedAsOlder(err) {
 		return err
 	}
-	bridge := vmhost.ShellCommand(ctx, boot.Name, "sudo", session.VMBinaryPath, "controller-internal", "connect")
-	flush := lima.AttachFilteredStderrContext(ctx, bridge, log, nil)
+	bridge := vmhost.Connect(boot.Name).Controller(ctx)
+	flush := vmhost.Notices(log).Attach(ctx, bridge)
 	defer flush()
 	conn, err := controller.StartTransport(bridge)
 	if err != nil {

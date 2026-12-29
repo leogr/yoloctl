@@ -77,3 +77,45 @@ func DataDiskGrower(kind string) (vmapi.DataDiskGrower, bool) {
 	g, ok := d.(vmapi.DataDiskGrower)
 	return g, ok
 }
+
+// DiskGrowAdvice describes a missing grow operation only when an image
+// update can supply it. A pending grow carries its own instructions.
+func DiskGrowAdvice(backend string, supported bool) string {
+	if usesImageBundle(backend) && !supported {
+		return " (a data disk grow needs a VM image update)"
+	}
+	return ""
+}
+
+// SharedFolderMode is the requested mode before the host applies its umask.
+func SharedFolderMode(backend string) os.FileMode {
+	if backend == "firecracker" {
+		return 0o755
+	}
+	return 0o750
+}
+
+// ManagedRoots are excluded before the space-specific storage check.
+// Keep these lookups separate from home discovery so a path error still
+// takes precedence over a problem with the list of homes.
+func ManagedRoots() ([]string, error) {
+	root, err := layout.ConfigRoot()
+	if err != nil {
+		return nil, err
+	}
+	buildCache, err := layout.VMImageBuildDir("firecracker")
+	if err != nil {
+		return nil, err
+	}
+	return []string{root, buildCache}, nil
+}
+
+// New grants also exclude the home that a new VM would select. Rechecking
+// an existing grant considers only recorded homes.
+func NewGrantHomes() ([]string, error) {
+	return spaceconfig.LimaHomes()
+}
+
+func ExistingGrantHomes() ([]string, error) {
+	return spaceconfig.RecordedLimaHomes()
+}

@@ -126,7 +126,7 @@ echo-independent readiness and preserved shell state.
 7. <a id="source-7"></a> [internal/session/title.go](../../internal/session/title.go#L1-L312) — `titleRewriter`, `InitialTitle`, `ExpandBoxTitleTemplate`.
 8. <a id="source-8"></a> [scripts/smoke/native-large-append.py](../../scripts/smoke/native-large-append.py#L1-L86) — `record`, `verify`, `append_batch`, `main`.
 9. <a id="source-9"></a> [internal/session/unit.go](../../internal/session/unit.go#L1-L171) — `StartHolderUnit`, holder unit probes and stop.
-10. <a id="source-10"></a> [internal/session/binary.go](../../internal/session/binary.go#L27) — `EnsureVMBinary`, transfer scripts and `guestBinary`.
+10. <a id="source-10"></a> [internal/session/binary.go](../../internal/session/binary.go#L28) — `EnsureVMBinary`, transfer scripts and `guestBinary`.
 11. <a id="source-11"></a> [Makefile](../../Makefile#L16) — shared build identity and host/guest build targets.
 12. <a id="source-12"></a> [scripts/guest-hashes.go](../../scripts/guest-hashes.go#L1-L35) — native hash/linker-flag generation.
 13. <a id="source-13"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L30) — side-effect-free loader check before CLI initialization.

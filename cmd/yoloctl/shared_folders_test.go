@@ -326,9 +326,9 @@ func TestSpaceUpgradeAsksAboutSharedFoldersBeforeItChangesTheSpace(t *testing.T)
 // The old VM goes only after the yes, and the new one's start asks no more.
 func TestSpaceRecreateAsksAboutSharedFoldersBeforeItRemovesTheVM(t *testing.T) {
 	s := newLostShares(t, "lima", "Running")
-	media, find, remove := prepareLimaChatMedia, spaceDestroyFindInstance, spaceDestroyDelete
-	t.Cleanup(func() { prepareLimaChatMedia, spaceDestroyFindInstance, spaceDestroyDelete = media, find, remove })
-	prepareLimaChatMedia = func(context.Context) error { return nil }
+	media, find, remove := prepareChatMedia, spaceDestroyFindInstance, spaceDestroyDelete
+	t.Cleanup(func() { prepareChatMedia, spaceDestroyFindInstance, spaceDestroyDelete = media, find, remove })
+	prepareChatMedia = func(context.Context) error { return nil }
 	spaceDestroyFindInstance = lookupDeploymentVM
 	var after func()
 	spaceDestroyDelete = func(context.Context, string, bool) error {

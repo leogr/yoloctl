@@ -102,7 +102,7 @@ Firecracker/Lima resizing or restart behavior. [16](#source-16) [17](#source-17)
 1. <a id="source-1"></a> [cmd/yoloctl/space_memory.go](../../cmd/yoloctl/space_memory.go#L15-L76) — `resolveSpaceMemory`, `allocatedVMMemory` and the
    [instance inventory](../../internal/vm/resources.go#L26-L51) in `DeclaredInstances`.
 2. <a id="source-2"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L380-L463) — `createControllerSpace` selection and persisted bootstrap.
-3. <a id="source-3"></a> [cmd/yoloctl/space_archive.go](../../cmd/yoloctl/space_archive.go#L541) — `prepareImportedSpaceWith` retains VM settings; import `--no-start` stops after restore.
+3. <a id="source-3"></a> [cmd/yoloctl/space_archive.go](../../cmd/yoloctl/space_archive.go#L540) — `prepareImportedSpaceWith` retains VM settings; import `--no-start` stops after restore.
 4. <a id="source-4"></a> [internal/resources/memory.go](../../internal/resources/memory.go#L22-L37) — memory sizing policy.
 5. <a id="source-5"></a> [cmd/yoloctl/space_memory_test.go](../../cmd/yoloctl/space_memory_test.go#L11) — live-state accounting and override tests.
 6. <a id="source-6"></a> [internal/resources/host_linux.go](../../internal/resources/host_linux.go#L10) — Linux memory measurement.

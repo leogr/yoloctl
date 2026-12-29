@@ -104,12 +104,12 @@ func (t *stderrTail) finishSpace(space, operation string, err error) error {
 	raw := append([]byte(nil), t.buf...)
 	t.mu.Unlock()
 	// A log failure never fails a call that succeeded.
-	return t.annotate(vmhost.RecordSpaceDiagnostics(space, operation, raw, err))
+	return t.annotate(vmhost.HostLog{Space: space}.Record(operation, raw, err))
 }
 
 // logChatExpiry records in the private host log that a view's background
 // read ran out of time, with its cause, even when the bridge wrote no
 // stderr. A log failure changes nothing.
 func logChatExpiry(space, operation string, wait time.Duration, err error) {
-	_ = vmhost.RecordSpaceDiagnostics(space, operation, []byte(fmt.Sprintf("read expired after %s: %v", wait, err)), nil)
+	_ = vmhost.HostLog{Space: space}.Record(operation, []byte(fmt.Sprintf("read expired after %s: %v", wait, err)), nil)
 }

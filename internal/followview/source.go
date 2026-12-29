@@ -362,8 +362,9 @@ func (r VMReader) readOnce(ctx context.Context, q Query) (Snapshot, bool, error)
 		return Snapshot{}, false, err
 	}
 	conn := r.session
-	if conn != nil && conn.process != nil && (access.Backend != "firecracker" || access.Disk != conn.disk) {
-		conn.drop(ctx)
+	var number uint64
+	if conn != nil {
+		number = conn.stream.Next(access.Backend, access.Disk, func() { conn.drop(ctx) })
 	}
 	// A hint from another route or grant set is dropped: that read says
 	// nothing about this one.
@@ -371,13 +372,9 @@ func (r VMReader) readOnce(ctx context.Context, q Query) (Snapshot, bool, error)
 	if q.Reuse != nil && q.Reuse.Route != route {
 		q.Reuse = nil
 	}
-	req := guestRequest{Op: "read", Path: r.Path, Query: q}
-	kept := conn != nil && access.Backend == "firecracker"
+	req := guestRequest{Op: "read", Path: r.Path, Query: q, Number: number}
+	kept := number != 0
 	reused := kept && conn.process != nil
-	if kept {
-		conn.number++
-		req.Number = conn.number
-	}
 	input, err := r.requestBytes(req, access.Roots)
 	if errors.Is(err, errRequestTooLarge) && (req.Reuse != nil || req.Reusable) {
 		// The optional fields never fail a read that fits without them.
@@ -394,7 +391,6 @@ func (r VMReader) readOnce(ctx context.Context, q Query) (Snapshot, bool, error)
 			if err != nil {
 				return Snapshot{}, false, err
 			}
-			conn.disk = access.Disk
 		}
 		result, err = conn.process.exchange(ctx, input, req.Number)
 	} else {

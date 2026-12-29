@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
-	"strings"
-	"time"
 
 	"github.com/leogr/yoloctl/assets"
 	"github.com/leogr/yoloctl/internal/buildinfo"
@@ -79,34 +76,8 @@ func collectVersions(ctx context.Context) versionInfo {
 		ControllerProtocol: controller.ProtocolVersion,
 	}
 	info.Bundle, _ = controller.ExecutableIdentity()
-	if v, ok := limactlVersion(ctx); ok {
-		info.Limactl = v
-	}
+	info.Limactl = vmhost.InspectHostTools(ctx).Limactl
 	return info
-}
-
-// limactlVersion runs `limactl --version` and parses the third token.
-// Lima emits "limactl version <semver-or-sha>" on a single stdout line.
-// Falls back to ("", false) if limactl isn't on PATH or output is
-// unexpected — both surface as "Limactl: (unavailable)" in the table
-// and an omitted JSON key.
-func limactlVersion(ctx context.Context) (string, bool) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	command := vmhost.Command(ctx, "--version")
-	if home, err := layout.LimaHome(); err == nil {
-		command.Env = append(os.Environ(), "LIMA_HOME="+home)
-	}
-	command.WaitDelay = 100 * time.Millisecond
-	out, err := command.Output()
-	if err != nil {
-		return "", false
-	}
-	fields := strings.Fields(strings.TrimSpace(string(out)))
-	if len(fields) < 3 {
-		return "", false
-	}
-	return fields[2], true
 }
 
 func writeVersionText(w io.Writer, info versionInfo) error {

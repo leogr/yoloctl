@@ -8,13 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/container"
-	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmwire"
@@ -77,15 +75,9 @@ func microvm(c *container.Client) (bool, error) {
 	if current := spaceenv.Current(); current != nil {
 		return current.ServiceManager == "microvm", spaceenv.RequireSpace(c.Env())
 	}
-	b, e := spaceconfig.LoadBootstrap(c.Env())
-	if errors.Is(e, os.ErrNotExist) || errors.Is(e, spaceconfig.ErrLegacySchema) {
-		return false, nil
-	}
-	if e != nil {
-		return false, e
-	}
-	return b.VM.Backend == "firecracker", nil
+	return vm.ServicesUseVMInit(c.Env())
 }
+
 func request(ctx context.Context, c *container.Client, r vmwire.UnitRequest) (string, error) {
 	raw, e := json.Marshal(r)
 	if e != nil {

@@ -1,4 +1,4 @@
-package main
+package vm
 
 import (
 	"log/slog"
@@ -38,7 +38,7 @@ var firecrackerLogLevels = map[string]slog.Level{
 // line without its own time (a kernel or marker line) takes the time of the
 // last line that had one, so replayed history is not stamped with the time
 // it is read.
-func newFirecrackerSpaceLogRecord() func(string) slog.Record {
+func newFirecrackerSpaceLogRecord(plain func(string) slog.Record) func(string) slog.Record {
 	var last time.Time
 	return func(line string) slog.Record {
 		line = strings.TrimRight(line, "\r") // serial console line ends
@@ -55,7 +55,7 @@ func newFirecrackerSpaceLogRecord() func(string) slog.Record {
 			record.AddAttrs(prettylog.Actor(logging.VM), prettylog.Executor("kernel"))
 			return record
 		}
-		record := spaceLogRecord(line)
+		record := plain(line)
 		if first, _, ok := strings.Cut(line, " "); ok {
 			if _, err := time.Parse(time.RFC3339Nano, first); err == nil {
 				last = record.Time

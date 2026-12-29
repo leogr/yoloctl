@@ -91,7 +91,7 @@ func retainedUpgradeFixture(t *testing.T, backend string, missingChatPin bool) *
 		if err := boot.Save(); err != nil {
 			t.Fatal(err)
 		}
-		template := string(vmhost.TemplateWithAccountDisk(nil, "", false))
+		template := string(fixtureTemplateWithDisk(""))
 		instance := template
 		if missingChatPin {
 			instance = strings.ReplaceAll(template, "# yoloctl-chat-profile: ", "# old-chat-profile: ")
@@ -562,14 +562,14 @@ func TestSpaceUpgradeFiltersOnlyItsLimaStoppedFatal(t *testing.T) {
 		t.Run("debug="+debug, func(t *testing.T) {
 			t.Setenv("YOLOCTL_DEBUG", debug)
 			newCommand := upgradeDiagnosticCommand(t)
-			ctx := withSpaceUpgradeDiagnostics(t.Context(), "fixture")
+			ctx := vmhost.WithUpgradeDiagnostics(t.Context(), "fixture")
 			for _, phase := range []string{"deploy", chatMigrateMethod, "box.inventory"} {
 				t.Run(phase, func(t *testing.T) {
 					child := newCommand(ctx, fatal[:61], fatal[61:], adjacent, fatal)
 					var screen bytes.Buffer
 					var flush func()
 					if phase == "deploy" {
-						flush = lima.AttachDiagnosticStderr(ctx, child, &screen)
+						flush = vmhost.Notices(&screen).AttachTool(ctx, child)
 					} else {
 						flush = attachControllerBridgeStderr(ctx, child, controller.Request{Method: phase}, controller.ClientIO{Err: &screen})
 					}
@@ -582,14 +582,14 @@ func TestSpaceUpgradeFiltersOnlyItsLimaStoppedFatal(t *testing.T) {
 				})
 			}
 			cmd := newCommand(ctx)
-			if s := lima.FilterCommandStderr(ctx, cmd, adjacent+"\n"+fatal); s != adjacent+"\n" {
+			if s := vmhost.CommandNoticeText(ctx, cmd, adjacent+"\n"+fatal); s != adjacent+"\n" {
 				t.Fatalf("captured diagnostics were changed: %q", s)
 			}
-			other := withSpaceUpgradeDiagnostics(t.Context(), "other")
-			if s := lima.FilterCommandStderr(other, cmd, fatal); s != fatal {
+			other := vmhost.WithUpgradeDiagnostics(t.Context(), "other")
+			if s := vmhost.CommandNoticeText(other, cmd, fatal); s != fatal {
 				t.Fatalf("filtered another instance: %q", s)
 			}
-			if s := lima.FilterCommandStderr(t.Context(), cmd, fatal); s != fatal {
+			if s := vmhost.CommandNoticeText(t.Context(), cmd, fatal); s != fatal {
 				t.Fatalf("filtered outside upgrade: %q", s)
 			}
 		})
@@ -776,7 +776,7 @@ func TestSpaceUpgradeLateControllerFailuresRetainTheirPhase(t *testing.T) {
 			t.Setenv("YOLOCTL_DEBUG", "1")
 			newCommand := upgradeDiagnosticCommand(t)
 			t.Cleanup(bindCLITestLogger(t, io.Discard))
-			ctx := withSpaceUpgradeDiagnostics(context.WithValue(t.Context(), spaceUpgradeKey{}, true), boot.Name)
+			ctx := vmhost.WithUpgradeDiagnostics(context.WithValue(t.Context(), spaceUpgradeKey{}, true), boot.Name)
 			var screen bytes.Buffer
 			lookups, failures := 0, 0
 			controllerSpaceLookup = func(context.Context, string) (vmhost.Instance, bool, error) {

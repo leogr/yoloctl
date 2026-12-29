@@ -205,7 +205,7 @@ func fetchInstalledVersionFile(ctx context.Context, c *container.Client, agentbo
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("read %s: %w (%s)", pkgJSONPath, err, strings.TrimSpace(vmhost.FilterStderrText(stderr.String())))
+		return "", fmt.Errorf("read %s: %w (%s)", pkgJSONPath, err, strings.TrimSpace(vmhost.NoticeText(stderr.String())))
 	}
 	var parsed struct {
 		Version string `json:"version"`

@@ -175,8 +175,8 @@ func TestSpaceOpenShellCheckTimeoutReportsGuestCommand(t *testing.T) {
 	}{
 		{"init diagnostic", "firecracker", checkSpaceOpenShellImage,
 			"'sudo' '/sbin/yoloctl-init' 'unit'", warning, "stderr " + strconv.Quote(warning)},
-		{"nft silent", "lima", checkRunningLimaNFT, nftCommand, "", "no stderr output"},
-		{"nft truncated", "lima", checkRunningLimaNFT, nftCommand, first + excess, "stderr (first 512 bytes) " + strconv.Quote(first)},
+		{"nft silent", "lima", checkRunningOpenShell, nftCommand, "", "no stderr output"},
+		{"nft truncated", "lima", checkRunningOpenShell, nftCommand, first + excess, "stderr (first 512 bytes) " + strconv.Quote(first)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			old := spaceOpenShellInitCommand
@@ -205,12 +205,8 @@ func TestSpaceOpenShellCheckTimeoutReportsGuestCommand(t *testing.T) {
 	}
 }
 
-func TestSpaceOpenShellCheckCancellationKeepsContextError(t *testing.T) {
-	capture := spaceOpenShellInitError{data: []byte("guest diagnostic")}
-	err := spaceOpenShellCheckContextError("check guest", context.Canceled, []string{"sudo", "probe"}, capture)
-	if !errors.Is(err, context.Canceled) || err.Error() != "check guest: context canceled" {
-		t.Fatal(err)
-	}
+func checkRunningOpenShell(ctx context.Context, boot *spaceconfig.Bootstrap) error {
+	return spaceImageProbe(ctx).Running(ctx, boot)
 }
 
 func TestSpaceOpenShellChecksInheritCommandDeadline(t *testing.T) {
@@ -219,7 +215,7 @@ func TestSpaceOpenShellChecksInheritCommandDeadline(t *testing.T) {
 		check func(context.Context, *spaceconfig.Bootstrap) error
 	}{
 		{"firecracker", checkSpaceOpenShellImage},
-		{"lima", checkRunningLimaNFT},
+		{"lima", checkRunningOpenShell},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			for _, tc := range []struct {
@@ -281,7 +277,7 @@ func TestSpaceOpenShellLimaCheckCanCancelWithoutDeadline(t *testing.T) {
 		return cmd
 	}
 	boot := &spaceconfig.Bootstrap{Name: "fixture", VM: spaceconfig.VMSettings{Backend: "lima"}}
-	err = checkRunningLimaNFT(ctx, boot)
+	err = checkRunningOpenShell(ctx, boot)
 	_ = signalStart.Close()
 	if startErr := <-signalResult; startErr != nil {
 		t.Fatalf("probe did not start: %v", startErr)
@@ -311,7 +307,7 @@ func TestOpenShellChecksIgnoreInheritedDiscardedStdout(t *testing.T) {
 			boot := &spaceconfig.Bootstrap{Name: "test", VM: spaceconfig.VMSettings{Backend: backend}}
 			check := checkSpaceOpenShellImage
 			if backend == "lima" {
-				check = checkRunningLimaNFT
+				check = checkRunningOpenShell
 			}
 			if err := check(ctx, boot); err != nil {
 				t.Fatal(err)

@@ -23,7 +23,6 @@ import (
 	"github.com/leogr/yoloctl/internal/hostcatalog"
 	"github.com/leogr/yoloctl/internal/hostdefinitions"
 	"github.com/leogr/yoloctl/internal/layout"
-	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spacearchive"
@@ -723,9 +722,9 @@ func restoreControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, c 
 	if err != nil {
 		return err
 	}
-	command := vmhost.ShellCommand(ctx, boot.Name, "sudo", session.VMBinaryPath, "controller-internal", "restore-store")
+	command := vmhost.Connect(boot.Name).GuestTool(ctx, session.VMBinaryPath, "restore-store")
 	command.Stdin = io.MultiReader(bytes.NewReader(append(raw, '\n')), f)
-	flush := lima.AttachDiagnosticStderr(ctx, command, errw)
+	flush := vmhost.Notices(errw).AttachTool(ctx, command)
 	defer flush()
 	return command.Run()
 }

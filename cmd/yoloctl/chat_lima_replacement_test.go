@@ -86,9 +86,9 @@ func limaChatReplacementFixture(t *testing.T, status string) string {
 	if err := os.WriteFile(filepath.Join(instance, "status"), []byte(status), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	prepare := prepareLimaChatMedia
-	t.Cleanup(func() { prepareLimaChatMedia = prepare })
-	prepareLimaChatMedia = func(context.Context) error { return nil }
+	prepare := prepareChatMedia
+	t.Cleanup(func() { prepareChatMedia = prepare })
+	prepareChatMedia = func(context.Context) error { return nil }
 	return home
 }
 
@@ -105,7 +105,7 @@ func TestLimaChatRetirementRemedy(t *testing.T) {
 			replacement + ". To finish the upgrade, then run `yoloctl space upgrade up-shares`."},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := limaChatRetirementError(tt.ctx, "up-shares", cause)
+			got := vmhost.ChatRetirementError("up-shares", cause, isSpaceUpgrade(tt.ctx))
 			if got.Error() != tt.want || !errors.Is(got, cause) {
 				t.Fatalf("got %q wrapping cause=%v, want %q wrapping the cause", got, errors.Is(got, cause), tt.want)
 			}

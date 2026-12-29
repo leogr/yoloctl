@@ -203,9 +203,9 @@ func controllerSpaceShell(cmd *cobra.Command, args []string) error {
 	}
 	resumeSteps := suspendCLISteps()
 	defer resumeSteps()
-	sh := vmhost.InteractiveShell(cmd.Context(), space, remote)
+	sh := vmhost.Connect(space).InteractiveShell(cmd.Context(), remote)
 	sh.Stdin, sh.Stdout = os.Stdin, os.Stdout
-	return asPassthroughExitError(vmhost.RunWithFilteredStderr(sh, os.Stderr))
+	return asPassthroughExitError(vmhost.Notices(os.Stderr).Run(sh))
 }
 
 func guardOperatorCommands(root *cobra.Command) {

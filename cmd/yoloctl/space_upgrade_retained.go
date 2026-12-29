@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
 )
 
@@ -138,7 +139,7 @@ func deployRetainedUpgradeController(ctx context.Context, boot *spaceconfig.Boot
 	}
 	if boot.Bundle == identity {
 		// The chat check needs the chat an interrupted deployment left pending.
-		err = provisionLimaChat(ctx, boot, func() error { return nil }, errw)
+		err = vmhost.ProvisionChat(ctx, boot, func() error { return nil }, errw)
 	}
 	if err == nil {
 		err = deployInitializedController(ctx, boot, root, nil, errw)
@@ -165,7 +166,7 @@ func deployRetainedUpgradeController(ctx context.Context, boot *spaceconfig.Boot
 // to reach it. This check is used on a retained deployment failure, never on
 // a connection failure to a controller the upgrade found running.
 func retainedCompanionMissing(ctx context.Context, boot *spaceconfig.Bootstrap) bool {
-	probe, cancel := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
+	probe, cancel := context.WithTimeout(ctx, vmapi.GuestProbeTimeout)
 	defer cancel()
 	cmd := vmhost.ShellCommand(probe, boot.Name, "sudo", "sh", "-c",
 		"test ! -e \"$1\" && test ! -L \"$1\"", "selected-controller", session.VMBinaryPath)
@@ -173,7 +174,7 @@ func retainedCompanionMissing(ctx context.Context, boot *spaceconfig.Bootstrap) 
 	if cmd.Run() != nil {
 		return false
 	}
-	state := vmhost.ControllerService(probe, boot.Name, "state")
+	state := vmhost.Connect(boot.Name).ControllerService(probe, "state")
 	state.Stderr = io.Discard
 	raw, err := state.Output()
 	return err == nil && probe.Err() == nil && strings.TrimSpace(string(raw)) == "inactive" &&
@@ -184,7 +185,7 @@ func retainedCompanionMissing(ctx context.Context, boot *spaceconfig.Bootstrap) 
 // the space selects: an interrupted upgrade installed it and didn't get to
 // save its selection.
 func retainedCompanionDiffers(ctx context.Context, boot *spaceconfig.Bootstrap) bool {
-	probe, cancel := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
+	probe, cancel := context.WithTimeout(ctx, vmapi.GuestProbeTimeout)
 	defer cancel()
 	raw, err := readInstalledUpgradeVersion(probe, boot, io.Discard)
 	if err != nil {

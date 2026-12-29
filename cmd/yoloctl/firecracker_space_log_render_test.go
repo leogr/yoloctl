@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/logging"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -20,7 +21,7 @@ func TestFirecrackerSpaceLogRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parse := newFirecrackerSpaceLogRecord()
+	parse := vmhost.BootLogFormat("vm.log", spaceLogRecord).Parse
 	var records []slog.Record
 	for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		records = append(records, parse(line))
@@ -50,7 +51,7 @@ func TestFirecrackerSpaceLogRecords(t *testing.T) {
 // it, yoloctl's own records keep their grammar, and anything else, a marker
 // included, is the generic line at the time of the last stamped line.
 func TestFirecrackerSpaceLogOtherLines(t *testing.T) {
-	parse := newFirecrackerSpaceLogRecord()
+	parse := vmhost.BootLogFormat("vm.log", spaceLogRecord).Parse
 	if r := parse("2026-11-13T16:46:51.000000001 [vm:fc_api:WARN:src/vmm/src/rpc.rs:12] slow request"); r.Level != slog.LevelWarn || r.Message != "slow request" {
 		t.Fatalf("leveled line %v %q", r.Level, r.Message)
 	}

@@ -1,7 +1,10 @@
 package spaceenv
 
 import (
+	"errors"
+	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -77,6 +80,77 @@ func TestEnvironmentDoesNotAuthorizeNativeExecution(t *testing.T) {
 	if os.Geteuid() != 0 {
 		if _, err := LoadTrusted(); err == nil {
 			t.Fatal("unprivileged caller loaded controller authority")
+		}
+	}
+}
+
+func TestConfiguredResolverSource(t *testing.T) {
+	if _, ok := NativeResolvers(); ok {
+		t.Fatal("resolver source before native selection")
+	}
+	for _, manager := range []string{"", "systemd", "microvm"} {
+		t.Run("manager="+manager, func(t *testing.T) {
+			t.Cleanup(func() { current.Store(nil) })
+			c := validContext()
+			c.ServiceManager = manager
+			if err := Configure(c); err != nil {
+				t.Fatal(err)
+			}
+			source, ok := NativeResolvers()
+			if !ok {
+				t.Fatal("missing native resolver source")
+			}
+			var file netip.Addr
+			read := func() ([]netip.Addr, error) {
+				if manager == "microvm" {
+					t.Fatal("fixed resolver consulted a guest file")
+				}
+				if !file.IsValid() {
+					return nil, os.ErrNotExist
+				}
+				return []netip.Addr{file}, nil
+			}
+			// Planning and the recheck can see different file contents, or
+			// a missing file, while the service selection stays unchanged.
+			for _, address := range []string{"192.0.2.53", "198.51.100.53", ""} {
+				file = netip.Addr{}
+				if address != "" {
+					file = netip.MustParseAddr(address)
+				}
+				got, err := source.Read(read)
+				if manager == "microvm" {
+					if err != nil || !slices.Equal(got, []netip.Addr{netip.MustParseAddr("192.168.127.1")}) {
+						t.Fatalf("fixed resolver: %v, %v", got, err)
+					}
+				} else if address == "" {
+					if !errors.Is(err, os.ErrNotExist) || len(got) != 0 {
+						t.Fatalf("missing file: %v, %v", got, err)
+					}
+				} else if err != nil || !slices.Equal(got, []netip.Addr{file}) {
+					t.Fatalf("file %q: %v, %v", address, got, err)
+				}
+			}
+			if Current().ServiceManager != manager {
+				t.Fatal("resolver selection changed services")
+			}
+		})
+	}
+}
+
+func TestResolverSourceIndependentOfServiceManager(t *testing.T) {
+	t.Cleanup(func() { current.Store(nil) })
+	c := validContext()
+	c.ServiceManager = "systemd"
+	if err := Configure(c); err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{"192.0.2.53", "198.51.100.53"} {
+		// Supply the source directly, without inventing a saved combination.
+		want := netip.MustParseAddr(address)
+		source := ResolverSource{fixed: want}
+		got, err := source.Read(func() ([]netip.Addr, error) { return nil, os.ErrPermission })
+		if err != nil || !slices.Equal(got, []netip.Addr{want}) || Current().ServiceManager != "systemd" {
+			t.Fatalf("source %s with unchanged services: %v, %v", address, got, err)
 		}
 	}
 }

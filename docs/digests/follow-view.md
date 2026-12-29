@@ -1,6 +1,7 @@
 # Live file view
 
 Verification: `9ab39bd2608c860aff19de02b54a721a738f0df7` and accompanying changes.
+Reader selection checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 [FACT] Host-only `yoloctl follow PATH [--space SPACE] [--format auto|text|markdown]`
 opens one live pane. Default mode pins the selected space and absolute path;
@@ -203,7 +204,8 @@ and light themes. [7](#source-7) [8](#source-8)
 
 12. <a id="source-12"></a> [Path title](../../internal/followview/model.go#L1541) — `Options.Workdir`, `Model.View`, `Within`; cmd/yoloctl/follow.go `newFollowCmd` pins the title base. Header-free viewport/scroll/copy/footer cases in row_layout_test.go; title cases in internal/followview/title_test.go and CLI base/path checks in cmd/yoloctl/follow_test.go.
 13. <a id="source-13"></a> [Link admission](../../internal/followview/model.go#L743) — `acceptLinkBatch` (snapshot key and disk), `recordLinkAdmissions` and snapshot checks in `Update`; overlapping refresh, resize and rewrite in publish_test.go; a discarded read from another disk in reuse_model_test.go.
-14. <a id="source-14"></a> [Firecracker reader lifetime](../../internal/followview/session.go#L15) — `ForView`, `exchange`, `stop`.
+14. <a id="source-14"></a> [Reader selection](../../internal/vm/connect.go#L57-L76) — `ReadStream.Next` in
+    [each attempt](../../internal/followview/source.go#L335-L418). [Reader lifetime](../../internal/followview/session.go#L17-L145) — `ForView`, `exchange`, `stop`. See [revoked grant on retry](../../internal/followview/session_test.go#L143-L198).
 15. <a id="source-15"></a> [Connection regressions](../../internal/followview/session_test.go#L19) — reselection, retry, reply framing and cleanup.
 16. <a id="source-16"></a> [Build remedy](../../cmd/yoloctl/follow.go#L382) — `currentFollowGrants` captures a known selected bundle for the lazy `VMAccess.Remedy`; `withRemedy` and `VMReader.call` in internal/followview/source.go; `TestReaderRemedyOnlyWithoutAValidReply` and `TestReaderRemedyForRejectedPayload` in guest_test.go.
 

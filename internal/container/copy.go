@@ -45,7 +45,7 @@ func (c *Client) copyArchive(ctx context.Context, cid, source string, out io.Wri
 	cmd := c.command(ctx, "sudo", "nerdctl", "cp", "--", cid+":"+source, "-")
 	cmd.Stdout = out
 	notices := &tarNotices{out: c.stderr}
-	err := vmhost.RunWithFilteredStderr(cmd, notices)
+	err := vmhost.Notices(notices).Run(cmd)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 && notices.changed != nil {
 		return nil

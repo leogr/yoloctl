@@ -14,7 +14,8 @@ unavailable; use named `box create`, `box attach` and `box list`. [1](#source-1)
 [FACT] A host command that requires an absent named space reports
 `space "NAME" does not exist` and exits with status 1. VM SSH and boot logs
 can still inspect a retained legacy Lima VM. Retained Firecracker metadata
-without a bootstrap requires recovery. `space logs --host NAME` can still
+without a bootstrap requires recovery. The host checks saved metadata
+without starting a VM. `space logs --host NAME` can still
 read historical records for that name. [1](#source-1)
 
 [FACT] A missing named box reports `box "NAME" does not exist in space
@@ -278,6 +279,7 @@ only a new CPU count, a new memory size, or nested virtualization off. [10](#sou
 and telemetry callbacks retain private stderr captures and return failure
 context to the view. Empty/absent Lima homes are skipped before listing;
 foreground application streams retain their explicit destinations.
+A native worker forwards application logs without filtering launcher warnings.
 `space logs --host` shows all host diagnostics; an explicit SPACE filters
 records by stored space context. Old/unattributed records appear only unfiltered.
 `-n` selects matching records across both files; `-f` follows rotation.

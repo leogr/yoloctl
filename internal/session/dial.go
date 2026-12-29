@@ -38,7 +38,7 @@ func DialVM(ctx context.Context, space, agentbox string) (io.ReadWriteCloser, er
 	if err != nil {
 		return nil, fmt.Errorf("session: bridge stdout: %w", err)
 	}
-	flush := vmhost.AttachFilteredStderr(cmd, os.Stderr)
+	flush := vmhost.Notices(os.Stderr).Attach(context.Background(), cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("session: start bridge: %w", err)
 	}

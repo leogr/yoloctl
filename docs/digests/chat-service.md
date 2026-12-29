@@ -97,7 +97,7 @@ cgroup-bound client start, and reads its journal for `space logs --unit`.
 2. <a id="source-2"></a> [Controller peer](../../cmd/yoloctl/chat_service_connection.go#L15) — `openChatServiceConnection`, `verifyChatServiceConnection`; typed requests in `managedChatConnection.Client` (chat_connection.go).
 3. <a id="source-3"></a> [Client admission](../../internal/vmguest/chat_client_control_linux.go#L191) — `runChatClient`, `serveChatClient`; unit cgroup cleanup in units_linux.go.
 4. <a id="source-4"></a> [Private client](../../internal/vmguest/chat_client_linux.go#L86) — `runChatClientChild`, `chatClientArgv`, `downloadChatArtifact`; `enterChatSandbox` in chat_sandbox_linux.go.
-5. <a id="source-5"></a> [Service logs](../../internal/vmservice/service.go#L39) — `LogCommand` and `logArgv`.
+5. <a id="source-5"></a> [Service logs](../../internal/vmservice/service.go#L37) — `LogCommand` and `logArgv`.
 6. <a id="source-6"></a> [Export handoff](../../cmd/yoloctl/space_archive_internal.go#L99) — `exportNativeSpace`; `quiesceChatForArchive`, `chatArchiveGroupEmpty` in internal/vmguest/chat_archive_linux.go.
 7. <a id="source-7"></a> [Import refusal](../../internal/managedchat/model.go#L227) — `Room.Reidentify`; durable state in internal/spacearchive/chat.go.
 

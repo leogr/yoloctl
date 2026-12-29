@@ -12,6 +12,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -63,7 +64,7 @@ func TestHostLogViewPrettyCompleteEscapedAndDebugExact(t *testing.T) {
 
 func TestHostLogUnknownTextHasNoOutcome(t *testing.T) {
 	line := "uncertain: box: arbitrary application text\n"
-	r := hostLogRecord(line)
+	r := vmhost.HostLogRecord(line)
 	s := prettylog.StructureOf(r)
 	if r.Message != strings.TrimSuffix(line, "\n") || s.Outcome != "" || s.Actor != logging.Host || r.Level != slog.LevelInfo {
 		t.Fatal(r, s)

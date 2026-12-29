@@ -20,24 +20,20 @@ import (
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
-// New grants exclude every Lima root a space may use, including the one new
+// New grants exclude every VM root a space may use, including the one new
 // spaces would select; existing grants are revalidated only against storage
 // that exists now. Placement still refuses new storage under an old grant.
 var (
-	limaHomesForNewGrants      = spaceconfig.LimaHomes
-	limaHomesForExistingGrants = spaceconfig.RecordedLimaHomes
+	homesForNewGrants      = vmhost.NewGrantHomes
+	homesForExistingGrants = vmhost.ExistingGrantHomes
 )
 
 func rejectManagedHostPath(path string) error {
-	return rejectManagedHostPathWith(path, limaHomesForNewGrants, hostPathsIntersect)
+	return rejectManagedHostPathWith(path, homesForNewGrants, hostPathsIntersect)
 }
 
-func rejectManagedHostPathWith(path string, limaHomes func() ([]string, error), intersect func(a, b string) bool) error {
-	root, err := layout.ConfigRoot()
-	if err != nil {
-		return err
-	}
-	buildCache, err := layout.VMImageBuildDir("firecracker")
+func rejectManagedHostPathWith(path string, vmHomes func() ([]string, error), intersect func(a, b string) bool) error {
+	protectedPaths, err := vmhost.ManagedRoots()
 	if err != nil {
 		return err
 	}
@@ -45,9 +41,8 @@ func rejectManagedHostPathWith(path string, limaHomes func() ([]string, error), 
 	if err != nil {
 		return err
 	}
-	protectedPaths := []string{root, buildCache}
 	if !spaceenv.Native() {
-		homes, err := limaHomes()
+		homes, err := vmHomes()
 		if err != nil {
 			return err
 		}
@@ -68,7 +63,7 @@ func rejectManagedHostPathWith(path string, limaHomes func() ([]string, error), 
 // A share may not have a name of yoloctl's own storage in the VM, or of a folder
 // above it.
 func rejectSpaceHostPath(path string, cfg *spaceconfig.Config) error {
-	return rejectSpaceHostPathWith(path, cfg, limaHomesForNewGrants, hostPathsIntersect)
+	return rejectSpaceHostPathWith(path, cfg, homesForNewGrants, hostPathsIntersect)
 }
 
 // hostPathsIntersect also compares the spelling on the disk. A typed path has it
@@ -82,11 +77,11 @@ func hostPathsIntersect(a, b string) bool {
 // that cannot start, and removing a grant needs a running one. Removal uses the
 // same check.
 func rejectExistingSpaceHostPath(path string, cfg *spaceconfig.Config) error {
-	return rejectSpaceHostPathWith(path, cfg, limaHomesForExistingGrants, pathsIntersect)
+	return rejectSpaceHostPathWith(path, cfg, homesForExistingGrants, pathsIntersect)
 }
 
-func rejectSpaceHostPathWith(path string, cfg *spaceconfig.Config, limaHomes func() ([]string, error), intersect func(a, b string) bool) error {
-	if err := rejectManagedHostPathWith(path, limaHomes, intersect); err != nil {
+func rejectSpaceHostPathWith(path string, cfg *spaceconfig.Config, vmHomes func() ([]string, error), intersect func(a, b string) bool) error {
+	if err := rejectManagedHostPathWith(path, vmHomes, intersect); err != nil {
 		return err
 	}
 	root, err := layout.AccountStateRoot()

@@ -91,4 +91,4 @@ mounts, controller bundle and generation. [8](#source-8) [15](#source-15) [16](#
 20. <a id="source-20"></a> [Instance and disk paths](../../internal/layout/layout.go#L290-L301) — `FirecrackerInstanceDir`, `FirecrackerDiskDir`.
 21. <a id="source-21"></a> [Creation tests](../../internal/firecracker/interrupted_create_linux_test.go#L17-L111) — `TestInterruptedCreateLeavesNoVMToStart`, `TestCreatePreservesExistingVMWithMissingKey`.
 22. <a id="source-22"></a> [Boot.Start](../../internal/vm/boot.go#L36-L60), called by
-    [startControllerSpaceImpl](../../cmd/yoloctl/controller_deploy.go#L330-L346), checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes. See `TestImageUpdateResumesAfterInterruptedCreate` in `cmd/yoloctl/space_image_interrupted_create_linux_test.go` (lines 54–106).
+    [startControllerSpaceImpl](../../cmd/yoloctl/controller_deploy.go#L337-L353), checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes. See `TestImageUpdateResumesAfterInterruptedCreate` in `cmd/yoloctl/space_image_interrupted_create_linux_test.go` (lines 54–106).

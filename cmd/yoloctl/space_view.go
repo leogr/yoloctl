@@ -22,6 +22,7 @@ import (
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -156,7 +157,7 @@ func runSpaceView(cmd *cobra.Command, args []string, interval time.Duration, mot
 // streamSpaceView runs one telemetry stream. It checks the selected build and
 // that the VM is running first; it never boots anything.
 func streamSpaceView(ctx context.Context, space string, interval time.Duration, send func(spacetelemetry.Frame)) error {
-	probe, cancel := context.WithTimeout(ctx, 2*vmhost.GuestProbeTimeout)
+	probe, cancel := context.WithTimeout(ctx, 2*vmapi.GuestProbeTimeout)
 	boot, err := checkControllerSpace(probe, space)
 	cancel()
 	if err != nil {
@@ -171,7 +172,7 @@ func streamSpaceView(ctx context.Context, space string, interval time.Duration, 
 		req := controller.Request{ID: rand.Text(), Method: spaceTelemetryMethod, Space: space, Dash: -1,
 			Flags: map[string][]string{"interval": {interval.String()}}}
 		err := callHostController(streamCtx, boot, req, controller.ClientIO{Out: pw, Err: stderr})
-		err = vmhost.RecordSpaceDiagnostics(space, "space telemetry", []byte(stderr.String()), err)
+		err = vmhost.HostLog{Space: space}.Record("space telemetry", []byte(stderr.String()), err)
 		if err == nil {
 			err = io.EOF
 		}

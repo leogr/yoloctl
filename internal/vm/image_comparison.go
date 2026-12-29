@@ -14,14 +14,19 @@ import (
 )
 
 // ImageSources supplies the host observations shared by install and upgrade.
-// Neither lookup prepares media or starts the VM.
+// No lookup prepares media or starts the VM.
 type ImageSources struct {
 	PublishedImage func() (string, error)
 	Provisioning   func(string) error
+	StackTemplate  func() []byte
 }
 
 func HostImageSources() ImageSources {
-	return ImageSources{PublishedImage: readDefaultImage, Provisioning: lima.CheckOpenShellVM}
+	return ImageSources{
+		PublishedImage: readDefaultImage,
+		Provisioning:   lima.CheckOpenShellVM,
+		StackTemplate:  func() []byte { return lima.TemplateWithAccountDisk(nil, "", false) },
+	}
 }
 
 // InstallPrerequisite decides whether to recommend recreation in place of a
@@ -54,7 +59,7 @@ func (s ImageSources) InstallDifference(boot *spaceconfig.Bootstrap) (note, prob
 		}
 		return "", ""
 	}
-	state, problem := readLimaStackState(boot.Name)
+	state, problem := s.readLimaStackState(boot.Name)
 	if problem != "" || state == limaStackMatches || state == limaStackUnpinnedBuild {
 		return "", problem
 	}
@@ -83,7 +88,7 @@ func (s ImageSources) UpgradeDifference(boot *spaceconfig.Bootstrap) (reason, no
 		return reason, "", false
 	}
 	const undetectable = "Lima VM template changes other than its OpenShell provisioning, container-stack pins and chat profile are not detectable"
-	state, problem := readLimaStackState(boot.Name)
+	state, problem := s.readLimaStackState(boot.Name)
 	switch {
 	case problem != "":
 		return "", problem + "; " + strings.ToLower(undetectable[:1]) + undetectable[1:], false
@@ -139,8 +144,8 @@ const (
 // readLimaStackState proves the space's effective archives, or names the
 // problem that prevents it (inherited or global Lima configuration, unreadable
 // or invalid configuration).
-func readLimaStackState(space string) (limaStackState, string) {
-	desired, err := limaArchives(TemplateWithAccountDisk(nil, "", false))
+func (s ImageSources) readLimaStackState(space string) (limaStackState, string) {
+	desired, err := limaArchives(s.StackTemplate())
 	if err != nil {
 		return 0, "could not read this build's Lima pins: " + err.Error()
 	}

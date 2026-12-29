@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // WaitForSandboxSocketFn is the readiness wait of every lifecycle path. Tests
@@ -95,7 +96,7 @@ func probeSandboxSSH(ctx context.Context, path string) error {
 // A failed/ambiguous inspect is not evidence of exit; keep the bounded SSH
 // readiness wait in that case.
 func sandboxContainerExit(ctx context.Context, space, name string) (int, bool) {
-	probeCtx, cancel := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
+	probeCtx, cancel := context.WithTimeout(ctx, vmapi.GuestProbeTimeout)
 	defer cancel()
 	cmd := vmhost.ShellCommand(probeCtx, space, "sudo", "nerdctl", "inspect", "--type", "container", "--format", "{{json .State}}", name)
 	out, err := cmd.Output()

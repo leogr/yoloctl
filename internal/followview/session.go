@@ -8,9 +8,11 @@ import (
 	"io"
 	"os/exec"
 	"sync"
+
+	"github.com/leogr/yoloctl/internal/vm"
 )
 
-// ForView gives one Follow pane ownership of its Firecracker reader.
+// ForView gives one Follow pane ownership of its guest reader.
 // List, probe and picture operations always use a finite command.
 func (r VMReader) ForView() VMReader {
 	r.session = &viewSession{}
@@ -20,8 +22,7 @@ func (r VMReader) ForView() VMReader {
 type viewSession struct {
 	mu      sync.Mutex
 	closed  bool
-	number  uint64
-	disk    string
+	stream  vm.ReadStream
 	process *viewProcess
 }
 

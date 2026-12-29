@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/execpipe"
-	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/resources"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -293,7 +292,7 @@ func (c *Client) createOrRun(ctx context.Context, opts RunOptions, start bool, s
 		if start {
 			markEngineStart(ctx)
 		}
-		return vmhost.RunWithFilteredStderr(cmd, stderr)
+		return vmhost.Notices(stderr).Run(cmd)
 	})
 	if err != nil || !start {
 		return err
@@ -390,7 +389,7 @@ func (c *Client) ImagesList(ctx context.Context, referenceFilter string) ([]Imag
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
-	vmhost.WriteFilteredStderr(c.stderr, stderr.String())
+	vmhost.Notices(c.stderr).Show(stderr.String())
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +429,7 @@ func (c *Client) ImagePresent(ctx context.Context, ref string) (bool, error) {
 	cmd.Stdout = io.Discard
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		stderrText := vmhost.FilterStderrText(stderr.String())
+		stderrText := vmhost.NoticeText(stderr.String())
 		msg := strings.ToLower(stderrText)
 		if strings.Contains(msg, "no such image") ||
 			strings.Contains(msg, "not found") {
@@ -518,20 +517,13 @@ func (c *Client) workloadPool(ctx context.Context) (bool, error) {
 }
 
 func (c *Client) workloadSystemd() (bool, error) {
-	microvm := false
 	if current := spaceenv.Current(); current != nil {
 		if err := spaceenv.RequireSpace(c.env); err != nil {
 			return false, err
 		}
-		microvm = current.ServiceManager == "microvm"
-	} else {
-		driver, err := vmhost.ForSpace(c.env)
-		if err != nil {
-			return false, err
-		}
-		microvm = driver.Kind() == "firecracker"
+		return current.ServiceManager != "microvm", nil
 	}
-	return !microvm, nil
+	return vmhost.WorkloadSystemd(c.env)
 }
 
 // Logs streams `nerdctl logs <name>` (optionally with --follow) to
@@ -590,7 +582,7 @@ func (c *Client) List(ctx context.Context, labelKey string) ([]Container, error)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
-	vmhost.WriteFilteredStderr(c.stderr, stderr.String())
+	vmhost.Notices(c.stderr).Show(stderr.String())
 	if err != nil {
 		return nil, err
 	}
@@ -606,7 +598,7 @@ func (c *Client) ListAllFull(ctx context.Context) ([]Container, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
-	vmhost.WriteFilteredStderr(c.stderr, stderr.String())
+	vmhost.Notices(c.stderr).Show(stderr.String())
 	if err != nil {
 		return nil, err
 	}
@@ -728,7 +720,7 @@ func (c *Client) ContainerIP(ctx context.Context, name string) (string, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("inspect %s for IP: %w (%s)", name, err, vmhost.FilterStderrText(stderr.String()))
+		return "", fmt.Errorf("inspect %s for IP: %w (%s)", name, err, vmhost.NoticeText(stderr.String()))
 	}
 	return parseContainerIP(stdout.Bytes(), name)
 }
@@ -757,7 +749,7 @@ func (c *Client) Inspect(ctx context.Context, name string) (*Details, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("inspect %s: %w (%s)", name, err, vmhost.FilterStderrText(stderr.String()))
+		return nil, fmt.Errorf("inspect %s: %w (%s)", name, err, vmhost.NoticeText(stderr.String()))
 	}
 	return parseInspect(stdout.Bytes(), name)
 }
@@ -969,7 +961,7 @@ func (c *Client) WriteFile(ctx context.Context, path string, content []byte, mod
 	// tee echoes its input to stdout; discard so the caller doesn't see
 	// a copy of the file content on their terminal.
 	tee.Stdout = io.Discard
-	if err := vmhost.RunWithFilteredStderr(tee, c.stderr); err != nil {
+	if err := vmhost.Notices(c.stderr).Run(tee); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	if mode != "" {
@@ -991,7 +983,7 @@ func (c *Client) ReadFile(ctx context.Context, path string) ([]byte, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("read %s: %w (%s)", path, err, vmhost.FilterStderrText(stderr.String()))
+		return nil, fmt.Errorf("read %s: %w (%s)", path, err, vmhost.NoticeText(stderr.String()))
 	}
 	return stdout.Bytes(), nil
 }
@@ -1005,7 +997,7 @@ const SystemExecPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:
 func (c *Client) Shell(ctx context.Context, args ...string) error {
 	cmd := c.command(ctx, args...)
 	cmd.Stdout = c.stdout
-	flush := lima.AttachFilteredStderrContext(ctx, cmd, c.stderr, nil)
+	flush := vmhost.Notices(c.stderr).Attach(ctx, cmd)
 	defer flush()
 	return cmd.Run()
 }
@@ -1021,7 +1013,7 @@ func (c *Client) ShellOutput(ctx context.Context, args ...string) (string, error
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	if c.stderr != nil {
-		_, _ = io.WriteString(c.stderr, lima.FilterCommandStderr(ctx, cmd, stderr.String()))
+		_, _ = io.WriteString(c.stderr, vmhost.CommandNoticeText(ctx, cmd, stderr.String()))
 	}
 	if err != nil {
 		return "", err
@@ -1059,9 +1051,9 @@ func (c *Client) nerdctl(ctx context.Context, args ...string) error {
 	cmd.Stdout = c.stdout
 	if len(args) > 0 && args[0] == "logs" && spaceenv.Native() {
 		// In the worker stderr is application output, even when it quotes a Lima warning.
-		return lima.RunWithRawStderr(cmd, c.stderr)
+		return vmhost.RunApplication(cmd, c.stderr)
 	}
-	return vmhost.RunWithFilteredStderr(cmd, c.stderr)
+	return vmhost.Notices(c.stderr).Run(cmd)
 }
 
 // nerdctlEcho runs a nerdctl command whose stdout only echoes the container
@@ -1071,7 +1063,7 @@ func (c *Client) nerdctl(ctx context.Context, args ...string) error {
 func (c *Client) nerdctlEcho(ctx context.Context, args ...string) error {
 	cmd := c.command(ctx, append([]string{"sudo", "nerdctl"}, args...)...)
 	cmd.Stdout = io.Discard
-	return vmhost.RunWithFilteredStderr(cmd, c.stderr)
+	return vmhost.Notices(c.stderr).Run(cmd)
 }
 
 // ShellUnless is Shell for a command that may print one line, answer, and end
@@ -1081,7 +1073,7 @@ func (c *Client) ShellUnless(ctx context.Context, answer string, args ...string)
 	var stdout bytes.Buffer
 	cmd := c.command(ctx, args...)
 	cmd.Stdout = &stdout
-	flush := lima.AttachFilteredStderrContext(ctx, cmd, c.stderr, nil)
+	flush := vmhost.Notices(c.stderr).Attach(ctx, cmd)
 	defer flush()
 	err := cmd.Run()
 	if err == nil && stdout.String() == answer+"\n" {

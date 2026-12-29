@@ -87,7 +87,7 @@ func requireInstalledChatPair(ctx context.Context) error {
 	if native == nil {
 		return errors.New("checking the paired chat distribution requires the native controller")
 	}
-	pair, err := installedChatFeatures(ctx, native.ServiceManager != "microvm")
+	pair, err := chatPrograms.Features(ctx, native)
 	if err != nil {
 		return err
 	}

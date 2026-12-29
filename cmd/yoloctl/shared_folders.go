@@ -13,6 +13,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 )
 
 const putBackFolders = "Put the missing folders back, then run the command again."
@@ -67,10 +68,7 @@ func checkSharedFolders(ctx context.Context, boot *spaceconfig.Bootstrap) error 
 	if !yes {
 		return asUserError(errors.New(putBackFolders)) //nolint:staticcheck // approved sentence
 	}
-	mode := os.FileMode(0o750) // what Lima asks for on a Mac
-	if boot.VM.Backend == "firecracker" {
-		mode = 0o755
-	}
+	mode := vmhost.SharedFolderMode(boot.VM.Backend)
 	for _, folder := range missing {
 		if err := os.MkdirAll(folder, mode); err != nil {
 			if path := new(os.PathError); errors.As(err, &path) {

@@ -141,7 +141,7 @@ func TestViewReadRechecksGrantAndSymlink(t *testing.T) {
 }
 
 func TestViewReadRetiresStaleConnection(t *testing.T) {
-	for _, how := range []string{"killed", "extra-line", "paused-on-retry"} {
+	for _, how := range []string{"killed", "extra-line", "paused-on-retry", "grant-revoked-on-retry"} {
 		t.Run(how, func(t *testing.T) {
 			root := fixtureDir(t)
 			path := filepath.Join(root, "file")
@@ -150,8 +150,13 @@ func TestViewReadRetiresStaleConnection(t *testing.T) {
 			checks, starts := 0, 0
 			r.Authority = func(context.Context) (VMAccess, error) {
 				checks++
-				if how == "paused-on-retry" && checks == 3 {
-					return VMAccess{}, errors.New("VM is paused")
+				if checks == 3 {
+					switch how {
+					case "paused-on-retry":
+						return VMAccess{}, errors.New("VM is paused")
+					case "grant-revoked-on-retry":
+						return VMAccess{Backend: "firecracker", Disk: "A"}, nil
+					}
 				}
 				return VMAccess{Roots: []string{root}, Backend: "firecracker", Disk: "A"}, nil
 			}
@@ -171,12 +176,19 @@ func TestViewReadRetiresStaleConnection(t *testing.T) {
 			}
 			writeFixture(t, path, []byte("new"))
 			second, err := r.Read(t.Context(), Query{Previous: first.Key})
-			if how == "paused-on-retry" {
+			switch how {
+			case "paused-on-retry":
 				if err == nil || err.Error() != "VM is paused" || starts != 1 {
 					t.Fatalf("paused retry: starts %d err %v", starts, err)
 				}
-			} else if err != nil || string(second.Data) != "new" || starts != 2 {
-				t.Fatalf("stale read: data %q starts %d err %v", second.Data, starts, err)
+			case "grant-revoked-on-retry":
+				if err == nil || !strings.Contains(err.Error(), "current space grants") || starts != 1 || len(second.Data) != 0 {
+					t.Fatalf("revoked grant retry: data %q starts %d err %v", second.Data, starts, err)
+				}
+			default:
+				if err != nil || string(second.Data) != "new" || starts != 2 {
+					t.Fatalf("stale read: data %q starts %d err %v", second.Data, starts, err)
+				}
 			}
 			if checks != 3 || old.cmd.ProcessState == nil {
 				t.Fatalf("authority checks %d, old state %v", checks, old.cmd.ProcessState)

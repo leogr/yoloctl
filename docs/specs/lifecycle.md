@@ -221,7 +221,8 @@ comparison reports other Lima template differences as not detectable. [29](#sour
 If the person accepts replacement of a stopped VM, upgrade boots the retained
 VM and its selected controller to inspect chat. When the selected bundle
 differs, a verified temporary companion reads the retained native chat
-inventory. Declining the separate chat migration leaves that VM running.
+inventory. The guest checks its installed chat programs and identifies any
+service writer. Declining the separate chat migration leaves that VM running.
 Without a VM replacement, a chat room whose server lacks upload IDs keeps
 the space on its current build. [29](#source-29) It combines the
 controller update and holder-bound restarts with a full box drift plan, including

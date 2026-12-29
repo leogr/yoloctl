@@ -6,6 +6,7 @@ Worker drain and opening-exchange fail-safes verified on `608fe76786cd0cd7bfa4ea
 Storage verification route re-read at `b467b7db965825f46b0de9b3b48b992269595df8` and accompanying changes.
 Exec input handling verified at `5e00f928a404fb7027186acd35df045a548ff1c8` and accompanying changes.
 Editor launch verified on `755fbebe8a10` and accompanying changes.
+Guest connections checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 Catalog load reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes. Editor recovery re-read on `1287d0b6c342fdb78f67f396aedc27af67296bbc` and accompanying changes.
 
@@ -38,6 +39,11 @@ Writes flush the file, rename, then flush its parent;
 post-replacement flush failure reports an uncertain commit. Native deletion
 also flushes its directory. Host shares carry no declaration lock or write.
 [3](#source-3) [4](#source-4) [5](#source-5) [6](#source-6)
+
+[FACT] Explicit deployment reaches guest tools through the selected driver
+before the controller is serving. A mount change rechecks the proposed grants
+over the same tool route after drain. A refusal leaves the grants unchanged
+and names the start command that reopens the controller. [36](#source-36)
 
 [FACT] After deployment the host polls controller readiness for up to two minutes
 in total. Each ping retains the ordinary ten-second guest diagnostic bound;
@@ -184,7 +190,7 @@ this test seam does not change server authorization. [19](#source-19)
 
 ## Sources
 
-1. <a id="source-1"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L30) — newClientRootCmd.
+1. <a id="source-1"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L29) — newClientRootCmd.
 2. <a id="source-2"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L46) — controllerOperations, runControllerWorker, controllerCommandArgs.
 3. <a id="source-3"></a> [internal/controller/runtime.go](../../internal/controller/runtime.go#L18) — `LoadRuntime`, `VerifyRuntimeStorage`, `PrepareRuntimeForLifecycle`, `PrivateDir`.
 4. <a id="source-4"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings.
@@ -228,14 +234,15 @@ this test seam does not change server authorization. [19](#source-19)
 34. <a id="source-34"></a> [Worker log pipe](../../internal/controller/worker.go#L83) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
 35. <a id="source-35"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
 
-36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L442-L465) — `controllerReadyTimeout`, `waitControllerReady`.
+36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L439-L464) — `controllerReadyTimeout`, `waitControllerReady`.
+    [Guest tools and bridge](../../cmd/yoloctl/controller_deploy.go#L74-L116), [recheck after drain](../../cmd/yoloctl/controller_mounts.go#L125-L146) and [connection tests](../../cmd/yoloctl/controller_connection_test.go#L52-L134).
 37. <a id="source-37"></a> [Snapshot loader](../../internal/catalogsnapshot/catalog.go#L14-L46) — `Use`, `Loader`; `executeControllerWorker` selects the private copy before dispatch.
 38. <a id="source-38"></a> [Capability consumers](../../internal/capabilities/capabilities.go#L464-L553) — `CatalogNetworkBinaries`, `EffectiveSet.Add`, `Capabilities`, `Effective`; reader check in `cmd/yoloctl/catalog_snapshot_consumers_test.go`.
 39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 40. <a id="source-40"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
 41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L453) — `callControllerTerminal`.
-42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L131-L150) — `checkControllerSpace`.
+42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L145-L163) — `checkControllerSpace`.
 43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L385-L461) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L189–L210), `drainSource` (L492–L533), `pollableDup` (L557–L575).
 44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L351-L385) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).
 45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.

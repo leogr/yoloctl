@@ -1,6 +1,7 @@
 # CLI selection, runtime views, and output
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completion registration re-read at `63b8a5be7896a88f5ecddf6159e2911fbc512fa1` and accompanying changes; space help initialization verified at `64117765f5206b36cab025c10250229f3eb59b78` and accompanying changes; re-read cited sources when changing behavior. nerdctl identifier rules re-read at `fcd4a112` and accompanying changes. Space aggregation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Team text views verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`. Tmpfs mount views verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes.
+Named-space lookup checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 [FACT] Flag/context space selection is centralized: explicit flag, nonempty
 `YOLOCTL_SPACE`, global context pin, then `default`; explicit positional targets
@@ -164,11 +165,11 @@ adding a new command. [3](#source-3) [11](#source-11)
 1. <a id="source-1"></a> [cmd/yoloctl/context.go](../../cmd/yoloctl/context.go#L14) — selection helpers.
 2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L53) — box command tree, create defaults and `ensureAgentboxAbsent`; `newAgentboxCreateCmd` at L1175, Args/RunE validation at L1105–L1117.
 3. <a id="source-3"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L23-L361) — `Depth` through `ResolveSpace`.
-4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1476) — space JSON and unavailable declarations.
-5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1688-L1745) — runtime list JSON and table, saved data disk bytes.
+4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1454) — space JSON and unavailable declarations.
+5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1658-L1715) — runtime list JSON and table, saved data disk bytes.
 6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3801-L3865) — box state JSON.
-7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L187) — remote/user/runtime exit classification.
-8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L216) — shared root definitions and TUI.
+7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L176) — remote/user/runtime exit classification.
+8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L209) — shared root definitions and TUI.
 9. <a id="source-9"></a> [internal/tui/yoloctlcli/complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L103) — `Complete` and completion result parsing.
 10. <a id="source-10"></a> [internal/tui/palette/palette.go](../../internal/tui/palette/palette.go#L103-L137) — `Submit` through `CompletionInput`.
 11. <a id="source-11"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard.
@@ -179,9 +180,9 @@ adding a new command. [3](#source-3) [11](#source-11)
 16. <a id="source-16"></a> [cmd/yoloctl/run.go](../../cmd/yoloctl/run.go#L59) — `applyAgentProfileDefaults` preserves explicit image selection.
 17. <a id="source-17"></a> [cmd/yoloctl/box_run_removed_test.go](../../cmd/yoloctl/box_run_removed_test.go#L1) — actual CLI/help/completion and controller removal regressions; supported agentless session flags.
 18. <a id="source-18"></a> [Completion registration](../../cmd/yoloctl/completion.go#L224) — `registerFlagCompleters`, `completeVMBackends`, `completeHostDirs`; the `box create` `template` row, with `completeTemplates` in box_template_catalog.go and `TestBoxCreateTemplateCompletionAsksTheSpaceCatalog` in box_template_test.go (controller worker and host route), verified at `ca1e2bc9` and accompanying changes.
-19. <a id="source-19"></a> [Linked adapters](../../internal/vm/vm.go#L49) — `BackendNames`.
+19. <a id="source-19"></a> [Linked adapters](../../internal/vm/vm.go#L46) — `BackendNames`.
 20. <a id="source-20"></a> [Completion regressions](../../cmd/yoloctl/completion_test.go#L24) — actual Cobra protocol for create/import, prefixes, aliases, unavailable host tools and image directories.
-21. <a id="source-21"></a> [Host command assembly](../../cmd/yoloctl/controller_lifecycle.go#L30) — `newClientRootCmd`.
+21. <a id="source-21"></a> [Host command assembly](../../cmd/yoloctl/controller_lifecycle.go#L29) — `newClientRootCmd`.
 22. <a id="source-22"></a> [Chat callbacks](../../cmd/yoloctl/chat_completion.go#L17) — native manifest/declaration completion; registered by `registerCompletions`.
 23. <a id="source-23"></a> [Chat completion regression](../../cmd/yoloctl/chat_completion_test.go#L28) — host/operator routing, identities, prefix, cancellation and offline refusal.
 24. <a id="source-24"></a> [Named resolution](../../internal/boxstate/boxstate.go#L301-L552) — `ResolveOne`, `ResolveNamed`, `resolveSpace`, `incompleteAtDeadline`; `TestResolveNamedIsPartialWhenItsContextEnds` in partial_test.go; `TestResolveNamedLimitsPerBoxWorkToTheNamedBoxes` in boxstate_test.go L245.
@@ -191,9 +192,10 @@ adding a new command. [3](#source-3) [11](#source-11)
 28. <a id="source-28"></a> [nerdctl v2.4.5 validator](https://github.com/containerd/nerdctl/blob/v2.4.5/pkg/identifiers/validate.go#L25-L45) — `AllowedIdentifierPattern`, `ValidateDockerCompat`.
 29. <a id="source-29"></a> [Completion audit regressions](../../cmd/yoloctl/completion_audit_test.go#L37) — host `__complete` for persistent `--space` and backup/observe positionals; tree-wide entity flag and positional wiring.
 
-30. <a id="source-30"></a> [Space help initialization](../../cmd/yoloctl/main.go#L167) — `describeSpaceFlagHelp` and the pinned Cobra flag behavior.
+30. <a id="source-30"></a> [Space help initialization](../../cmd/yoloctl/main.go#L156) — `describeSpaceFlagHelp` and the pinned Cobra flag behavior.
 31. <a id="source-31"></a> [Help parity](../../cmd/yoloctl/main_test.go#L37) — client and worker help output, flag state and explicit `--help` execution.
-32. <a id="source-32"></a> [Named-space lookup](../../cmd/yoloctl/space_lookup.go#L14-L112) — `missingSpace`, user error, retained bundle recovery and VM metadata checks.
+32. <a id="source-32"></a> [Named-space lookup](../../cmd/yoloctl/space_lookup.go#L15-L64) — `missingSpace`, user error and retained bundle recovery.
+    [VM metadata checks](../../internal/vm/runtime_target.go#L16-L67) — `RequireRuntimeTarget`.
 33. <a id="source-33"></a> [Host log selection](../../cmd/yoloctl/space.go#L57-L132) — historical filter and VM target selection.
 34. <a id="source-34"></a> [Missing-space CLI regressions](../../cmd/yoloctl/space_lookup_test.go#L66) — destroy, stale pin, `default`, flag and environment selection.
 35. <a id="source-35"></a> [Prompt classification](../../internal/boxstate/prompt_text.go#L14-L148) — `classifyPromptText` and `ObservePromptText`, verified at `df91933d7` and accompanying changes.

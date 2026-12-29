@@ -6,16 +6,16 @@ import (
 	"testing"
 	"time"
 
-	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 func TestBinaryInstallProbeBudget(t *testing.T) {
-	if vmhost.GuestProbeTimeout != 10*time.Second || vmhost.BinaryInstallProbeTimeout != 2*time.Minute {
+	if vmapi.GuestProbeTimeout != 10*time.Second || vmapi.BinaryInstallProbeTimeout != 2*time.Minute {
 		t.Fatal("ordinary probe policy changed")
 	}
 	out, err := binaryInstallProbe(t.Context(), func(ctx context.Context, argv ...string) (string, error) {
 		deadline, ok := ctx.Deadline()
-		if !ok || deadline.After(time.Now().Add(vmhost.BinaryInstallProbeTimeout)) || !deadline.After(time.Now().Add(vmhost.GuestProbeTimeout)) {
+		if !ok || deadline.After(time.Now().Add(vmapi.BinaryInstallProbeTimeout)) || !deadline.After(time.Now().Add(vmapi.GuestProbeTimeout)) {
 			t.Fatalf("installation deadline %v", deadline)
 		}
 		if len(argv) != 1 || argv[0] != "hash" {

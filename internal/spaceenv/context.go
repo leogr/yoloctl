@@ -6,6 +6,7 @@ package spaceenv
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"sync/atomic"
 
@@ -46,11 +47,43 @@ type Context struct {
 	ImageLayerCompression string `json:"image_layer_compression,omitempty"`
 }
 
-var current atomic.Pointer[Context]
+// ResolverSource is installed with the native context. Its zero value reads
+// verified guest files on each call, including the recheck before activation.
+type ResolverSource struct {
+	fixed netip.Addr
+}
+
+func (s ResolverSource) Read(verifiedFiles func() ([]netip.Addr, error)) ([]netip.Addr, error) {
+	if s.fixed.IsValid() {
+		return []netip.Addr{s.fixed}, nil
+	}
+	return verifiedFiles()
+}
+
+// Keep runtime inputs out of the saved schema and publish them together.
+type nativeContext struct {
+	context   Context
+	resolvers ResolverSource
+}
+
+var current atomic.Pointer[nativeContext]
 var catalogSnapshot atomic.Pointer[string]
 
-func Current() *Context { return current.Load() }
-func Native() bool      { return Current() != nil }
+func Current() *Context {
+	if c := current.Load(); c != nil {
+		return &c.context
+	}
+	return nil
+}
+
+func Native() bool { return current.Load() != nil }
+
+func NativeResolvers() (ResolverSource, bool) {
+	if c := current.Load(); c != nil {
+		return c.resolvers, true
+	}
+	return ResolverSource{}, false
+}
 
 func CatalogDirectory() string {
 	if snapshot := catalogSnapshot.Load(); snapshot != nil {
@@ -78,7 +111,13 @@ func Configure(c Context) error {
 		return err
 	}
 	c.Mounts = append([]Mount(nil), c.Mounts...)
-	if !current.CompareAndSwap(nil, &c) {
+	native := &nativeContext{context: c}
+	// Schema 1 encodes only these two combinations. Decode once, without
+	// reading the guest's resolver files or changing the saved context.
+	if c.ServiceManager == "microvm" {
+		native.resolvers.fixed = netip.MustParseAddr("192.168.127.1")
+	}
+	if !current.CompareAndSwap(nil, native) {
 		return errors.New("VM execution context already configured")
 	}
 	return nil

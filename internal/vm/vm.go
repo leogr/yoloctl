@@ -24,9 +24,6 @@ type DiskInfo = vmapi.DiskInfo
 type Spec = vmapi.Spec
 type Resources = vmapi.Resources
 
-const GuestProbeTimeout = lima.GuestProbeTimeout
-const BinaryInstallProbeTimeout = lima.BinaryInstallProbeTimeout
-
 var registry = struct {
 	sync.RWMutex
 	factories map[string]func() vmapi.Driver
@@ -194,18 +191,7 @@ func ShellCommand(ctx context.Context, space string, args ...string) *exec.Cmd {
 	return ShellCommandWithWorkdir(ctx, space, "", args...)
 }
 func ShellCommandWithWorkdir(ctx context.Context, space, dir string, args ...string) *exec.Cmd {
-	d, err := ForSpace(space)
-	if err != nil {
-		return failedCommand(ctx, err)
-	}
-	return d.Shell(ctx, space, dir, args)
-}
-func ControllerService(ctx context.Context, space, action string) *exec.Cmd {
-	d, err := ForSpace(space)
-	if err != nil {
-		return failedCommand(ctx, err)
-	}
-	return d.ControllerService(ctx, space, action)
+	return Connect(space).command(ctx, dir, args)
 }
 func InstanceDir(space string) (string, error) {
 	d, e := ForSpace(space)
@@ -511,35 +497,4 @@ func lookup(ctx context.Context, name string, d vmapi.Driver) (Instance, bool, e
 		}
 	}
 	return Instance{}, false, nil
-}
-
-// Legacy YAML creation supports existing internal callers. New lifecycle
-// uses CreateWithSpec, so hypervisor configuration never crosses that boundary.
-func (*Client) Create(ctx context.Context, name string, template []byte) error {
-	d, e := ForSpace(name)
-	if e != nil {
-		return e
-	}
-	if d.Kind() != "lima" {
-		return errors.New("legacy Lima template cannot configure another VM backend")
-	}
-	return lima.New().Create(ctx, name, template)
-}
-func (*Client) Ensure(ctx context.Context, name string, template []byte) error {
-	d, e := ForSpace(name)
-	if e != nil {
-		return e
-	}
-	if d.Kind() != "lima" {
-		return errors.New("legacy Lima ensure cannot configure another VM backend")
-	}
-	return lima.New().Ensure(ctx, name, template)
-}
-
-func InteractiveShell(ctx context.Context, space string, args []string) *exec.Cmd {
-	d, e := ForSpace(space)
-	if e != nil {
-		return failedCommand(ctx, e)
-	}
-	return d.InteractiveShell(ctx, space, args)
 }

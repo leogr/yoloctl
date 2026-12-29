@@ -153,8 +153,6 @@ func (t *diagnosticTail) bytes() []byte {
 	return append([]byte(nil), t.buf...)
 }
 
-type progressContextKey struct{}
-
 type progressWriter struct {
 	mu     sync.Mutex
 	writer io.Writer
@@ -166,17 +164,6 @@ func (w *progressWriter) Write(p []byte) (int, error) {
 	// Presentation failures must not stop draining the launcher pipe.
 	_, _ = w.writer.Write(p)
 	return len(p), nil
-}
-
-// WithProgress routes lifecycle launcher diagnostics to the current operation.
-// Explicit command stdout consumers remain authoritative.
-func WithProgress(ctx context.Context, w io.Writer) context.Context {
-	return context.WithValue(ctx, progressContextKey{}, w)
-}
-
-func progressFrom(ctx context.Context) io.Writer {
-	w, _ := ctx.Value(progressContextKey{}).(io.Writer)
-	return w
 }
 
 // runWithDiagnostics preserves explicit stdout consumers such as JSON readers.

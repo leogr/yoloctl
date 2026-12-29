@@ -8,7 +8,6 @@ import (
 
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
-	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
@@ -61,7 +60,7 @@ func lookupStoppedSpace(ctx context.Context, space, diskID string) vmapi.SpaceSt
 // A failed observation proves no VM state. A successful one returns the
 // reloaded bootstrap so callers can check pending replacement and selection.
 func lookupSpaceStateOnDisk(ctx context.Context, space, diskID string) (string, *spaceconfig.Bootstrap) {
-	probe, cancel := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
+	probe, cancel := context.WithTimeout(ctx, vmapi.GuestProbeTimeout)
 	defer cancel()
 	instance, found, err := controllerSpaceLookup(probe, space)
 	if err != nil || probe.Err() != nil || !found {

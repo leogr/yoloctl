@@ -13,6 +13,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"gopkg.in/yaml.v3"
 )
 
@@ -25,7 +26,7 @@ type Client struct {
 }
 
 // New returns a Client with default stdout. Lifecycle progress can be routed
-// through WithProgress; explicit data writers are preserved. Launcher tails
+// through vmapi.WithProgress; explicit data writers are preserved. Launcher tails
 // are retained in the private host log and returned with failures.
 func New() *Client {
 	return &Client{
@@ -53,7 +54,7 @@ func (c *Client) Create(ctx context.Context, name string, template []byte) error
 	cmd := c.spaceCommand(ctx, name, "create", "--name="+InstanceName(name), "--tty=false", "-")
 	cmd.Stdin = bytes.NewReader(template)
 	cmd.Stdout = c.stdout
-	return runWithSpaceProgress(ctx, cmd, progressFrom(ctx), name)
+	return runWithSpaceProgress(ctx, cmd, vmapi.Progress(ctx), name)
 }
 
 // Start boots a previously-created instance and blocks until it is Running.
@@ -111,13 +112,13 @@ func (c *Client) CopyTo(ctx context.Context, space, localPath, remotePath string
 func (c *Client) runSpace(ctx context.Context, space string, args ...string) error {
 	cmd := c.spaceCommand(ctx, space, args...)
 	cmd.Stdout = c.stdout
-	return runWithSpaceProgress(ctx, cmd, progressFrom(ctx), space)
+	return runWithSpaceProgress(ctx, cmd, vmapi.Progress(ctx), space)
 }
 
 func (c *Client) runDisk(ctx context.Context, id string, args ...string) error {
 	cmd := c.diskCommand(ctx, id, args...)
 	cmd.Stdout = c.stdout
-	return runWithSpaceProgress(ctx, cmd, progressFrom(ctx), "")
+	return runWithSpaceProgress(ctx, cmd, vmapi.Progress(ctx), "")
 }
 
 // InstanceConfigPath returns the path of the active lima.yaml for the

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -37,7 +38,7 @@ func TestLimaSpaceLogRecords(t *testing.T) {
 		{"cloud-done", `{"cloudInitProgress":{"completed":true,"logLine":"done"}}`, "Cloud-init completed: done", slog.LevelInfo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := limaSpaceLogRecord(limaEvent(tc.status))
+			r := vmhost.BootLogFormat("ha.stdout.log", spaceLogRecord).Parse(limaEvent(tc.status))
 			stamp, _ := time.Parse(time.RFC3339Nano, limaEventTime)
 			if r.Message != tc.message || r.Level != tc.level || !r.Time.Equal(stamp) || recordAttr(r, prettylog.KeyActor) != "vm" || recordAttr(r, prettylog.KeyExecutor) != "lima" || prettylog.KindOf(r) == prettylog.KindUnknown {
 				t.Fatalf("record=%+v actor=%q executor=%q", r, recordAttr(r, prettylog.KeyActor), recordAttr(r, prettylog.KeyExecutor))
@@ -63,7 +64,7 @@ func TestLimaSpaceLogUnknownRecordsStayVisible(t *testing.T) {
 		`YOLOCTL_VM_READY:unchanged`,
 		strings.Replace(limaEvent(`{"cloudInitProgress":{"logLine":"invalid"}}`), "invalid", "\xff", 1),
 	} {
-		if got := limaSpaceLogRecord(raw); got.Message != raw {
+		if got := vmhost.BootLogFormat("ha.stdout.log", spaceLogRecord).Parse(raw); got.Message != raw {
 			t.Errorf("fallback %q became %q", raw, got.Message)
 		}
 	}

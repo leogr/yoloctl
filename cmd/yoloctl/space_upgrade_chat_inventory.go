@@ -20,15 +20,13 @@ import (
 	"github.com/leogr/yoloctl/internal/guestbinary"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/legacychat"
-	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
-	"github.com/leogr/yoloctl/internal/vmguest"
-	"github.com/leogr/yoloctl/internal/vmservice"
+	"github.com/leogr/yoloctl/internal/vm/guest"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
@@ -146,13 +144,13 @@ var readRetainedChatInventory = func(ctx context.Context, reader *retainedChatRe
 	if err != nil {
 		return snapshot, err
 	}
-	cmd := vmhost.ShellCommand(ctx, boot.Name, "sudo", binary, "controller-internal", retainedChatInventoryAction)
+	cmd := vmhost.Connect(boot.Name).GuestTool(ctx, binary, retainedChatInventoryAction)
 	cmd.Stdin = bytes.NewReader(input)
 	var raw bytes.Buffer
 	cmd.Stdout = &boundedChatWriter{Out: &raw, Remaining: managedchat.MaxDocument}
 	stderr, flush := infraStderr(notice, retainedChatInventoryAction)
 	defer flush()
-	stop := lima.AttachDiagnosticStderr(ctx, cmd, stderr)
+	stop := vmhost.Notices(stderr).AttachTool(ctx, cmd)
 	defer stop()
 	if err := cmd.Run(); err != nil {
 		return snapshot, fmt.Errorf("inspect retained chat room: %w", err)
@@ -485,23 +483,10 @@ func retainedChatRunMatches(space string, box boxstate.Box, details *container.D
 
 var probeRetainedChatWriter = inspectRetainedChatWriter
 
-// The retained inspection's VM observations: the guest's record of its Lima
-// chat profile, the installed chat pair and the service unit's process.
 var (
-	limaChatProvisionState  = vmguest.LimaChatProvisionState
-	installedChatFeatures   = vmguest.InstalledChatFeatures
-	retainedChatUnitProcess = observeRetainedChatUnit
+	chatPrograms            = guest.InstalledChat()
+	retainedChatUnitProcess = guest.RetainedChatUnit
 )
-
-// The installed program can be of an earlier yoloctl, which knows nothing of
-// the service that a later one left in this VM. On Lima the inspector therefore
-// asks systemd itself, after installedChatFeatures has verified the profile.
-func observeRetainedChatUnit(ctx context.Context, c *container.Client, name string) (vmwire.UnitProcess, error) {
-	if native := spaceenv.Current(); native != nil && native.ServiceManager != "microvm" {
-		return vmguest.LimaChatProcess(ctx, name)
-	}
-	return vmservice.Process(ctx, c, name)
-}
 
 // inspectRetainedChatWriter targets the VM service on either adapter. The old
 // server box of a room that moves is read only for ownership and retirement:
@@ -512,28 +497,11 @@ func inspectRetainedChatWriter(ctx context.Context, room *managedchat.Room, fact
 		return errors.New("retained chat inspection needs the verified native selection")
 	}
 	c := container.New(native.Space)
-	lima := native.ServiceManager != "microvm"
-	media := true
-	if lima {
-		// A Lima VM provisioned before the chat profile has no service
-		// programs; only the VM replacement installs them.
-		state, err := limaChatProvisionState()
-		if err != nil {
-			return err
-		}
-		media = state != "absent"
+	distribution, media, err := chatPrograms.Retained(ctx, native)
+	if err != nil {
+		return err
 	}
 	fact.Distribution = "predecessor"
-	var distribution vmguest.ChatProgramFeatures
-	if media {
-		var err error
-		distribution, err = installedChatFeatures(ctx, lima)
-		// An earlier Firecracker image has no chat programs either.
-		media = lima || !errors.Is(err, os.ErrNotExist)
-		if media && err != nil {
-			return err
-		}
-	}
 	if media {
 		fact.UploadIDs = distribution.UploadIDs
 		if distribution.Invites {

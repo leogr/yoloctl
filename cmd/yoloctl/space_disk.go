@@ -251,8 +251,8 @@ func dataDiskShown(boot *spaceconfig.Bootstrap, growSupported bool) string {
 		line += fmt.Sprintf(" (grow from %s requested, not extended; repeat space set --data-disk)", diskBytesLabel(g.From))
 	case g != nil:
 		line += fmt.Sprintf(" (grow from %s pending: done at the next start, recorded at the next stop)", diskBytesLabel(g.From))
-	case boot.VM.Backend == "firecracker" && !growSupported:
-		line += " (a data disk grow needs a VM image update)"
+	default:
+		line += vmhost.DiskGrowAdvice(boot.VM.Backend, growSupported)
 	}
 	return line
 }

@@ -24,18 +24,13 @@ type infrastructureInputs struct {
 // before the dedicated child enters the target container namespace. It never
 // reads a box's resolver file or accepts resolver authority from workload env.
 func nativeInfrastructureInputs() (infrastructureInputs, error) {
-	if !spaceenv.Native() || os.Geteuid() != 0 {
+	source, ok := spaceenv.NativeResolvers()
+	if !ok || os.Geteuid() != 0 {
 		return infrastructureInputs{}, errors.New("network inputs require the verified native root controller")
 	}
-	var resolvers []netip.Addr
-	var err error
-	if spaceenv.Current().ServiceManager == "microvm" {
-		resolvers = []netip.Addr{netip.MustParseAddr("192.168.127.1")}
-	} else {
-		resolvers, err = trustedLimaResolvers()
-		if err != nil {
-			return infrastructureInputs{}, err
-		}
+	resolvers, err := source.Read(trustedGuestResolvers)
+	if err != nil {
+		return infrastructureInputs{}, err
 	}
 	prefixes, err := discoverLocalPrefixes()
 	if err != nil {
@@ -44,7 +39,7 @@ func nativeInfrastructureInputs() (infrastructureInputs, error) {
 	return infrastructureInputs{resolvers, prefixes}, nil
 }
 
-func trustedLimaResolvers() ([]netip.Addr, error) {
+func trustedGuestResolvers() ([]netip.Addr, error) {
 	// The adapter's Ubuntu guest uses a root-controlled regular resolv.conf or
 	// systemd-resolved's upstream state. Its loopback stub cannot become an
 	// exception in the container's separate namespace.

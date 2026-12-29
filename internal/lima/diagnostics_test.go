@@ -15,6 +15,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/rotatelog"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"golang.org/x/sys/unix"
 )
 
@@ -486,7 +487,7 @@ func TestLifecycleProgressCapturesDefaultStdoutAndStderr(t *testing.T) {
 	var progress bytes.Buffer
 	withoutLimaTerminalWrites(t, func() {
 		c.stdout = os.Stdout
-		if err := c.Stop(WithProgress(t.Context(), &progress), "fixture"); err != nil {
+		if err := c.Stop(vmapi.WithProgress(t.Context(), &progress), "fixture"); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -502,7 +503,7 @@ func TestLifecycleProgressPreservesExplicitStdout(t *testing.T) {
 	c := diagnosticFixture(t, "printf 'data'; printf 'diagnostic' >&2\n")
 	var output, progress bytes.Buffer
 	c.stdout = &output
-	if err := c.Stop(WithProgress(t.Context(), &progress), "fixture"); err != nil {
+	if err := c.Stop(vmapi.WithProgress(t.Context(), &progress), "fixture"); err != nil {
 		t.Fatal(err)
 	}
 	if output.String() != "data" || progress.String() != "diagnostic" {
@@ -517,7 +518,7 @@ func TestLifecycleProgressDoesNotWaitForDaemonFDs(t *testing.T) {
 	defer cancel()
 	withoutLimaTerminalWrites(t, func() {
 		c.stdout = os.Stdout
-		if err := c.Stop(WithProgress(ctx, &progress), "fixture"); err != nil {
+		if err := c.Stop(vmapi.WithProgress(ctx, &progress), "fixture"); err != nil {
 			t.Fatal(err)
 		}
 	})

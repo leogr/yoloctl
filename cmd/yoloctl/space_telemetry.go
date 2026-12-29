@@ -18,7 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
-	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // spaceTelemetryMethod is the internal read stream behind `space view`. It is
@@ -87,7 +87,7 @@ func nativeTelemetrySource(space string) telemetrySource {
 				return nil, err
 			}
 			return telemetryAccounts(names, func(name string) []accountStateLeaf {
-				attempt, cancel := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
+				attempt, cancel := context.WithTimeout(ctx, vmapi.GuestProbeTimeout)
 				defer cancel()
 				return accountStateLeaves(attempt, space, name)
 			})

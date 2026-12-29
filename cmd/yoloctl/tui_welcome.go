@@ -18,13 +18,14 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/tui"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
 )
 
 // readWelcomeStatus runs off the UI loop. Advance only on settled observations,
 // and stop as soon as a missing step is known.
 func readWelcomeStatus(ctx context.Context, space string) tui.WelcomeStatus {
-	ctx, cancel := context.WithTimeout(ctx, 2*vmhost.GuestProbeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, 2*vmapi.GuestProbeTimeout)
 	defer cancel()
 	boot, err := spaceconfig.LoadBootstrap(space)
 	if errors.Is(err, os.ErrNotExist) {
