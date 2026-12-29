@@ -4,6 +4,7 @@ Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying change
 Refusal wording verified at `f03e70a9` and accompanying changes.
 Space list verified at `8041c3aa` and accompanying changes.
 Resumed grow refusal verified on tree `fbaf9f243b18` and accompanying changes.
+Host command references checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 [FACT] `space create --data-disk SIZE` sets the data disk (accounts and
 declarations): whole GiB, at least 4 GiB, default 10 GiB; spaces saved before
@@ -74,7 +75,7 @@ fallback, stopped-only reads and extends, the boot record and the log check.
 ## Sources
 
 1. <a id="source-1"></a> [Sizes and checkpoint](../../internal/spaceconfig/disk.go#L50-L106) — `DataDiskBytes`, `DataDiskGrow`, `validate`; `Bootstrap.DataDiskGrow` and `VMSettings.DataDisk` in bootstrap.go.
-2. <a id="source-2"></a> [CLI](../../cmd/yoloctl/space_disk.go#L176-L311) — `selectSpaceDataDisk`, `growSpaceDataDisk`, `settleDataDiskGrow`, `dataDiskShown`; the stop case in controller_lifecycle.go; the export guard in space_archive.go; `TestDataDiskGrowResumeWithoutReflinkKeepsTheOldSize` in space_disk_grow_resume_test.go. Retry selection in `changeSpaceResources` (`cmd/yoloctl/space_resources.go` L288-L298), verified at `c1aae07b5de9` and accompanying changes.
+2. <a id="source-2"></a> [CLI](../../cmd/yoloctl/space_disk.go#L123-L258) — `selectSpaceDataDisk`, `growSpaceDataDisk`, `settleDataDiskGrow`, `dataDiskShown`; the stop case in controller_lifecycle.go; the export guard in space_archive.go; `TestDataDiskGrowResumeWithoutReflinkKeepsTheOldSize` in space_disk_grow_resume_test.go. Retry selection in `changeSpaceResources` (`cmd/yoloctl/space_resources.go` L293-L303), verified at `c1aae07b5de9` and accompanying changes.
 3. <a id="source-3"></a> [Host grow](../../internal/firecracker/datadisk_linux.go#L1-L235) — `stopped`, `DataDiskGrowSupported`, `DataDiskState`, `ExtendDataDisk`, `cloneDataDisk`, `DataDiskGrowLogged`, `RemoveDataDiskBackup`, `pendingDataDiskGrow`.
 4. <a id="source-4"></a> [Superblock](../../internal/ext4sb/ext4sb.go#L1-L46) — `Read`; adapter interface `DataDiskGrower` and `ErrNoReflink` in internal/vmapi/storage.go; `CreateAccountDisk` sizes in internal/vm/vm.go.
 5. <a id="source-5"></a> [Guest grow](../../internal/vmguest/datadisk_linux.go#L1-L87) — `growDataDisk`; called before the data disk mount in init_linux.go `boot`.
@@ -82,7 +83,7 @@ fallback, stopped-only reads and extends, the boot record and the log check.
 7. <a id="source-7"></a> [Views](../../cmd/yoloctl/controller_views.go#L230-L292) — `controllerSpaceShow` data disk fields; `writeSpaceShow`/`writeSpaceShowJSON` in space.go.
 8. <a id="source-8"></a> [Image](../../internal/firecracker/config.go#L28-L43) — `Image.DataDiskGrow`, `DataDiskGrowVersion`; `verifyRuntime` and the manifest in assemble_linux.go; `imageRecipeVersion` in recipe_linux.go.
 9. <a id="source-9"></a> [Regressions](../../cmd/yoloctl/space_disk_test.go#L177-L432) — CLI grow, refusals, views and export; internal/vmguest/datadisk_linux_test.go, internal/firecracker/datadisk_linux_test.go and superblock_test.go, internal/spaceconfig/disk_test.go; scripts/smoke/disk.sh.
-10. <a id="source-10"></a> [Grow refusal wording](../../cmd/yoloctl/space_disk.go#L159-L168) — `diskGrowBackupError`.
+10. <a id="source-10"></a> [Grow refusal wording](../../cmd/yoloctl/space_disk.go#L106-L115) — `diskGrowBackupError`.
 11. <a id="source-11"></a> [Host list inventory](../../cmd/yoloctl/controller_views.go#L294-L342) — `savedMemoryBytes`, inventory and bootstrap metadata, also for `controllerSpaceShow`; `TestAbsentSpaceShowsItsSavedSizes` in space_absent_sizes_test.go. Verified on tree `fbaf9f243b18` and accompanying changes.
 12. <a id="source-12"></a> [List output](../../cmd/yoloctl/space.go#L1675-L1737) — text and JSON size fields.
 13. <a id="source-13"></a> [Disk deletion](../../internal/firecracker/disk_linux.go#L91-L144) — `CheckAccountDiskUnused`, `DeleteAccountDisk`.

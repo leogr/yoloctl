@@ -163,8 +163,9 @@ no command; maintenance stays explicit.
 [FACT] Plain Firecracker recreation retains its selected VM image. Explicit
 `space recreate --update-vm-image` (or `--vm-image DIR`) verifies replacement
 media before teardown and updates its controller while retaining native data.
-A durable checkpoint supports explicit retry or compatible-image recovery with
-`--rollback-vm-image`; ordinary commands cannot bypass pending recovery. Automatic
+The saved checkpoint selects the image for a retry. After selection the retry
+verifies the same image and keeps the replacement VM. `--rollback-vm-image`
+requires compatible previous media. Ordinary commands cannot bypass pending recovery. Automatic
 image cache identity includes recipe inputs, while existing spaces never silently
 switch media. Controller-only updates do not replace the kernel/root image.
 [8](#source-8)
@@ -209,10 +210,10 @@ by its restart, and the run fails naming its recreate command [27](#source-27); 
 full drift inspection proves (restart, explicit recreation, or undetermined
 with `box inspect`). [11](#source-11) [13](#source-13)
 
-[FACT] `space upgrade` first asks, default No, before recreating a VM that
-this build proves does not match it: a Firecracker image other than this
-build's default, or Lima container-stack pins or chat profile that differ from
-this build's. It reports other Lima template differences as not detectable.
+[FACT] `space upgrade` shares the installer’s read-only comparison of the
+Firecracker image or Lima container-stack pins. Upgrade also checks the Lima
+chat profile. A proven mismatch prompts for VM recreation, default No. The
+comparison reports other Lima template differences as not detectable. [29](#source-29)
 If the person accepts replacement of a stopped VM, upgrade boots the retained
 VM and its selected controller to inspect chat. When the selected bundle
 differs, a verified temporary companion reads the retained native chat

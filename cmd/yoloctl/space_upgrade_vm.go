@@ -7,9 +7,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
 )
@@ -52,46 +52,17 @@ func readSpaceVMReplacement(boot *spaceconfig.Bootstrap) (*spaceVMReplacement, s
 // comparison found this build's VM chat server: a current Firecracker image,
 // or a Lima VM whose stack and chat profile match this build.
 func compareSpaceVM(boot *spaceconfig.Bootstrap) (*spaceVMReplacement, string, bool) {
-	if boot.VM.Backend == "firecracker" {
-		state, err := firecrackerImageState(boot)
-		switch {
-		case err != nil:
-			return nil, "could not compare this space's VM image with this build's: " + err.Error(), false
-		case state == vmImageCurrent:
-			return nil, "", true
-		}
-		reason := "this space's VM image is not this build's default VM image"
-		if state == vmImageNotPrepared {
-			reason = "this build's default VM image has not been prepared on this host, so this space does not use it"
-		}
-		return spaceVMReplacementFor(boot, reason), "", false
+	reason, note, current := spaceImages.UpgradeDifference(boot)
+	if reason == "" {
+		return nil, note, current
 	}
-	const undetectable = "Lima VM template changes other than its OpenShell provisioning, container-stack pins and chat profile are not detectable"
-	state, problem := readLimaStackState(boot.Name)
-	switch {
-	case problem != "":
-		return nil, problem + "; " + strings.ToLower(undetectable[:1]) + undetectable[1:], false
-	case state == limaStackDiffers:
-		return spaceVMReplacementFor(boot, "this space's Lima container stack is pinned to other versions than this build's"), "", false
-	case state == limaStackUnpinnedSpace:
-		return spaceVMReplacementFor(boot, "this space's Lima container stack is unpinned and follows the host's Lima default, while this build pins it"), "", false
-	}
-	if err := lima.CheckChatVMProfile(boot.Name); errors.Is(err, lima.ErrChatVMProfileDiffers) {
-		return spaceVMReplacementFor(boot, err.Error()), "", false
-	} else if err != nil {
-		return nil, "could not compare Lima chat provisioning: " + err.Error() + "; " + undetectable, false
-	}
-	return nil, undetectable, true
+	return spaceVMReplacementFor(boot, reason), note, current
 }
 
 // spaceVMReplacementFor is the VM recreation that gives the space this
 // build's VM: a Firecracker space also selects this build's image.
 func spaceVMReplacementFor(boot *spaceconfig.Bootstrap, reason string) *spaceVMReplacement {
-	args := []string{"space", "recreate", boot.Name}
-	if boot.VM.Backend == "firecracker" {
-		args = append(args, "--update-vm-image")
-	}
-	return &spaceVMReplacement{reason: reason, args: args}
+	return &spaceVMReplacement{reason: reason, args: vmhost.RecreateArgs(boot.Name, boot.VM.Backend)}
 }
 
 // spaceUpgradeVMInteractive reports whether a person can answer at the
@@ -114,7 +85,7 @@ func offerSpaceUpgradeVMRecreate(cmd *cobra.Command, space string) (bool, spaceU
 		return false, result, err
 	}
 	if boot.ImageUpdate != nil {
-		return false, result, pendingImageUpdate(boot)
+		return false, result, vmhost.PendingImageUpdate(boot)
 	}
 	need, note, current := compareSpaceVM(boot)
 	result.chatServerCurrent = current

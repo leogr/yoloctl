@@ -115,7 +115,7 @@ func controllerSpaceBootstrap(space string) (*spaceconfig.Bootstrap, error) {
 		return nil, err
 	}
 	if boot.ImageUpdate != nil {
-		return nil, pendingImageUpdate(boot)
+		return nil, vmhost.PendingImageUpdate(boot)
 	}
 	identity, err := controller.ExecutableIdentity()
 	if err != nil {
@@ -186,7 +186,7 @@ func drainControllerForDeployment(drain func(io.Writer) error, state func() ([]b
 // state for an already activated controller.
 func startControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, update bool, initialize *controller.StoreBundle, errw io.Writer) error {
 	if boot.ImageUpdate != nil {
-		return pendingImageUpdate(boot)
+		return vmhost.PendingImageUpdate(boot)
 	}
 	return cliRunStep(ctx, "Starting controller", func(ctx context.Context) error {
 		return startControllerSpaceImpl(ctx, boot, update, initialize, errw)
@@ -445,7 +445,7 @@ func bootConfiguredVM(ctx context.Context, boot *spaceconfig.Bootstrap, vm contr
 	if err := checkSharedFolders(onlyLookAtFolders(ctx), boot); err != nil {
 		return err
 	}
-	if err := openBootFolders(boot, mounts); err != nil {
+	if err := vmhost.CheckBootFolders(boot.VM.Backend, mounts); err != nil {
 		return err
 	}
 	return startSpaceVM(ctx, boot, vm)

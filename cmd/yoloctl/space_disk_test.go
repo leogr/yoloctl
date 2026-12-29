@@ -440,15 +440,20 @@ func TestSpaceSetDiskRefusesASizeTheHostCannotFormat(t *testing.T) {
 	measureSpaceBacking = func(string, string) (uint64, string, error) { return 12 * diskGiB, "/host", nil }
 	boot := *before
 	boot.VM.Backend = "firecracker"
+	inspect := func(size string) (string, error) {
+		doc := spaceResourceDocument{CPUs: boot.VM.CPUs, Memory: boot.VM.Memory, Disk: size}
+		next, err := inspectSpaceResources(t.Context(), &boot, doc, io.Discard)
+		return next.Disk, err
+	}
 	const want = "cannot grow the system disk: 12 GiB free on /host, at least 20.1 GiB is needed to format a 1000 GiB system disk; free space first"
-	if _, err := growSpaceDisk(&boot, "1000GiB", io.Discard); err == nil || err.Error() != want {
+	if _, err := inspect("1000GiB"); err == nil || err.Error() != want {
 		t.Fatalf("got %v", err)
 	}
-	if got, err := growSpaceDisk(&boot, "100GiB", io.Discard); err != nil || got != "100GiB" {
+	if got, err := inspect("100GiB"); err != nil || got != "100GiB" {
 		t.Fatalf("a sparse disk that can be formatted: %q, %v", got, err)
 	}
 	boot.VM.Backend = "lima" // formats in the guest
-	if got, err := growSpaceDisk(&boot, "1000GiB", io.Discard); err != nil || got != "1000GiB" {
+	if got, err := inspect("1000GiB"); err != nil || got != "1000GiB" {
 		t.Fatalf("Lima: %q, %v", got, err)
 	}
 	if len(*applied) != 0 {

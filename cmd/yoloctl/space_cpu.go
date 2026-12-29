@@ -7,7 +7,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/resources"
-	"github.com/leogr/yoloctl/internal/vmapi"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/spf13/cobra"
 )
 
@@ -34,14 +34,9 @@ func resolveSpaceCPUs(ctx context.Context, backend, value string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("measure host CPUs (or pass --cpus N explicitly): %w", err)
 	}
-	maximum := vmapi.MaxCPUs(backend)
-	n, clipped, err := resources.VMCPUs(host, maximum)
+	n, basis, err := vmhost.AutomaticCPUs(backend, host)
 	if err != nil {
 		return 0, fmt.Errorf("%w; pass --cpus N explicitly", err)
-	}
-	basis := host.Describe()
-	if clipped {
-		basis += fmt.Sprintf(", capped at %d on Firecracker", maximum)
 	}
 	cliInfo(logging.Host, "VM CPUs: %d (auto: %s; override with --cpus)", n, basis)
 	return n, nil

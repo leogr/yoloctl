@@ -100,8 +100,8 @@ func TestInstallProposalsAreReadOnlyAndImageOriginIsNeverInvented(t *testing.T) 
 			if err := b.Save(); err != nil {
 				t.Fatal(err)
 			}
-			oldObserve, oldDefault := observeInstallConsent, defaultInstallImage
-			t.Cleanup(func() { observeInstallConsent, defaultInstallImage = oldObserve, oldDefault })
+			oldObserve, oldDefault := observeInstallConsent, spaceImages.PublishedImage
+			t.Cleanup(func() { observeInstallConsent, spaceImages.PublishedImage = oldObserve, oldDefault })
 			observeInstallConsent = func(context.Context, string) (installmigration.Snapshot, error) {
 				if which == "pending" {
 					t.Fatal("pending recovery probed VM")
@@ -115,7 +115,7 @@ func TestInstallProposalsAreReadOnlyAndImageOriginIsNeverInvented(t *testing.T) 
 				}
 				return consentSnapshot(saved, "Running")
 			}
-			defaultInstallImage = func() (string, error) {
+			spaceImages.PublishedImage = func() (string, error) {
 				switch which {
 				case "matching":
 					return b.VM.Image, nil
@@ -257,8 +257,8 @@ func installAdviceFixture(t *testing.T, state string) *spaceconfig.Bootstrap {
 	if err := b.Save(); err != nil {
 		t.Fatal(err)
 	}
-	oldObserve, oldDefault := observeInstallConsent, defaultInstallImage
-	t.Cleanup(func() { observeInstallConsent, defaultInstallImage = oldObserve, oldDefault })
+	oldObserve, oldDefault := observeInstallConsent, spaceImages.PublishedImage
+	t.Cleanup(func() { observeInstallConsent, spaceImages.PublishedImage = oldObserve, oldDefault })
 	observeInstallConsent = func(_ context.Context, space string) (installmigration.Snapshot, error) {
 		saved, err := spaceconfig.LoadBootstrap(space)
 		if err != nil {
@@ -266,7 +266,7 @@ func installAdviceFixture(t *testing.T, state string) *spaceconfig.Bootstrap {
 		}
 		return consentSnapshot(saved, state)
 	}
-	defaultInstallImage = func() (string, error) { return b.VM.Image, nil }
+	spaceImages.PublishedImage = func() (string, error) { return b.VM.Image, nil }
 	return b
 }
 
@@ -308,8 +308,8 @@ func TestInstallSpaceAdviceRecreateTooOldLimaVM(t *testing.T) {
 	if boot.VM.Backend == "firecracker" {
 		t.Skip("fixture is not a Lima space")
 	}
-	oldObserve, oldCheck := observeInstallConsent, limaOpenShellCheck
-	t.Cleanup(func() { observeInstallConsent, limaOpenShellCheck = oldObserve, oldCheck })
+	oldObserve, oldCheck := observeInstallConsent, spaceImages.Provisioning
+	t.Cleanup(func() { observeInstallConsent, spaceImages.Provisioning = oldObserve, oldCheck })
 	observeInstallConsent = func(_ context.Context, space string) (installmigration.Snapshot, error) {
 		saved, err := spaceconfig.LoadBootstrap(space)
 		if err != nil {
@@ -317,7 +317,7 @@ func TestInstallSpaceAdviceRecreateTooOldLimaVM(t *testing.T) {
 		}
 		return consentSnapshot(saved, "Stopped")
 	}
-	limaOpenShellCheck = func(string) error { return lima.ErrOpenShellVMTooOld }
+	spaceImages.Provisioning = func(string) error { return lima.ErrOpenShellVMTooOld }
 	advice := installSpaceAdvice(t.Context(), "new")
 	if len(advice) != 1 || len(advice[0].Items) != 1 || advice[0].Items[0].Label != "recreate" || advice[0].Items[0].Args[1] != "recreate" {
 		t.Fatalf("too-old Lima VM advice = %+v", advice)

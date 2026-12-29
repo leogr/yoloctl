@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"slices"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
@@ -20,11 +19,7 @@ type spaceVMCompatibilityError struct {
 }
 
 func (e *spaceVMCompatibilityError) command() string {
-	cmd := "yoloctl space recreate " + e.Space
-	if e.Backend == "firecracker" {
-		cmd += " --update-vm-image"
-	}
-	return cmd
+	return "yoloctl " + strings.Join(vmhost.RecreateArgs(e.Space, e.Backend), " ")
 }
 func (e *spaceVMCompatibilityError) Error() string {
 	if e.OldPlaces {
@@ -37,11 +32,7 @@ var configuredMounts = func(space string) ([]vmhost.Mount, error) { return vmhos
 
 // sharesAtOldPlaces reads what the VM boots with.
 func sharesAtOldPlaces(space string) (bool, error) {
-	mounts, err := configuredMounts(space)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil // no VM yet
-	}
-	return slices.ContainsFunc(mounts, func(m vmhost.Mount) bool { return m.MountPoint == "" || m.MountPoint == m.Location }), err
+	return vmhost.SharesAtOldPlaces(space, configuredMounts)
 }
 
 // renewVMAtOldPlaces runs before a new build is selected and before anything is
@@ -71,32 +62,12 @@ func executeCompatibleSpaceRecreate(cmd *cobra.Command, boot *spaceconfig.Bootst
 	root.SetIn(cmd.InOrStdin())
 	root.SetOut(cmd.OutOrStdout())
 	root.SetErr(cmd.ErrOrStderr())
-	args := []string{"space", "recreate", boot.Name, "--force"}
-	if boot.VM.Backend == "firecracker" {
-		args = append(args, "--update-vm-image")
-	}
-	root.SetArgs(args)
+	root.SetArgs(vmhost.RecreateArgs(boot.Name, boot.VM.Backend, "--force"))
 	return root.ExecuteContext(cmd.Context())
 }
 
 func checkRunningSpaceVMCompatibility(ctx context.Context, boot *spaceconfig.Bootstrap) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if boot.ImageUpdate != nil {
-		return pendingImageUpdate(boot)
-	}
-	if boot.VM.Backend != "firecracker" {
-		return checkSpaceOpenShellImage(ctx, boot)
-	}
-	inst, found, err := findSpaceInstance(ctx, boot.Name)
-	if err != nil {
-		return err
-	}
-	if !found || inst.Status != "Running" {
-		return nil
-	} // box commands never boot a stopped VM
-	return checkSpaceOpenShellImage(ctx, boot)
+	return vmhost.CheckCommandImage(ctx, boot, findSpaceInstance, checkSpaceOpenShellImage)
 }
 
 // The original box request has not been sent. Only a typed, read-only VM

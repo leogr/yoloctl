@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -195,11 +196,26 @@ func requireResourceVMStopped(ctx context.Context, boot *spaceconfig.Bootstrap) 
 // refuses before it creates a VM. No start can create one until space set
 // changes the size.
 func importTooLargeForVM(ctx context.Context, boot *spaceconfig.Bootstrap) bool {
-	if boot.Import == nil || vmapi.ValidateResources(boot.VM.Backend, vmapi.Resources{CPUs: boot.VM.CPUs, Memory: boot.VM.Memory}) == nil {
+	if boot.Import == nil || vmhost.ValidateBootSize(boot.VM) == nil {
 		return false
 	}
 	_, found, err := lookupResourceSpace(ctx, boot.Name)
 	return err == nil && ctx.Err() == nil && !found
+}
+
+func inspectSpaceResources(ctx context.Context, boot *spaceconfig.Bootstrap, doc spaceResourceDocument, errw io.Writer) (spaceconfig.VMSettings, error) {
+	want := vmhost.ResourceChange{
+		CPUs: doc.CPUs, Memory: doc.Memory, Disk: doc.Disk, NestedVirtualization: doc.NestedVirtualization,
+	}
+	next, err := vmhost.InspectResources(boot, want, vmhost.ResourceInputs{
+		BackingAvailable: measureSpaceBacking,
+		Memory:           func(value string) (string, error) { return selectResourceMemory(ctx, value, errw) },
+		Warn:             func(message string) { cliWarn(logging.Host, "%s", message) },
+	})
+	if errors.As(err, new(vmhost.InvalidResource)) {
+		return next, asUserError(err)
+	}
+	return next, err
 }
 
 func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResourceSnapshot, edit func(*spaceResourceDocument)) error {
@@ -246,26 +262,14 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 	}
 	doc := spaceResourceDocument{CPUs: current.boot.VM.CPUs, Memory: current.boot.VM.Memory, Disk: current.boot.VM.Disk, DataDisk: dataDiskSetting(current.boot), LayerCompression: current.boot.ImageLayerCompression, NestedVirtualization: current.boot.VM.NestedVirtualization}
 	edit(&doc)
-	if err := vmapi.ValidateNestedPreference(doc.NestedVirtualization); err != nil {
-		return asUserError(err)
-	}
-	disk, err := growSpaceDisk(current.boot, doc.Disk, cmd.ErrOrStderr())
+	next, err := inspectSpaceResources(cmd.Context(), current.boot, doc, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
-	doc.Memory, err = selectResourceMemory(cmd.Context(), doc.Memory, cmd.ErrOrStderr())
-	if err != nil {
-		return err
-	}
-	r := vmapi.Resources{CPUs: doc.CPUs, Memory: doc.Memory}
-	if err := vmapi.ValidateResources(current.boot.VM.Backend, r); err != nil {
-		return asUserError(err)
-	}
-	diskChanged := disk != current.boot.VM.Disk
+	diskChanged := next.Disk != current.boot.VM.Disk
 	compressionChanged := doc.LayerCompression != current.boot.ImageLayerCompression
-	if current.boot.VM.CPUs != r.CPUs || current.boot.VM.Memory != r.Memory || diskChanged || compressionChanged || doc.NestedVirtualization != current.boot.VM.NestedVirtualization {
-		current.boot.VM.CPUs, current.boot.VM.Memory, current.boot.VM.Disk = r.CPUs, r.Memory, disk
-		current.boot.VM.NestedVirtualization = doc.NestedVirtualization
+	if next != current.boot.VM || compressionChanged {
+		current.boot.VM = next
 		current.boot.ImageLayerCompression = doc.LayerCompression
 		// Desired settings are durable before the adapter is updated. Explicit
 		// start reapplies them before boot after an interrupted/failed update.
@@ -273,6 +277,7 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 			return err
 		}
 	}
+	r := vmapi.Resources{CPUs: next.CPUs, Memory: next.Memory}
 	if !noVM { // else the next start creates the VM with the saved size
 		if err := applyVMResources(cmd.Context(), name, r); err != nil {
 			return fmt.Errorf("VM resources saved but not applied; inspect the error, then retry space set or run space start %s: %w", name, err)
@@ -283,7 +288,7 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 		cliInfo(logging.Host, "space %s: image layer compression %s saved; it applies to images built after the next yoloctl space start %s\n", name, layerCompressionLabel(doc.LayerCompression), name)
 	}
 	if diskChanged {
-		cliInfo(logging.Host, "space %s: disk %s saved; it applies at the next yoloctl space recreate %s (the VM keeps its current disk until then)\n", name, disk, name)
+		cliInfo(logging.Host, "space %s: disk %s saved; it applies at the next yoloctl space recreate %s (the VM keeps its current disk until then)\n", name, next.Disk, name)
 	}
 	if g := current.boot.DataDiskGrow; g != nil && g.Phase == spaceconfig.GrowRequested {
 		// Only --data-disk retries a grow. The editor also carries the

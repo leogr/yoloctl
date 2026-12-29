@@ -1240,7 +1240,7 @@ type spaceShowData struct {
 	NestedConfigured      string
 	NestedHostEligibility string
 	NestedReason          string
-	nestedConfigUsesFile  bool
+	nestedConfigNote      string
 	MetadataOnly          bool
 	DefaultAccount        string
 	AccountDiskID         string
@@ -1417,10 +1417,7 @@ func writeSpaceShow(w io.Writer, data *spaceShowData) error {
 	_, _ = fmt.Fprintf(w, "CPUs:       %d\n", inst.CPUs)
 	_, _ = fmt.Fprintf(w, "Memory:     %s\n", humanBytes(inst.Memory))
 	if data.NestedPreference != "" {
-		configured := data.NestedConfigured
-		if data.nestedConfigUsesFile {
-			configured += " (configured in instance file)"
-		}
+		configured := data.NestedConfigured + data.nestedConfigNote
 		_, _ = fmt.Fprintf(w, "Nested virtualization: %s (saved); %s; %s (host eligibility)\n", data.NestedPreference, configured, data.NestedHostEligibility)
 		if data.NestedReason != "" {
 			_, _ = fmt.Fprintf(w, "Nested virtualization reason: %s\n", data.NestedReason)

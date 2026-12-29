@@ -152,7 +152,7 @@ func (s *oldPlacesSpace) replaceImage(cmd *cobra.Command, boot *spaceconfig.Boot
 		return err
 	}
 	return replaceSpaceImage(askAboutFolders(cmd), boot, "", false, bundle, io.Discard, imageUpdateOps{
-		resolve: func(context.Context, string, string) (string, error) { return defaultInstallImage() },
+		resolve: func(context.Context, string, string) (string, error) { return spaceImages.PublishedImage() },
 		remove:  func(context.Context, string, io.Writer) error { return s.removeVM() },
 		start: func(ctx context.Context, boot *spaceconfig.Bootstrap, errw io.Writer) error {
 			return startControllerSpaceImpl(ctx, boot, true, nil, errw)
@@ -367,7 +367,7 @@ func TestAPendingVMImageUpdateComesBeforeTheOldPlaces(t *testing.T) {
 	}
 	checkCommandVMCompatibility = checkRunningSpaceVMCompatibility
 	for _, args := range [][]string{{"upgrade", "fixture"}, {"start", "fixture", "--update-controller"}} {
-		if err := s.run("y\n", args...); err == nil || err.Error() != pendingImageUpdate(s.boot).Error() || strings.Contains(s.said(), "[y/N]") || len(s.events) != 0 {
+		if err := s.run("y\n", args...); err == nil || err.Error() != vmhost.PendingImageUpdate(s.boot).Error() || strings.Contains(s.said(), "[y/N]") || len(s.events) != 0 {
 			t.Errorf("%s: %v\n%q\n%s", args[0], err, s.events, s.said())
 		}
 	}

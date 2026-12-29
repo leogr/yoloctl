@@ -22,9 +22,9 @@ import (
 // read error) the given value.
 func stubDefaultImage(t *testing.T, path string, err error) {
 	t.Helper()
-	old := defaultInstallImage
-	t.Cleanup(func() { defaultInstallImage = old })
-	defaultInstallImage = func() (string, error) { return path, err }
+	old := spaceImages.PublishedImage
+	t.Cleanup(func() { spaceImages.PublishedImage = old })
+	spaceImages.PublishedImage = func() (string, error) { return path, err }
 }
 
 // limaStackFixture writes this build's template pins and the space's

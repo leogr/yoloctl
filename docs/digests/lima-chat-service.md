@@ -1,6 +1,7 @@
 # Lima chat service profile
 
 Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes. Service-only routing re-read at `017926b0a` and accompanying changes.
+Upgrade comparison checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 [FACT] A fresh Lima VM declares this build's AIRC provisioning revision in
 its template. On the host, creation and replacement first verify the native
@@ -69,7 +70,8 @@ such as a pending profile for an older pin, has the same remedy. `space logs
 
 1. <a id="source-1"></a> [Host media and delivery](../../internal/lima/chat_profile.go#L26) — `PrepareChatMedia`, `ProvisionChat` and `cachedChatArchive`, called by VM creation and controller deployment.
 2. <a id="source-2"></a> [Guest profile](../../internal/vmguest/chat_lima_profile_linux.go#L57) — `LimaChatProvisionState`, `limaChatServiceAvailable`, `InstallLimaChatProfile`.
-3. <a id="source-3"></a> [Upgrade comparison](../../cmd/yoloctl/space_upgrade_vm.go#L41) — `readSpaceVMReplacement`; the pre-teardown media check is in `hostControllerLifecycle`.
+3. <a id="source-3"></a> [Upgrade comparison](../../internal/vm/image_comparison.go#L68-L101) — `UpgradeDifference` checks `CheckChatVMProfile` after comparing pins.
+   [The command](../../cmd/yoloctl/space_upgrade_vm.go#L54-L65) uses `compareSpaceVM`. The pre-teardown media check is in `hostControllerLifecycle`.
 4. <a id="source-4"></a> [Room routing](../../cmd/yoloctl/chat_service.go#L60) — `selectChatRoomBackend`; `chatServiceMissingMedia` in internal/vmservice/chat.go; `ImportedChatRoom` in internal/controller/chat.go; `inspectRetainedChatWriter` and its `limaChatProvisionState` seam in cmd/yoloctl/space_upgrade_chat_inventory.go.
 5. <a id="source-5"></a> [Systemd and admission](../../internal/vmguest/chat_lima_linux.go#L50) — `LimaChatUnit`, `LimaChatServer`, `LimaChatClient` and `quiesceLimaChat`.
 6. <a id="source-6"></a> [Verified VM entry](../../cmd/yoloctl/chat_lima_linux.go#L19) — `runLimaChatInfrastructure`.

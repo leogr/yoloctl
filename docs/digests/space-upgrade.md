@@ -7,7 +7,7 @@ Grouped recreation consent verified at `f6875dff5535607cef2c90008104a62fed9d493f
 Changed-declaration remedy verified at `63b6cc1b` and accompanying changes.
 Host replacement review verified on `e1b039dc` and accompanying changes.
 Compatibility-repair upload sentence verified on `821761474` and accompanying changes.
-Chat retirement proof checked on `ff9a68e0` and accompanying changes.
+Image comparison, replacement completion and chat retirement checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 Detached startup during chat data replacement checked on `e8d8ec2b74f57cc36d2b076a5fd7f7a36b24e2e7` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 The chat move on both adapters and the reserved server name's row verified at `017926b0a` and accompanying changes.
@@ -41,8 +41,8 @@ old places, for the chat check: its controller and containers need them there. A
 unfinished VM image update is named first, as for every command. [59](#source-59)
 
 [FACT] After the VM compatibility check and before the controller update,
-upgrade compares the VM with this build using install advice's read-only
-selections. A Firecracker VM matches when its recorded image is this build's
+upgrade and install advice use the same read-only comparison of images
+and container-stack pins. Upgrade also checks the Lima chat profile. A Firecracker VM matches when its recorded image is this build's
 published default image. A Lima VM matches when its effective container-stack
 archives and declared chat profile match this build's template pins. Upgrade
 reports unproved archives and other Lima template differences as not detectable. It
@@ -353,7 +353,7 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 
 ## Sources
 
-1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L79) — `hostControllerLifecycle`.
+1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L78) — `hostControllerLifecycle`.
 2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L236) — `readSpaceUpgradePlan`, `classifySpaceUpgradeBox` (declaration match checked before classifying drift), `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`. Tests in `space_upgrade_test.go` include `TestSpaceUpgradeGroupedRecreationConsent` and `TestSpaceUpgradeSkipsChatHandledBoxes`.
 3. <a id="source-3"></a> [session_remedy.go](../../cmd/yoloctl/session_remedy.go#L167) — `collectBoxDriftView`.
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L96) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
@@ -361,7 +361,8 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L109) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
 7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L3383-L3389) — the stopped recreate returns before the session tail. `recreateAgentbox` records the create-only intent and skips detached session preparation (L3429–3437, L3484–3488, L3504–3506).
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L131) — `Recreate`.
-9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L46-L177) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
+9. <a id="source-9"></a> [Upgrade offer](../../cmd/yoloctl/space_upgrade_vm.go#L46-L170) — `compareSpaceVM`, `offerSpaceUpgradeVMRecreate` and `confirmSpaceUpgradeVM`.
+   [UpgradeDifference](../../internal/vm/image_comparison.go#L68-L182) uses `firecrackerImageState` and `readLimaStackState`. See `hostControllerLifecycle` in controller_lifecycle.go and `runSpaceUpgrade` in space_upgrade.go.
 10. <a id="source-10"></a> [space_upgrade_vm_test.go](../../cmd/yoloctl/space_upgrade_vm_test.go#L1) — Firecracker/Lima selection cases, consent matrix, exit status, and the order before the controller update.
 11. <a id="source-11"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L55-L101) — `readUpgradeTarget` binds the helper check and runtime revision to the inspected container.
 12. <a id="source-12"></a> [openshell_native_linux.go](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason` checks the inspected release and compares it with the saved choice.
@@ -375,11 +376,11 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
     [`migrateOneChatDataBox`](../../cmd/yoloctl/controller_chat_data_upgrade.go#L258-L344) shares the expected run from allocation through the session start. `TestChatDataUpgradeStartsOnlyTheReplacementSession` covers running agents and workloads, ended workloads (refused when they end after consent), stopped and absent targets and a stop before startup.
 20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L18).
 21. <a id="source-21"></a> [VM-local retirement records](../../internal/managedchat/upgrade_retirement.go#L13). `forgetChatRetirementBeforeCreation` clears them at container create dispatch in internal/agentbox/live.go and openshell_create_linux.go.
-22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L125-L136). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.
+22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L102-L113). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.
 23. <a id="source-23"></a> [Chat service readiness](../../cmd/yoloctl/space_chat_data_upgrade.go#L448-L501) — `applySpaceChatDataUpgrade` and `TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant`.
 24. <a id="source-24"></a> [Runtime recreation advice](../../cmd/yoloctl/session_remedy.go#L193-L272) — `collectBoxDriftView` carries a verified older runtime record into the existing recreate action.
 25. <a id="source-25"></a> [Retained boot](../../cmd/yoloctl/space_upgrade_retained.go#L50-L162) — `prepareRetainedUpgradeVM`, `deployRetainedUpgradeController`; `retainedCompanionDiffers` with `TestSpaceUpgradeNamesTheWayOutOfAnEarlierInterruption`.
-26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L185-L208) — `hostControllerLifecycle`. Its Lima chat retirement refusal at L322–337 calls `limaChatRetirementError` (`cmd/yoloctl/chat_lima_replacement.go:L66-L72`), covered by `TestLimaChatRetirementRemedy`. The failed replacement at L357–359 calls `vmReplacementError` (`cmd/yoloctl/space_vm_compatibility.go`), covered by `TestAFailedVMReplacementNamesCommandsThatWork`.
+26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L185-L208) — `hostControllerLifecycle`. Its Lima chat retirement refusal at L322–337 calls `limaChatRetirementError` (`cmd/yoloctl/chat_lima_replacement.go:L66-L72`), covered by `TestLimaChatRetirementRemedy`. The failed replacement at L356–358 calls `vmReplacementError` (`cmd/yoloctl/space_vm_compatibility.go`), covered by `TestAFailedVMReplacementNamesCommandsThatWork`.
 27. <a id="source-27"></a> [Deferred outcome](../../cmd/yoloctl/cli_logging.go#L141-L170) — `cliOperation`.
 28. <a id="source-28"></a> [Diagnostic rule](../../cmd/yoloctl/controller_lima_stderr.go#L43-L50) — `withSpaceUpgradeDiagnostics`.
 29. <a id="source-29"></a> [Lima pipe](../../internal/lima/stderr.go#L129-L163) — `AttachFilteredStderrContext`, `AttachDiagnosticStderr`.
@@ -417,5 +418,6 @@ drops off, and one moved earlier is never noted again. [23](#source-23) [60](#so
 56. <a id="source-56"></a> [Custom file check](../../cmd/yoloctl/space_upgrade_declarations.go#L93-L154) — `checkUpgradeCatalogs`, `loadUpgradeFeatures` and `upgradeFileRepair`, called first by the host upgrade in `cmd/yoloctl/controller_lifecycle.go:L117`. See `TestSpaceUpgradeRefusesUnusableCustomFilesFirst` and `TestSpaceUpgradeNamesCustomAgentsLast`.
 57. <a id="source-57"></a> [Agents not started](../../cmd/yoloctl/controller_chat_data_upgrade.go#L70-L214) — `runChatDataUpgradeLocked` and `migrateChatData` collect them; `runSpaceUpgrade` lists them. See `TestChatDataUpgradeContinuesAfterOneAgentCannotStart` and `TestSpaceUpgradeListsMigratedAgentThatDidNotStart`.
 58. <a id="source-58"></a> [Member block and maintenance advice](../../cmd/yoloctl/space_upgrade_member_block.go#L20-L100) — `findUpgradeMemberBlock`, `selectedProgram`, `memberBlockError` and `maintenanceAdvice`, used by `readRetainedChatInventory` and `retainedChatReadError`; the controller's words are `InMaintenance` in internal/controller/older_drain.go. See `TestSpaceUpgradeMemberBlockNamesTheBuildOfTheSpace`, `TestSpaceUpgradeMemberBlockRevokesTheMemberItNames`, `TestSpaceUpgradeSaysTheMemberBlockOfTheVM`, `TestSpaceUpgradeNamesTheWayOutOfMaintenance` and `TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval`. Verified on `4870cc3db` and accompanying changes.
-59. <a id="source-59"></a> [Shares at old places](../../cmd/yoloctl/space_vm_compatibility.go#L36-L61) — `sharesAtOldPlaces`, `renewVMAtOldPlaces`, `offerSpaceVMRecreate`; `InstanceMounts` in internal/vm/vm.go; `prepareRetainedUpgradeVMFor` in space_upgrade_retained.go. Tests in space_old_places_test.go.
+59. <a id="source-59"></a> [Shares at old places](../../cmd/yoloctl/space_vm_compatibility.go#L31-L138) — `renewVMAtOldPlaces` and `offerSpaceVMRecreate`.
+    [SharesAtOldPlaces](../../internal/vm/compatibility.go#L21-L28) reads `InstanceMounts` in internal/vm/vm.go. See `prepareRetainedUpgradeVMFor` in space_upgrade_retained.go and tests in space_old_places_test.go.
 60. <a id="source-60"></a> [Invitations of moved boxes](../../cmd/yoloctl/chat_import_invites.go#L36-L93) — `noteMovedInvite`, called by `migrateOneChatDataBox`, and `inviteMovedMembers`, called at the end of `chat.ensure`. See `TestMovedBoxesAreInvitedOnce`, `TestMovedBoxesThatCannotBeInvitedDropOff`, `TestInvitationWaitsForAnUnreadableBox`, `TestInvitationTakesOneReadingOfTheBoxes`, `TestChatEnsureInvitesImportedBoxesLast` and `TestChatDataUpgradeStartsOnlyTheReplacementSession`. Verified on `7b500c775e5b` and accompanying changes.

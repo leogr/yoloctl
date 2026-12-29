@@ -2,6 +2,7 @@
 
 Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Later-release warning verified at `baccd31f` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes. Helper build roots verified at `98fd14d8` with accompanying changes. Reproducibility proof, gate and CI citations verified at `9817080f121bde8e0154e9e8ca6f0e1c5a0f2de8` and accompanying changes.
 Stable text declaration upgrade and final stops verified on `df91933d70c1c43e769e7f112271a3415307ebf3` and the accompanying foundation and upgrade changes.
+Read-only VM comparisons checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 [FACT] Coordinated builds stamp hosts and Linux companions with one version and
 random bundle. Only strict `vMAJOR.MINOR.PATCH[-PRERELEASE]` selects release;
@@ -184,7 +185,8 @@ ends the remaining advice walk. [9](#source-9)
    [publication regressions](../../internal/installer/engine_test.go#L96-L446), `TestPublishNoticesOverLegacySelection` and fault/concurrency tests;
    `TestLockRetriesOnlySpuriousENOENT` in lock_retry_test.go;
    [overlap regressions](../../internal/installer/paths_test.go#L1-L193).
-9. <a id="source-9"></a> [Space advice](../../cmd/yoloctl/install_migration.go#L1-L341), `installSpaceAdvice`, `printSpaceAdvice`, `installLimaAdvice`, `firecrackerImageState`, `readLimaStackState` (shared with `space upgrade`);
+9. <a id="source-9"></a> [Space advice](../../cmd/yoloctl/install_migration.go#L48-L189), `installSpaceAdvice`, `printSpaceAdvice` and `installImageAdvice`.
+   [Image comparisons](../../internal/vm/image_comparison.go#L18-L211), `InstallPrerequisite`, `InstallDifference`, `firecrackerImageState` and `readLimaStackState`. The last two also serve `space upgrade`. See [recreate arguments](../../internal/vm/compatibility.go#L12-L19) and the [read-only inventory test](../../cmd/yoloctl/install_test.go#L89-L193).
    [inventory](../../cmd/yoloctl/install_inventory.go#L1-L45), `consentSnapshot`, `readInstallConsent`;
    [default metadata](../../internal/firecracker/recipe_linux.go#L61-L89), `ReadDefaultImage`.
 10. <a id="source-10"></a> [Install shell setup](install-shell-setup.md).

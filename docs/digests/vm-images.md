@@ -6,6 +6,7 @@ Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes. Make anchor
 Guest kernel and container stack verified on `fcd4a112bc26c8316d9ecf9c0e216a5fee9c0f22`
 and accompanying changes. Init dependency boundary verified on `9932541254f4cde3b3e82b0d5537f28cba179ce7`
 and accompanying changes.
+Image inspection, replacement and compatibility checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 [FACT] Firecracker create/import and explicit image updates resolve immutable
 media under config-root `vm-images/firecracker`. Automatic selection hashes the
@@ -79,14 +80,15 @@ before teardown; mismatched bytes are rejected. [6](#source-6) [8](#source-8)
 `space recreate --update-vm-image` selects this build's image and controller;
 `--vm-image DIR` explicitly replaces them using verified media. Both discard the
 disposable VM runtime, retaining the existing native disk/UUID and declarations;
-boxes need explicit starts. Verification precedes old-VM teardown. Every
-recreation that deletes a VM, plain ones too, first
+boxes need explicit starts. `InspectImageUpdate` selects the source without
+installing it. `Prepare` verifies it before teardown and refuses a different
+target on retry. Every recreation that deletes a VM, plain ones too, first
 [looks at the shared folders](folder-mounts.md) and asks about missing ones. On
 Firecracker it then opens each as the new VM's helper will. If a folder stays
 missing or can't be opened, the command ends and the old VM stays. A host-locked,
 fsynced bootstrap checkpoint records previous/target image, build and phase.
-`prepared` retries termination-proof deletion; `selected` resumes boot/deployment
-without deleting its replacement VM. [8](#source-8) [9](#source-9)
+`prepared` retries termination-proof deletion. A `selected` retry skips the
+pre-removal folder check and deletion. Boot still checks the folders. [8](#source-8) [9](#source-9)
 
 [FACT] A pending update blocks ordinary host controller commands, mount changes
 and ordinary starts. Retry `space recreate --update-vm-image` with the same build.
@@ -99,7 +101,8 @@ deployment recovery; an active or unproven controller requires a successful
 drain. [8](#source-8) [9](#source-9) [10](#source-10) [16](#source-16)
 
 [FACT] Tests cover changed recipes, cache reuse, cancellation, unsafe archives,
-preparation failures, checkpoint publication failures and retry/recovery ordering.
+preparation failures, checkpoint publication failures, selected image identity,
+share inspection and retry ordering.
 The live lifecycle smoke adds an invalid-image preflight, image replacement and
 native-byte/UUID retention. It selects this build's recipe (preparing it if absent)
 unless `SMOKE_UPDATE_VM_IMAGE` supplies an explicit compatible bundle. Injected failures
@@ -188,11 +191,13 @@ When SSH can't reach a Lima VM (exit 255), the error names `space stop` and
 5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L666) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L32) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
-8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L21) — `recreateSpaceImage`, `replaceSpaceImage`.
+8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L16-L128) — `recreateSpaceImage`, `replaceSpaceImage` and `requireReplacementMounts`.
+   [Image and share checks](../../internal/vm/image.go#L18-L99) — `CheckImageUpdate`, `InspectImageUpdate`, `ImageChange.Prepare` and `CheckBootFolders`. [Boot](../../cmd/yoloctl/controller_deploy.go#L441-L452) rechecks shared folders in `bootConfiguredVM`.
 9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L30) — flags, host lock, dispatch.
 10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.
 11. <a id="source-11"></a> [Installer tests](../../internal/firecracker/images_linux_test.go#L44) — lazy install, failure/retry, cancellation, restored-file verification, identity, archives.
-12. <a id="source-12"></a> [Update tests](../../cmd/yoloctl/space_image_update_test.go#L47) — publication/teardown/boot boundaries, recovery and admission.
+12. <a id="source-12"></a> [Update tests](../../cmd/yoloctl/space_image_update_test.go#L47-L260) — publication, teardown, recovery and selected image identity.
+    [Inspection test](../../cmd/yoloctl/space_image_inspect_test.go#L18-L87) — `TestInspectImageAndBootFolders`.
 13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L114) — rejected image, replacement and retained native bytes.
 14. <a id="source-14"></a> [Packaging](../../scripts/vm/firecracker/package.py#L1) — `package`.
 15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L152) — host, Linux companions, init hash linkage and cgo settings.
@@ -208,7 +213,8 @@ When SSH can't reach a Lima VM (exit 255), the error names `space stop` and
 25. <a id="source-25"></a> [Grow capability](../../internal/firecracker/config.go#L28-L43) — `Image.DataDiskGrow`, `DataDiskGrowVersion`; `verifyRuntime` in assemble_linux.go; `imageRecipeVersion` in recipe_linux.go.
 26. <a id="source-26"></a> [Retired inputs](../../internal/firecracker/recipe_linux.go#L21) — `imageRecipeVersion`, 4 from this change and 5 since the Python cut; retired paths in assemble_linux.go; `assets/vm/firecracker/pins.json` without `openshell.tgz`; Lima template without the download/Rego sections (retirement tree `3cc5e841`).
 27. <a id="source-27"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `checkSpaceOpenShellImage` in `space_openshell_image.go`, called from `controller_deploy.go` (sol2 space-old-image-refusal tree `f9260ea0`).
-28. <a id="source-28"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `space_vm_compatibility.go`, `internal/lima/openshell_compatibility.go`, Lima template marker (sol lima-vm-preflight tree `84a754b7`; nftables package and marker v2 from lima-nft-package tree `f018d8b8`).
+28. <a id="source-28"></a> [Compatibility](../../cmd/yoloctl/space_vm_compatibility.go#L21-L138) — `checkRunningSpaceVMCompatibility` and `offerSpaceVMRecreate`.
+    [RecreateArgs and CheckCommandImage](../../internal/vm/compatibility.go#L12-L46) select the image flag and gate the guest check. [TestCheckCommandImage](../../internal/vm/compatibility_test.go#L12-L40) records lookup and check order. [Lima provisioning](../../internal/lima/openshell_compatibility.go#L31-L63) checks the template marker.
 29. <a id="source-29"></a> [Init link](../../Makefile#L148-L153) — `build-vm-init` with `-buildid=`; `TestBoxOnlyAssetEditKeepsVMImageIdentity` in `internal/firecracker/init_identity_linux_test.go`.
 30. <a id="source-30"></a> [Lima hostname provisioning](../../assets/lima/yoloctl.yaml.tmpl#L49-L74) — `add_local_hostname`.
 31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L170-L201) — `SetInstanceMounts` preserves provisioning.

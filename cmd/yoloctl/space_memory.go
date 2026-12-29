@@ -7,7 +7,6 @@ import (
 
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/resources"
-	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
@@ -53,28 +52,9 @@ func selectAutomaticSpaceMemory(host resources.HostMemory, reserved uint64) (str
 }
 
 func liveSpaceMemory(ctx context.Context) (uint64, error) {
-	names, err := spaceconfig.List()
+	rows, err := vmhost.DeclaredInstances(ctx)
 	if err != nil {
 		return 0, err
-	}
-	// Consult each represented adapter once. A Firecracker-only installation
-	// must not need limactl just to choose a new VM's memory.
-	seen := map[string]bool{}
-	var rows []vmapi.Instance
-	for _, name := range names {
-		driver, err := vmhost.ForSpace(name)
-		if err != nil {
-			return 0, err
-		}
-		if seen[driver.Kind()] {
-			continue
-		}
-		seen[driver.Kind()] = true
-		instances, err := driver.List(ctx)
-		if err != nil {
-			return 0, err
-		}
-		rows = append(rows, instances...)
 	}
 	return allocatedVMMemory(rows)
 }

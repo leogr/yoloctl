@@ -1,9 +1,9 @@
 //go:build !linux || !amd64
 
-package main
+package vm
 
 import "errors"
 
-func installDefaultImageReadOnly() (string, error) {
+func readDefaultImage() (string, error) {
 	return "", errors.New("the Firecracker backend is unavailable in this host build")
 }

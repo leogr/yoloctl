@@ -206,6 +206,59 @@ func TestVMImageUpdateRequiresExplicitMatchingRecovery(t *testing.T) {
 	}
 }
 
+func TestVMImageUpdateSelectedRetryRefusesChangedImageIdentity(t *testing.T) {
+	boot := imageUpdateFixture(t)
+	previous := boot.VM.Image
+	target := filepath.Join(t.TempDir(), "selected")
+	boot.VM.Image = target
+	boot.ImageUpdate = &spaceconfig.VMImageUpdate{Previous: previous, Target: target, Bundle: boot.Bundle, Phase: "selected"}
+	if err := boot.Save(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := readSpaceResourceSnapshot(boot.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var resolved []string
+	changed := filepath.Join(t.TempDir(), "different")
+	op := imageUpdateOps{
+		resolve: func(_ context.Context, backend, source string) (string, error) {
+			if backend != boot.VM.Backend {
+				t.Fatalf("resolved for %q, want %q", backend, boot.VM.Backend)
+			}
+			resolved = append(resolved, source)
+			return changed, nil
+		},
+		remove: func(context.Context, string, io.Writer) error {
+			t.Fatal("retry removed the selected VM")
+			return nil
+		},
+		start: func(context.Context, *spaceconfig.Bootstrap, io.Writer) error {
+			t.Fatal("retry started the changed image")
+			return nil
+		},
+		save: func(*spaceconfig.Bootstrap) error {
+			t.Fatal("retry rewrote the selected checkpoint")
+			return nil
+		},
+	}
+	if err := replaceSpaceImage(t.Context(), boot, "", false, boot.Bundle, io.Discard, op); err == nil ||
+		!strings.Contains(err.Error(), "pending VM image identity changed") {
+		t.Fatalf("unexpected recovery result: %v", err)
+	}
+	if len(resolved) != 1 || resolved[0] != target {
+		t.Fatalf("resolved %v, want only %q", resolved, target)
+	}
+	after, err := readSpaceResourceSnapshot(boot.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before.data, after.data) {
+		t.Fatal("selected checkpoint changed on disk")
+	}
+}
+
 func TestControllerDeploymentRequiresDrainOrProvenInactiveService(t *testing.T) {
 	for _, tc := range []struct {
 		name, state  string

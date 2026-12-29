@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -511,6 +512,54 @@ func TestSpaceResourceCommandsAreHostOnlyAndComplete(t *testing.T) {
 	for _, verb := range []string{"set", "edit"} {
 		if err := resourceCommand(t, "space", verb, "dev"); err == nil || !strings.Contains(err.Error(), "operator") {
 			t.Fatalf("operator could run space %s: %v", verb, err)
+		}
+	}
+}
+
+func TestInspectSpaceResourcesLeavesTheStoppedSpaceUntouched(t *testing.T) {
+	boot, applied := resourceSpaceFixture(t)
+	before, err := readSpaceResourceSnapshot(boot.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	lookupResourceSpace = func(context.Context, string) (vmapi.Instance, bool, error) {
+		calls = append(calls, "lookup")
+		return vmapi.Instance{Name: boot.Name, Status: "Stopped"}, true, nil
+	}
+	old := measureSpaceBacking
+	t.Cleanup(func() { measureSpaceBacking = old })
+	measureSpaceBacking = func(string, string) (uint64, string, error) {
+		calls = append(calls, "disk")
+		return 100 * spaceconfig.GiB, "/host", nil
+	}
+	selectResourceMemory = func(context.Context, string, io.Writer) (string, error) {
+		calls = append(calls, "memory")
+		return "8GiB", nil
+	}
+	for _, cpus := range []int{8, 0} {
+		calls = nil
+		if err := requireResourceSpaceStopped(t.Context(), boot); err != nil {
+			t.Fatal(err)
+		}
+		doc := spaceResourceDocument{CPUs: cpus, Memory: "auto", Disk: "80GiB", NestedVirtualization: "off"}
+		next, err := inspectSpaceResources(t.Context(), boot, doc, io.Discard)
+		if cpus == 0 {
+			if !IsUserError(err) || err.Error() != "lima requires at least one CPU" {
+				t.Fatalf("refusal: %v", err)
+			}
+		} else if err != nil || next.CPUs != cpus || next.Memory != "8GiB" || next.Disk != "80GiB" || next.NestedVirtualization != "off" {
+			t.Fatalf("proposal: %+v, %v", next, err)
+		}
+		after, err := readSpaceResourceSnapshot(boot.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(calls, []string{"lookup", "disk", "memory"}) || len(*applied) != 0 {
+			t.Fatalf("observations %v, applied %v", calls, *applied)
+		}
+		if boot.VM != before.boot.VM || !os.SameFile(before.info, after.info) || !bytes.Equal(before.data, after.data) {
+			t.Fatal("inspection changed the bootstrap")
 		}
 	}
 }

@@ -27,7 +27,9 @@ given and only grows offline [15](#source-15). [7](#source-7) [13](#source-13) [
 [FACT] Host `space set` and `space edit` change only a verified stopped space's
 VM RAM/CPU settings, its saved system disk size and its data disk size; `space
 set` also takes `--nested-virtualization` and the image layer compression. Memory can be explicitly sized or recomputed with `auto`;
-CPU changes are explicit counts. Changes retain the VM/data/container disks and identities,
+CPU changes are explicit counts. The VM adapter checks proposed boot settings
+before the host saves them. The host then applies CPU and RAM to the stopped
+VM, when present. [7](#source-7) Changes retain the VM/data/container disks and identities,
 take effect at the next explicit start and do not restart workloads. The disk
 size only grows and applies at the next `space recreate`, which replaces the
 system disk anyway [14](#source-14). The data disk only grows, finishing at the

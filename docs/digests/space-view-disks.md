@@ -85,7 +85,7 @@ hover and popups with fixtures. No live VM measurement is established by them.
 7. <a id="source-7"></a> [disks.go](../../internal/tui/spaceview/disks.go#L169-L231) — `diskAlerts`, `diskEvents`; title slot in `layout.go` at L257-L272.
 8. <a id="source-8"></a> [data.go](../../internal/tui/spaceview/data.go#L169) — disk events per sample.
 9. <a id="source-9"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L152) — `space.storage` entry; view in `controller_views.go` at L324–L332.
-10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L401) — `newSpaceStorageCmd`; registered in `controller_lifecycle.go` at L50.
+10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L401) — `newSpaceStorageCmd`; registered in `controller_lifecycle.go` at L49.
 11. <a id="source-11"></a> [collectSpaceStorage](../../cmd/yoloctl/space_storage.go#L150) — measurement budget and partial results.
 12. <a id="source-12"></a> [storage.go](../../internal/container/storage.go#L200-L312) — keyed/global snapshot measurements and strict parsers.
 13. <a id="source-13"></a> [storage_usage_linux.go](../../cmd/yoloctl/storage_usage_linux.go#L16-L89) — `diskUsage` allocated-byte walk using mount IDs.

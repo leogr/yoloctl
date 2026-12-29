@@ -69,7 +69,7 @@ func TestInstallerLimaAdviceRequiresProvedEffectivePins(t *testing.T) {
 					}
 				}
 			}
-			command, note := installLimaAdvice(boot.Name)
+			command, note := installImageAdvice(boot)
 			if scenario == "different" || scenario == "missing" {
 				if command == nil || command.Label != "optional" || command.Args[1] != "recreate" || !strings.Contains(command.Note, "starts the VM") {
 					t.Fatal(command, note)

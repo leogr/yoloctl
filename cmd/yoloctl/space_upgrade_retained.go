@@ -28,7 +28,7 @@ func isSpaceUpgrade(ctx context.Context) bool {
 
 func validateUpgradeVMSelection(offered, current *spaceconfig.Bootstrap) error {
 	if current.ImageUpdate != nil {
-		return pendingImageUpdate(current)
+		return vmhost.PendingImageUpdate(current)
 	}
 	if !sameUpgradeVMSelection(offered, current) {
 		return fmt.Errorf("the selected VM or controller changed during consent. Run yoloctl space upgrade %s again", current.Name)
@@ -264,7 +264,7 @@ func observeSpaceUpgradeFailure(ctx context.Context, boot *spaceconfig.Bootstrap
 		return err
 	}
 	if current.ImageUpdate != nil {
-		return &upgradeConnectionAdvice{advice: pendingImageUpdate(current).Error(), cause: err}
+		return &upgradeConnectionAdvice{advice: vmhost.PendingImageUpdate(current).Error(), cause: err}
 	}
 	if !sameUpgradeVMSelection(boot, current) {
 		return err

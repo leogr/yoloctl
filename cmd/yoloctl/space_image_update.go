@@ -10,20 +10,12 @@ import (
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
-	"github.com/leogr/yoloctl/internal/vmshare"
 	"github.com/spf13/cobra"
 )
 
-func pendingImageUpdate(boot *spaceconfig.Bootstrap) error {
-	return fmt.Errorf("space %s has a pending VM image update; resume with space recreate %s --update-vm-image, or recover with --rollback-vm-image (compatible images only)", boot.Name, boot.Name)
-}
-
 func recreateSpaceImage(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
-	if boot.VM.Backend != "firecracker" {
-		return errors.New("VM image update flags apply only to Firecracker spaces")
-	}
-	if boot.Initializing || boot.DiskUUID == "" || boot.Import != nil {
-		return errors.New("finish space initialization/import before updating its VM image")
+	if err := vmhost.CheckImageUpdate(boot); err != nil {
+		return err
 	}
 	if _, err := controllerMounts(boot); err != nil {
 		return err
@@ -68,30 +60,15 @@ type imageUpdateOps struct {
 }
 
 func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source string, rollback bool, bundle string, errw io.Writer, op imageUpdateOps) error {
-	u := boot.ImageUpdate
-	if u != nil && u.Bundle != bundle {
-		return errors.New("pending VM image update belongs to a different yoloctl build; resume with that build")
-	}
-	if rollback && u == nil {
-		return errors.New("no pending VM image update to roll back; use --vm-image for an explicit replacement")
-	}
-	if u != nil && source != "" {
-		return pendingImageUpdate(boot)
-	}
-	if rollback {
-		source = u.Previous
-	} else if u != nil {
-		source = u.Target
-	}
-	// Resolve verifies protocol, manifest and bytes before any VM teardown. An
-	// older image can be selected for recovery only if this build supports it.
-	target, err := op.resolve(ctx, boot.VM.Backend, source)
+	change, err := vmhost.InspectImageUpdate(boot, source, rollback, bundle)
 	if err != nil {
-		return fmt.Errorf("verify replacement VM image (existing VM unchanged): %w", err)
+		return err
 	}
-	if u != nil && !rollback && target != u.Target {
-		return errors.New("pending VM image identity changed; refusing replacement")
+	target, err := change.Prepare(ctx, op.resolve)
+	if err != nil {
+		return err
 	}
+	u := boot.ImageUpdate
 	// A selected retry deletes no VM, and its new one may already run.
 	if u == nil || rollback || u.Phase == "prepared" {
 		if err := requireReplacementMounts(ctx, boot); err != nil {
@@ -124,7 +101,7 @@ func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source 
 	}
 	// A selected checkpoint retries boot/deployment without deleting the new VM.
 	if err := op.start(ctx, boot, errw); err != nil {
-		return fmt.Errorf("replacement failed; accounts/declarations retained; %w: %w", pendingImageUpdate(boot), err)
+		return fmt.Errorf("replacement failed; accounts/declarations retained; %w: %w", vmhost.PendingImageUpdate(boot), err)
 	}
 	boot.ImageUpdate = nil
 	if err := op.save(boot); err != nil {
@@ -147,20 +124,5 @@ func requireReplacementMounts(ctx context.Context, boot *spaceconfig.Bootstrap) 
 	if err != nil {
 		return err
 	}
-	return openBootFolders(boot, mounts)
-}
-
-// openBootFolders opens every folder as the Firecracker VM helper will.
-func openBootFolders(boot *spaceconfig.Bootstrap, mounts []vmhost.Mount) error {
-	if boot.VM.Backend != "firecracker" {
-		return nil
-	}
-	for _, m := range mounts {
-		share, err := vmshare.Open(m.Location, m.Writable)
-		if err != nil {
-			return err
-		}
-		_ = share.Close()
-	}
-	return nil
+	return vmhost.CheckBootFolders(boot.VM.Backend, mounts)
 }

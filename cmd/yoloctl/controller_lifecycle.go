@@ -21,7 +21,6 @@ import (
 	"github.com/leogr/yoloctl/internal/spacelock"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
-	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
 )
 
@@ -289,14 +288,14 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 						return nil
 					}
 					if boot.ImageUpdate != nil {
-						return pendingImageUpdate(boot)
+						return vmhost.PendingImageUpdate(boot)
 					}
 					identity, err := controller.ExecutableIdentity()
 					if err != nil {
 						return err
 					}
-					if identity != boot.Bundle && boot.VM.Backend == "firecracker" {
-						return errors.New("controller build differs; use space start --update-controller before recreating")
+					if err := vmhost.CheckRetainedImage(boot, identity); err != nil {
+						return err
 					}
 					if boot.DiskUUID == "" {
 						return errors.New("initialization incomplete; run space start before recreating")
@@ -434,7 +433,7 @@ func createControllerSpace(cmd *cobra.Command, space string) error {
 		return asUserError(err)
 	}
 	boot.VM.NestedVirtualization, _ = cmd.Flags().GetString("nested-virtualization")
-	if err := validateNestedCreateRequest(boot.VM.NestedVirtualization, boot.VM.Backend, nestedHostFacts()); err != nil {
+	if err := vmhost.ValidateNestedCreateRequest(boot.VM.NestedVirtualization, boot.VM.Backend, nestedHostFacts()); err != nil {
 		return err
 	}
 	boot.VM.Memory, err = selectSpaceMemory(cmd)
@@ -455,7 +454,7 @@ func createControllerSpace(cmd *cobra.Command, space string) error {
 	}
 	// Refuse adapter bounds before image preparation or any disk effect. The
 	// concrete values are saved; later starts never measure the host again.
-	if err := vmapi.ValidateResources(boot.VM.Backend, vmapi.Resources{CPUs: boot.VM.CPUs, Memory: boot.VM.Memory}); err != nil {
+	if err := vmhost.ValidateBootSize(boot.VM); err != nil {
 		return asUserError(err)
 	}
 	boot.VM.Image, _ = cmd.Flags().GetString("vm-image")
