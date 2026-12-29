@@ -897,6 +897,9 @@ func requireBindGrant(spaceName string, spacecfg *spaceconfig.Config, path strin
 // anything is saved, built or stopped, so a refusal costs nothing. Only a
 // preview comes before a new workdir is made.
 func requireBoxFolders(ctx context.Context, cfg *agentboxcfg.Config, spacecfg *spaceconfig.Config) error {
+	// Set and edit keep the saved folder unless the edit names a new one.
+	saved, _ := ctx.Value(teamPreviewSavedWorkdirKey{}).(string)
+	previewNewWorkdir := teamBoxPreview(ctx) && cfg.Workdir.MountSource() != saved
 	for _, hm := range agentboxHostMounts(cfg) {
 		label := bindLabel(cfg, hm.Path)
 		if err := requireBindGrant(cfg.Space, spacecfg, hm.Path, hm.Writable, label); err != nil {
@@ -904,7 +907,7 @@ func requireBoxFolders(ctx context.Context, cfg *agentboxcfg.Config, spacecfg *s
 		}
 		err := container.CheckFolderFn(ctx, spacecfg, hm.Path, label == "workdir")
 		var refused *container.FolderError
-		if label == "workdir" && teamBoxPreview(ctx) && errors.As(err, &refused) && *refused == (container.FolderError{Path: hm.Path}) {
+		if label == "workdir" && previewNewWorkdir && errors.As(err, &refused) && *refused == (container.FolderError{Path: hm.Path}) {
 			continue // the command itself makes it
 		}
 		if err != nil {

@@ -331,6 +331,7 @@ func addTeamMembershipFootprint(ctx context.Context, space, name string, f *foot
 }
 
 type teamRevocationPreviewKey struct{}
+type teamPreviewSavedWorkdirKey struct{}
 
 func prepareTeamBoxChange(ctx context.Context, previous, cfg *agentbox.Config, roleRequested bool) (boxChangePlan, error) {
 	if previous != nil && previous.ID != "" {
@@ -368,6 +369,9 @@ func prepareTeamBoxChange(ctx context.Context, previous, cfg *agentbox.Config, r
 			if err := agentbox.ValidatePlannedChatRevocation(cfg, p.membership.Revoke); err != nil {
 				return p, err
 			}
+		}
+		if teamBoxPreview(ctx) {
+			ctx = context.WithValue(ctx, teamPreviewSavedWorkdirKey{}, previous.Workdir.MountSource())
 		}
 		if _, err := validateAgentboxRuntime(ctx, container.New(cfg.Space), cfg, true); err != nil {
 			return p, err

@@ -667,8 +667,9 @@ func TestAnEditIntoTheTeamMakesItsWorkdirFirst(t *testing.T) {
 		}
 		return nil
 	}
+	gone := filepath.Join(space.DefaultWorkdir, "gone")
 	cfg := &agentbox.Config{Name: "coder", ID: agentbox.NewIdentity(), Space: store.Space, Agent: "claude", Account: "fixture", Image: defaultAgentboxImage, Features: []string{"yolo.chat.skill"},
-		Workdir: agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: space.DefaultWorkdir, Canonical: space.DefaultWorkdir}}
+		Workdir: agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: gone, Canonical: gone}}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -680,17 +681,45 @@ func TestAnEditIntoTheTeamMakesItsWorkdirFirst(t *testing.T) {
 	controllerDocumentFn = func(string, string, string) (editDocument, error) {
 		return editDocument{Revision: "current", Data: before}, nil
 	}
-	edited := *cfg
-	edited.Features = []string{"yolo.chat.skill", "yolo.team"}
-	edited.Workdir.Source, edited.Workdir.Canonical = next, next
-	raw, err := strictyaml.Marshal(&edited)
-	if err != nil {
-		t.Fatal(err)
+	features := []string{"yolo.chat.skill", "yolo.team"}
+	payloadFor := func(t *testing.T, folder string) []byte {
+		t.Helper()
+		edited := *cfg
+		edited.Features = features
+		edited.Workdir.Source, edited.Workdir.Canonical = folder, folder
+		raw, err := strictyaml.Marshal(&edited)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := json.Marshal(editDocument{Revision: "current", Data: raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return payload
 	}
-	payload, err := json.Marshal(editDocument{Revision: "current", Data: raw})
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Run("missing saved workdir before the first room question", func(t *testing.T) {
+		empty, _ := roomRuntimeFixture(t)
+		empty.Space, empty.DiskID = store.Space, store.DiskID
+		saved := nativeChatStoreFn
+		t.Cleanup(func() { nativeChatStoreFn = saved })
+		nativeChatStoreFn = func() (managedchat.Store, error) { return empty, nil }
+
+		ctx := context.WithValue(t.Context(), teamBoxPreviewKey{}, true)
+		want := unavailable(cfg.Name, gone, cfg.Space)
+		err := runSet(ctx, io.Discard, cfg.Space, cfg.Name, setOptions{Features: &features})
+		if err == nil || !IsUserError(err) || err.Error() != want {
+			t.Errorf("set preview = %v, want %q", err, want)
+		}
+		_, err = runControllerDocument(ctx, controller.Request{Method: "box.edit.apply", Space: cfg.Space, Args: []string{cfg.Name}, Payload: payloadFor(t, gone)}, "")
+		if err == nil || !IsUserError(err) || err.Error() != want {
+			t.Errorf("edit preview = %v, want %q", err, want)
+		}
+		if _, err := os.Lstat(gone); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("saved workdir after preview: %v", err)
+		}
+	})
+
+	payload := payloadFor(t, next)
 	stop := errors.New("the edit may begin")
 	for _, preview := range []bool{true, false} {
 		asked = false
