@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -128,34 +129,17 @@ func TestLiveInputRefusalsAreWholeAndSaid(t *testing.T) {
 
 // A refusal is never replaced by a newer screen.
 func TestRefusalSurvivesANewerScreen(t *testing.T) {
-	release := make(chan struct{})
-	var mu sync.Mutex
-	var got []chatui.PeekFrameMsg
-	p := newPeekPump(t.Context(), func(msg tea.Msg) {
-		<-release
-		mu.Lock()
-		got = append(got, msg.(chatui.PeekFrameMsg))
-		mu.Unlock()
-	})
-	p.put(chatui.PeekFrameMsg{Lines: []string{"1"}})
-	time.Sleep(30 * time.Millisecond) // the pump now blocks on "1"
-	p.put(chatui.PeekFrameMsg{InputErr: "refused"})
-	p.put(chatui.PeekFrameMsg{Lines: []string{"2"}})
-	close(release)
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		mu.Lock()
-		n := len(got)
-		mu.Unlock()
-		if n == 3 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
+	got := peekFramesDuringSend(t,
+		chatui.PeekFrameMsg{InputErr: "refused"},
+		chatui.PeekFrameMsg{Lines: []string{"2"}},
+	)
+	want := []chatui.PeekFrameMsg{
+		{Lines: []string{"1"}},
+		{InputErr: "refused"},
+		{Lines: []string{"2"}},
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(got) != 3 || got[1].InputErr != "refused" || got[2].Lines[0] != "2" {
-		t.Fatalf("frames %+v", got)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("frames %+v, want %+v", got, want)
 	}
 }
 

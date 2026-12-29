@@ -16,7 +16,7 @@ import (
 func retainedOperatorListenerFixture(t *testing.T) (string, Endpoint, *retainedOperatorListener) {
 	t.Helper()
 	// Keep the real socket path short, including on supported Unix hosts.
-	root, err := os.MkdirTemp("", "op-listener-")
+	root, err := os.MkdirTemp("/tmp", "op-listener-")
 	if err != nil {
 		t.Fatal(err)
 	}

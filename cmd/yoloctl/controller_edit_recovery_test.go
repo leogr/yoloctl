@@ -78,7 +78,9 @@ func TestControllerEditLocalFailureRecovery(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := writeFailingEditFixture(t, tc.data, tc.editorExit, tc.removeCopy)
 			if tc.missingEditor {
-				t.Setenv("EDITOR", filepath.Join(t.TempDir(), "nonexistent-editor"))
+				// A space in TMPDIR would make a missing absolute path a shell command.
+				t.Chdir(t.TempDir())
+				t.Setenv("EDITOR", "./nonexistent-editor")
 			}
 			cmd := &cobra.Command{}
 			cmd.SetContext(t.Context())

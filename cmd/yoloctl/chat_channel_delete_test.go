@@ -43,11 +43,7 @@ func (f *fakeChatControl) callLog() []string {
 
 func (f *fakeChatControl) serve(t *testing.T, store managedchat.Store) managedchat.Control {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "chat-delete-control-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortSocketDir(t)
 	socket := filepath.Join(dir, "control.sock")
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
 	if err != nil {

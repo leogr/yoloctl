@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -105,8 +106,23 @@ func TestProbeMainSessionAcceptedAndRefused(t *testing.T) {
 	}
 }
 
+func mainSessionSocketDir(t *testing.T) string {
+	t.Helper()
+	// A long TMPDIR plus the test name can exceed the Unix socket path limit.
+	dir, err := os.MkdirTemp("/tmp", "yolo-probe-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	return dir
+}
+
 func TestProbeMainSessionUnreachableIsAnError(t *testing.T) {
-	if _, err := probeMainSessionAt(t.Context(), "coder", filepath.Join(t.TempDir(), "none.sock")); err == nil {
+	if _, err := probeMainSessionAt(t.Context(), "coder", filepath.Join(mainSessionSocketDir(t), "none.sock")); err == nil {
 		t.Fatal("an unreachable endpoint was not an error")
 	}
 }
@@ -147,7 +163,7 @@ func TestProbeMainSessionCurrentEndpoint(t *testing.T) {
 // silentEndpoint accepts connections and never answers.
 func silentEndpoint(t *testing.T) string {
 	t.Helper()
-	socket := filepath.Join(t.TempDir(), "s.sock")
+	socket := filepath.Join(mainSessionSocketDir(t), "s.sock")
 	l, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)

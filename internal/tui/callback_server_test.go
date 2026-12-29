@@ -41,20 +41,30 @@ func (f *fakeCallbackHost) submissions() []string {
 	return append([]string(nil), f.submitted...)
 }
 
+type callbackTestListener struct {
+	net.Listener
+	once   sync.Once
+	closed chan struct{}
+}
+
+func (l *callbackTestListener) Close() error {
+	err := l.Listener.Close()
+	if err == nil {
+		l.once.Do(func() { close(l.closed) })
+	}
+	return err
+}
+
 // startTestCallback binds a free loopback port and serves an AWS-shaped
 // intent on it; launched marks the page as opened.
 func startTestCallback(t *testing.T, launched bool) (*callbackServer, *fakeCallbackHost, string) {
 	t.Helper()
-	probe, err := net.Listen("tcp4", "127.0.0.1:0")
+	listener, err := bindCallback(0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := probe.Addr().(*net.TCPAddr).Port
-	_ = probe.Close()
-	ln, err := bindCallback(port)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ln := &callbackTestListener{Listener: listener, closed: make(chan struct{})}
+	port := ln.Addr().(*net.TCPAddr).Port
 	intent := hostintegration.CallbackIntent{Host: "127.0.0.1", Port: port, Path: "/oauth/callback", State: "s", HasState: true}
 	host := &fakeCallbackHost{replies: make(chan session.CallbackReply, 16)}
 	s := newCallbackServer("0123456789abcdefg", "gh", intent, host, host.replies, ln)
@@ -186,7 +196,11 @@ func TestCallbackServerOutcomes(t *testing.T) {
 		if o := <-s.done; o.kind != "detached" {
 			t.Fatalf("%+v", o)
 		}
-		if _, err := net.Dial("tcp4", "127.0.0.1:"+strconv.Itoa(s.intent.Port)); err == nil {
+		// The outcome is published before Close. A new dial could also
+		// reach a different listener that has reused this port.
+		select {
+		case <-s.ln.(*callbackTestListener).closed:
+		case <-time.After(3 * time.Second):
 			t.Fatal("listener kept after detach")
 		}
 	})

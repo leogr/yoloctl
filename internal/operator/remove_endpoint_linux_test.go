@@ -11,7 +11,20 @@ import (
 
 func endpointCleanupFixture(t *testing.T) (string, Endpoint) {
 	t.Helper()
-	root := t.TempDir()
+	// Keep the initial bind short and on the same filesystem as the registration.
+	base, err := os.MkdirTemp("/tmp", "op-remove-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(base); err != nil {
+			t.Error(err)
+		}
+	})
+	root := filepath.Join(base, "registrations")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	e := Endpoint{Box: "box", Incarnation: strings.Repeat("a", 32)}
 	dir := filepath.Join(root, e.Incarnation)
 	if err := os.Mkdir(dir, 0o755); err != nil {
@@ -23,6 +36,16 @@ func endpointCleanupFixture(t *testing.T) (string, Endpoint) {
 			t.Fatal(err)
 		}
 	}
+	// Explicit roles avoid depending on the executor's umask.
+	for path, mode := range map[string]os.FileMode{
+		root: 0o700, filepath.Join(root, e.Incarnation): 0o755,
+		filepath.Join(root, e.Incarnation, "identity.json"): 0o644,
+		filepath.Join(root, e.Incarnation, "client.json"):   0o644,
+	} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return root, e
 }
 func TestRemoveOwnedEndpointPreservesOtherRegistrations(t *testing.T) {
@@ -31,8 +54,7 @@ func TestRemoveOwnedEndpointPreservesOtherRegistrations(t *testing.T) {
 	if err := os.Mkdir(other, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Short Unix path keeps the project regression portable across fixtures.
-	sock := filepath.Join(t.TempDir(), "s")
+	sock := filepath.Join(root, "s")
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
 	if err != nil {
 		t.Fatal(err)

@@ -16,19 +16,9 @@ import (
 func preparedEndpointFixture(t *testing.T) (string, Endpoint, *PreparedEndpointRemoval) {
 	t.Helper()
 	root, e := endpointCleanupFixture(t)
-	// Explicit roles avoid depending on the executor's umask.
-	for path, mode := range map[string]os.FileMode{
-		root: 0o700, filepath.Join(root, e.Incarnation): 0o755,
-		filepath.Join(root, e.Incarnation, "identity.json"): 0o644,
-		filepath.Join(root, e.Incarnation, "client.json"):   0o644,
-	} {
-		if err := os.Chmod(path, mode); err != nil {
-			t.Fatal(err)
-		}
-	}
 	// The retained directory path may exceed Unix's socket-path limit. Bind at
 	// a short ordinary fixture path, then move the socket into its registration.
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(t.TempDir(), "s"), Net: "unix"})
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(root, "s"), Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}

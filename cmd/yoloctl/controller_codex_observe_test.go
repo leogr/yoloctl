@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -75,27 +76,26 @@ func TestCodexObserveSkipsAnUncertainController(t *testing.T) {
 // The inventory reply never waits for the read: ReadFinished returns at once
 // while a run is in progress.
 func TestCodexObserveNeverBlocksTheRead(t *testing.T) {
-	s := &controller.Server{Receipts: controller.Receipts{Dir: t.TempDir()}}
-	started, release := make(chan struct{}), make(chan struct{})
-	stop := scheduleCodexObserve(t.Context(), s, func(ctx context.Context) error {
-		close(started)
-		select {
-		case <-release:
-		case <-ctx.Done():
-		}
-		return nil
-	}, time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	defer stop()
-	s.ReadFinished("box.inventory")
-	<-started
-	begin := time.Now()
-	for range 100 {
+	synctest.Test(t, func(t *testing.T) {
+		s := &controller.Server{Receipts: controller.Receipts{Dir: t.TempDir()}}
+		started := make(chan struct{})
+		signalStart := sync.OnceFunc(func() { close(started) })
+		stop := scheduleCodexObserve(t.Context(), s, func(ctx context.Context) error {
+			signalStart()
+			<-ctx.Done()
+			return nil
+		}, time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		defer stop()
 		s.ReadFinished("box.inventory")
-	}
-	if elapsed := time.Since(begin); elapsed > 50*time.Millisecond {
-		t.Fatalf("ReadFinished blocked for %v while a run was in progress", elapsed)
-	}
-	close(release)
+		<-started
+		begin := time.Now()
+		for range 100 {
+			s.ReadFinished("box.inventory")
+		}
+		if elapsed := time.Since(begin); elapsed > 50*time.Millisecond {
+			t.Fatalf("ReadFinished blocked for %v while a run was in progress", elapsed)
+		}
+	})
 }
 
 // Targets are the tracked Codex launches whose holder runs with the launch's

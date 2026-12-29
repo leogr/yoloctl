@@ -490,7 +490,8 @@ func TestWorkerPTYResizeAndFinalOutput(t *testing.T) {
 	defer cancel()
 	input, write := io.Pipe()
 	defer func() { _ = input.Close(); _ = write.Close() }()
-	sizes := make(chan Size, 1)
+	sizes := make(chan Size)
+	signals := make(chan int)
 	var out bytes.Buffer
 	ready := make(chan struct{})
 	var once sync.Once
@@ -502,20 +503,29 @@ func TestWorkerPTYResizeAndFinalOutput(t *testing.T) {
 		case <-ctx.Done():
 			return
 		}
-		sizes <- Size{120, 40}
-		// The subsequent input is independent of SIGWINCH delivery. Wait for
-		// the test worker's next read so both paths are exercised separately.
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case sizes <- Size{120, 40}:
+		case <-ctx.Done():
+			return
+		}
+		// The same control loop can receive signal zero only after Setsize
+		// returns. Signal zero delivers no signal to the child.
+		select {
+		case signals <- 0:
+		case <-ctx.Done():
+			return
+		}
 		_, _ = io.WriteString(write, "\n")
 	}()
 	code, err := RunWorker(ctx, Principal{}, Request{Method: "test.pty", Terminal: true, Cols: 80, Rows: 24, Term: "xterm-256color"},
-		Streams{In: input, Out: &out, Err: io.Discard, Resize: sizes, Release: func() error { once.Do(func() { close(ready) }); return nil }})
+		Streams{In: input, Out: &out, Err: io.Discard, Resize: sizes, Signals: signals, Release: func() error { once.Do(func() { close(ready) }); return nil }})
 	cancel()
 	<-done
 	if err != nil || code != 0 {
 		t.Fatalf("PTY worker: %d %v", code, err)
 	}
-	if !strings.Contains(out.String(), "80x24\r\n") || !strings.Contains(out.String(), "120x40\r\n") || !strings.HasSuffix(withoutCoverageWarning(out.String()), strings.Repeat("tail", 16384)) {
+	_, afterInitial, ok := strings.Cut(out.String(), "80x24\r\n")
+	if !ok || !strings.Contains(afterInitial, "120x40\r\n") || !strings.HasSuffix(withoutCoverageWarning(out.String()), strings.Repeat("tail", 16384)) {
 		t.Fatalf("lost PTY geometry or trailing output (%d bytes)", out.Len())
 	}
 }

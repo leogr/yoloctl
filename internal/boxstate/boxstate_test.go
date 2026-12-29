@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -390,38 +391,47 @@ func TestResolveSpaceSummaryOmitsConversationWhenContainerListFails(t *testing.T
 }
 
 func TestOptionalHolderSummaryKeepsResponsivePeer(t *testing.T) {
-	saved := sessionSummaryAllowance
-	sessionSummaryAllowance = 70 * time.Millisecond
-	t.Cleanup(func() { sessionSummaryAllowance = saved })
-	boxes := []Box{
-		{Name: "silent", Session: SessionInfo{State: SessionRunning, Build: SessionBuildUnknown}},
-		{Name: "responding", Session: SessionInfo{State: SessionRunning, Build: SessionBuildUnknown}},
-	}
-	silent := make(chan struct{}, 1)
-	r := Resolver{
-		HolderStats: func(ctx context.Context, name string) (SessionBuild, session.Stats) {
-			if name == "responding" {
-				return SessionBuildCurrent, session.Stats{}
-			}
-			silent <- struct{}{}
-			<-ctx.Done()
-			return SessionBuildUnknown, session.Stats{}
-		},
-	}
-	got, err := r.enrichSessionSummary(t.Context(), slices.Clone(boxes))
-	if err != nil || len(got) != 2 || got[0].Session.Build != SessionBuildUnknown || got[1].Session.Build != SessionBuildCurrent {
-		t.Fatalf("summary = %+v, %v", got, err)
-	}
-	<-silent
+	synctest.Test(t, func(t *testing.T) {
+		boxes := []Box{
+			{Name: "silent", Session: SessionInfo{State: SessionRunning, Build: SessionBuildUnknown}},
+			{Name: "responding", Session: SessionInfo{State: SessionRunning, Build: SessionBuildUnknown}},
+		}
+		silent := make(chan struct{}, 1)
+		r := Resolver{
+			HolderStats: func(ctx context.Context, name string) (SessionBuild, session.Stats) {
+				if name == "responding" {
+					return SessionBuildCurrent, session.Stats{}
+				}
+				silent <- struct{}{}
+				<-ctx.Done()
+				return SessionBuildUnknown, session.Stats{}
+			},
+		}
+		// The optional deadline advances only once the readers have settled.
+		got, err := r.enrichSessionSummary(t.Context(), slices.Clone(boxes))
+		if err != nil || len(got) != 2 || got[0].Session.Build != SessionBuildUnknown || got[1].Session.Build != SessionBuildCurrent {
+			t.Fatalf("summary = %+v, %v", got, err)
+		}
+		select {
+		case <-silent:
+		default:
+			t.Fatal("summary skipped the silent holder")
+		}
 
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { _, err := r.enrichSessionSummary(ctx, slices.Clone(boxes)); done <- err }()
-	<-silent
-	cancel()
-	if err := <-done; !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled summary = %v", err)
-	}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { _, err := r.enrichSessionSummary(ctx, slices.Clone(boxes)); done <- err }()
+		select {
+		case <-silent:
+			cancel()
+		case err := <-done:
+			t.Fatalf("summary ended before cancellation: %v", err)
+		}
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled summary = %v", err)
+		}
+	})
 }
 
 func TestHelperChangeInReadOnlyView(t *testing.T) {

@@ -44,6 +44,13 @@ func TestMain(m *testing.M) {
 		quitViewProgram(os.Args[1])
 		os.Exit(0)
 	}
+	// Keep the caller's space pin out of the private test home. The terminal
+	// fixture passes its own pin to the re-executed view.
+	if os.Getenv(quitViewEnv) == "" {
+		if err := os.Unsetenv("YOLOCTL_SPACE"); err != nil {
+			panic(err)
+		}
+	}
 	// Ordinary tests and their re-exec children use host routing by default.
 	// Tests that exercise operator routing install their own client.
 	loadOperatorClient = func() (*controller.OperatorClient, error) { return nil, nil }

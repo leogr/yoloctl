@@ -8,9 +8,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
-	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -59,40 +60,43 @@ func TestPeekLoopSendsOnlyScreenAndWait(t *testing.T) {
 	}
 }
 
-// At most one frame waits for the view; a newer one replaces it.
-func TestPeekPumpKeepsOnlyTheNewestFrame(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	release := make(chan struct{})
-	var mu sync.Mutex
-	var got []string
-	send := func(msg tea.Msg) {
-		<-release
-		mu.Lock()
-		got = append(got, msg.(chatui.PeekFrameMsg).Lines[0])
-		mu.Unlock()
-	}
-	p := newPeekPump(ctx, send)
-	p.put(chatui.PeekFrameMsg{Lines: []string{"1"}})
-	time.Sleep(50 * time.Millisecond) // the pump now blocks sending "1"
-	for _, s := range []string{"2", "3", "4"} {
-		p.put(chatui.PeekFrameMsg{Lines: []string{s}})
-	}
-	close(release)
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		mu.Lock()
-		n := len(got)
-		mu.Unlock()
-		if n == 2 {
-			break
+// Hold the first send while later frames compete for the pending slot.
+func peekFramesDuringSend(t *testing.T, later ...chatui.PeekFrameMsg) []chatui.PeekFrameMsg {
+	t.Helper()
+	var got []chatui.PeekFrameMsg
+	synctest.Test(t, func(t *testing.T) {
+		started, release := make(chan struct{}), make(chan struct{})
+		p := newPeekPump(t.Context(), func(msg tea.Msg) {
+			got = append(got, msg.(chatui.PeekFrameMsg))
+			if len(got) == 1 {
+				close(started)
+				select {
+				case <-release:
+				case <-t.Context().Done():
+				}
+			}
+		})
+		p.put(chatui.PeekFrameMsg{Lines: []string{"1"}})
+		<-started
+		for _, frame := range later {
+			p.put(frame)
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if strings.Join(got, ",") != "1,4" {
-		t.Fatalf("delivered %v, want 1 then only the newest", got)
+		close(release)
+		synctest.Wait()
+	})
+	return got
+}
+
+// At most one frame waits for the view. A newer one replaces it.
+func TestPeekPumpKeepsOnlyTheNewestFrame(t *testing.T) {
+	got := peekFramesDuringSend(t,
+		chatui.PeekFrameMsg{Lines: []string{"2"}},
+		chatui.PeekFrameMsg{Lines: []string{"3"}},
+		chatui.PeekFrameMsg{Lines: []string{"4"}},
+	)
+	want := []chatui.PeekFrameMsg{{Lines: []string{"1"}}, {Lines: []string{"4"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("delivered %+v, want %+v", got, want)
 	}
 }
 

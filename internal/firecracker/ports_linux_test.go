@@ -223,8 +223,8 @@ func TestForwardRoundTripAndCancellation(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			runtime := t.TempDir()
-			guest, err := net.Listen("unix", filepath.Join(runtime, "vsock"))
+			path := testVSockPath(t)
+			guest, err := net.Listen("unix", path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -296,7 +296,7 @@ func TestForwardRoundTripAndCancellation(t *testing.T) {
 				}
 				done <- nil
 			}()
-			binding, err := exposePort(ctx, runtime, port, portSetupTimeout)
+			binding, err := exposePort(ctx, filepath.Dir(path), port, portSetupTimeout)
 			if err != nil {
 				t.Fatal(err)
 			}

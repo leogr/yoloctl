@@ -462,7 +462,7 @@ func (l *writeGateListener) Accept() (net.Conn, error) {
 }
 func startWriteGatedEndpoint(t *testing.T) (string, *Server, <-chan *writeGateConn) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := endpointTestDir(t)
 	env, err := ChildEnvironment(dir, SandboxUser, os.Getenv("PATH"), "")
 	if err != nil {
 		t.Fatal(err)

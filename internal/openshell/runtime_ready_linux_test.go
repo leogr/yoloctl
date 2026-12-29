@@ -2,6 +2,7 @@ package openshell
 
 import (
 	"crypto/rand"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -10,7 +11,9 @@ import (
 
 func TestRuntimeReadinessDialFallsBackWhenLabelIsOccupied(t *testing.T) {
 	dir := runtimeSocketFixture(t)
-	server, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir.Name(), "server.sock"), Net: "unix"})
+	// Use the open fixture directory so the test name cannot lengthen the address.
+	path := fmt.Sprintf("/proc/self/fd/%d/server.sock", dir.Fd())
+	server, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}

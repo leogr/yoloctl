@@ -210,9 +210,19 @@ func TestQuittingLeavesNoAnswersInTheShell(t *testing.T) {
 	})
 	t.Run("an error before the start", func(t *testing.T) {
 		t.Parallel()
-		s := startStrictTerminal(t, "palette", slowLine, "YOLOCTL_SPACE=no/space")
-		if _, result := s.ends(func() {}); !strings.Contains(result, "YOLOCTL_SPACE") {
-			t.Errorf("ended with %q", result)
+		view, want := "palette", "YOLOCTL_SPACE"
+		// A bound palette uses the operator's space and ignores the pin.
+		// Fail on the child's private configuration in that case.
+		client, err := controller.LoadOperatorClient()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if client != nil {
+			view, want = "palette with bad config", "tui.yaml: yaml:"
+		}
+		s := startStrictTerminal(t, view, slowLine, "YOLOCTL_SPACE=no/space")
+		if _, result := s.ends(func() {}); !strings.Contains(result, want) {
+			t.Errorf("ended with %q, want %q", result, want)
 		}
 		if asked := s.count(); asked > 0 {
 			t.Errorf("%d questions without a view", asked)
@@ -383,7 +393,11 @@ func TestQuitViewProcess(t *testing.T) {
 func openQuitView(ctx context.Context, t *testing.T, view string, reports io.Writer) error {
 	home := t.TempDir()
 	t.Setenv("YOLOCTL_HOME", home)
-	if err := os.WriteFile(filepath.Join(home, "tui.yaml"), []byte("seams:\n  browser: \"off\"\n"), 0o600); err != nil {
+	settings := "seams:\n  browser: \"off\"\n"
+	if view == "palette with bad config" {
+		settings = "seams: [\n"
+	}
+	if err := os.WriteFile(filepath.Join(home, "tui.yaml"), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	command := func(args ...string) error {
@@ -393,7 +407,7 @@ func openQuitView(ctx context.Context, t *testing.T, view string, reports io.Wri
 		return cmd.ExecuteContext(ctx)
 	}
 	switch view {
-	case "palette":
+	case "palette", "palette with bad config":
 		return tui.Run(ctx, nil, nil, nil)
 	case "attach":
 		_, err := tui.RunAttached(ctx, nil, "work", []string{"pane"})

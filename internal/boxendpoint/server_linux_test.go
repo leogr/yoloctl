@@ -27,9 +27,24 @@ import (
 // signalled. Root, sudo, PID-1 reaping and namespace-wide shutdown are left to
 // the disposable runtime smoke.
 
+func endpointTestDir(t *testing.T) string {
+	t.Helper()
+	// A long TMPDIR plus the test name can exceed the Unix socket path limit.
+	dir, err := os.MkdirTemp("/tmp", "yolo-endpoint-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	return dir
+}
+
 func startEndpoint(t *testing.T, mutate func(*Config)) (string, *Server) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := endpointTestDir(t)
 	home := filepath.Join(dir, "home")
 	if err := os.Mkdir(home, 0o700); err != nil {
 		t.Fatal(err)

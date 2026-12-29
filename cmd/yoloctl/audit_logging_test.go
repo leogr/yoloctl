@@ -92,6 +92,7 @@ func TestAuditLogsUseGlobalSettingsButJSONRemainsUnfiltered(t *testing.T) {
 }
 
 func TestAuditLogsDrainPendingRepeatOnRemoteFailure(t *testing.T) {
+	t.Setenv("YOLOCTL_LOG", "info")
 	want := errors.New("read failed")
 	cmd, target, out, _ := auditLogFixture(t, []string{"Notice", "Notice"}, want)
 	if err := streamAuditLogs(cmd, target, audit.Query{}, false, nil); err == nil || !strings.Contains(err.Error(), "incomplete or oversized audit response") {

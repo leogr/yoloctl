@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -21,11 +20,7 @@ import (
 
 func posterControlFixture(t *testing.T, replies ...string) (managedchat.Control, <-chan string, *int) {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "yc-poster-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := shortSocketDir(t)
 	path := filepath.Join(dir, "control.sock")
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {

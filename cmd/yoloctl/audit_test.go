@@ -20,6 +20,7 @@ import (
 )
 
 func TestAuditFollowReportsOnlyInitialAndLossChanges(t *testing.T) {
+	t.Setenv("YOLOCTL_LOG", "info")
 	for _, mode := range []struct{ json, verbose bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
 		jsonOutput, verbose := mode.json, mode.verbose
 		t.Run(fmt.Sprint("json=", jsonOutput, "/verbose=", verbose), func(t *testing.T) {
@@ -257,6 +258,7 @@ func TestAuditRegistrationOnHostAndInContainer(t *testing.T) {
 }
 
 func TestAuditFollowMetadataCounterGrowthIsOneDegradedState(t *testing.T) {
+	t.Setenv("YOLOCTL_LOG", "info")
 	var out, notices bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetContext(t.Context())
@@ -287,6 +289,7 @@ func TestAuditFollowMetadataCounterGrowthIsOneDegradedState(t *testing.T) {
 }
 
 func TestMorningAuditLimitNamesExport(t *testing.T) {
+	t.Setenv("YOLOCTL_LOG", "info")
 	since := time.Date(2026, 12, 22, 8, 0, 0, 0, time.UTC)
 	until := since.Add(9 * time.Hour)
 	for _, tc := range []struct {

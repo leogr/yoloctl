@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"testing"
@@ -27,12 +28,19 @@ func TestCaptureStopsWaitingForInheritedOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = input.Close(); _ = release.Close() }()
-			// The foreground child exits immediately. Its descendant keeps
-			// stderr open until the test closes the inherited private input.
-			cmd := exec.CommandContext(ctx, "sh", "-c", `printf leader >&2; cat <&3 >&2 &`)
-			cmd.ExtraFiles = []*os.File{input}
 			var out bytes.Buffer
-			err = Capture(ctx, cmd, &out, false, test.drain)
+			var capture io.Writer = &out
+			script := `printf leader >&2; `
+			if test.drain > 0 {
+				// Echo each captured byte back on fd 3. Let the shell exit
+				// only after all six bytes have reached out, even on split reads.
+				capture = io.MultiWriter(&out, release)
+				script += `dd bs=1 count=6 <&3 >/dev/null 2>&1 || exit 1; `
+			}
+			// The descendant holds stderr until the test closes release.
+			cmd := exec.CommandContext(ctx, "sh", "-c", script+`cat <&3 >&2 &`)
+			cmd.ExtraFiles = []*os.File{input}
+			err = Capture(ctx, cmd, capture, false, test.drain)
 			if !errors.Is(err, test.want) || out.String() != "leader" {
 				t.Fatalf("output %q, error %v, want %v", out.String(), err, test.want)
 			}

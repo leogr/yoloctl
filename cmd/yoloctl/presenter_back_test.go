@@ -47,9 +47,11 @@ func TestRunCardBackIsReadAtOnce(t *testing.T) {
 	mu.Unlock()
 	o.show(map[string]bool{"review": true}) // the card is back on screen
 	atOnce, _, state := o.lookup("review")
-	deadline := time.Now().Add(2 * time.Second)
-	for count() == before && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	// The read count advances before the observer publishes the new reply.
+	select {
+	case <-redraws:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the returning card did not redraw")
 	}
 	later, _, _ := o.lookup("review")
 	if count() == before || later.Reason != runStopped {

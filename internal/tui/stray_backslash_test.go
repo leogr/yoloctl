@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -128,26 +129,31 @@ func TestHostBackslashNewlineBindingReachesChildLiterally(t *testing.T) {
 // timeout has expired.
 func streamEvents(t *testing.T, chunks ...string) []string {
 	t.Helper()
-	r, w := io.Pipe()
-	reader := uv.NewTerminalReader(r, "xterm-ghostty")
-	ctx, cancel := context.WithCancel(t.Context())
-	events := make(chan uv.Event, 4096)
-	done := make(chan struct{})
-	go func() { _ = reader.StreamEvents(ctx, events); close(done) }()
-	for _, c := range chunks {
-		if _, err := w.Write([]byte(c)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	time.Sleep(3 * uv.DefaultEscTimeout)
-	cancel()
-	_ = w.Close()
-	<-done
-	close(events)
 	var got []string
-	for ev := range events {
-		got = append(got, fmt.Sprintf("%T %#v", ev, ev))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r, w := io.Pipe()
+		reader := uv.NewTerminalReader(r, "xterm-ghostty")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		events := make(chan uv.Event, 4096)
+		done := make(chan struct{})
+		go func() { _ = reader.StreamEvents(ctx, events); close(done) }()
+		for _, c := range chunks {
+			if _, err := w.Write([]byte(c)); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait() // Let the reader process the chunk without expiring ESC.
+		}
+		time.Sleep(3 * uv.DefaultEscTimeout)
+		synctest.Wait()
+		cancel()
+		_ = w.Close()
+		<-done
+		close(events)
+		for ev := range events {
+			got = append(got, fmt.Sprintf("%T %#v", ev, ev))
+		}
+	})
 	return got
 }
 

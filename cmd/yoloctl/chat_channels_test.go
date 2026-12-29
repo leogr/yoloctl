@@ -175,11 +175,7 @@ func TestChatChannelCLIResolvesOneImmutableSnapshot(t *testing.T) {
 func TestChatChannelApplyUsesOneReloadAndExactProcessProof(t *testing.T) {
 	for _, kind := range []string{"success", "lost ack", "replacement ack", "replacement status", "wrong digest"} {
 		t.Run(kind, func(t *testing.T) {
-			dir, err := os.MkdirTemp("", "chat-channel-control-")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			dir := shortSocketDir(t)
 			socket := filepath.Join(dir, "control.sock")
 			listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
 			if err != nil {

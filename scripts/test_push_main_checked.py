@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).with_name('push-main-checked.sh')
 REPO = 'leogr/fixture'
@@ -109,6 +110,10 @@ def git(cwd, *args):
 
 class PushMainCheckedTests(unittest.TestCase):
     def setUp(self):
+        # The tag and the other clones must not inherit the user's signing defaults.
+        config = patch.dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull)
+        config.start()
+        self.addCleanup(config.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -282,12 +287,13 @@ class PushMainCheckedTests(unittest.TestCase):
 
     def test_main_moving_during_the_run_is_refused(self):
         self.commit('change')
-        other = self.state / 'other'
-        hook = (f'git clone -q {self.remote} {other} && cd {other} && git config user.name T && '
+        hook = ('git clone -q "$FAKE_GH_REMOTE" "$FAKE_GH_STATE/other" && '
+                'cd "$FAKE_GH_STATE/other" && git config user.name T && '
                 'git config user.email t@example.invalid && git commit -q --allow-empty -m moved && '
                 'git push -q origin HEAD:main')
         result = self.run_script(FAKE_GH_DURING_WATCH=hook)
         self.assertEqual(result.returncode, 1)
+        self.assertIn('main moved to', result.stderr)
         self.assertIn('This script did not push main', result.stderr)
         self.assertNotEqual(self.remote_ref('refs/heads/main'), git(self.work, 'rev-parse', 'main'))
 
