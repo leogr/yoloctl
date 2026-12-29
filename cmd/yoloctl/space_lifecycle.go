@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"sync"
-	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
@@ -289,32 +288,32 @@ func stopSpaceRuntime(ctx context.Context, space string, notice io.Writer) error
 	if !found || inst.Status == "Stopped" {
 		return nil
 	}
-	graceful, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	boxes, resolveErr := resolveTeardownBoxes(graceful, space)
-	if resolveErr == nil {
-		for _, b := range boxes {
-			if err := stopAgentboxRuntimePartsObserved(graceful, container.New(space), space, b.Name, notice, b.Container != nil && boxstate.ContainerRunning(b.Container.Status), false, b.Container == nil); err != nil && !isContainerGone(err) {
-				cliWarn(logging.Host, "stop box %s: %v", b.Name, err)
+	shutdown := vmhost.Shutdown{
+		Graceful: func(ctx context.Context) error { return vmhost.New().Stop(ctx, space) },
+		Force:    func(ctx context.Context) error { return forceVMStop(ctx, space) },
+		Warn:     warnForcedVMStop,
+	}
+	return shutdown.StopLegacy(ctx, func(graceful context.Context) {
+		boxes, resolveErr := resolveTeardownBoxes(graceful, space)
+		if resolveErr == nil {
+			for _, b := range boxes {
+				if err := stopAgentboxRuntimePartsObserved(graceful, container.New(space), space, b.Name, notice, b.Container != nil && boxstate.ContainerRunning(b.Container.Status), false, b.Container == nil); err != nil && !isContainerGone(err) {
+					cliWarn(logging.Host, "stop box %s: %v", b.Name, err)
+				}
+			}
+		} else {
+			cliWarn(logging.Host, "guest cleanup unavailable: %v", resolveErr)
+		}
+		if resolveErr == nil {
+			if err := lifecycleReapOrphanedNetns(graceful, space, notice); err != nil {
+				cliWarn(logging.Host, "leaked netns cleanup: %v", err)
 			}
 		}
-	} else {
-		cliWarn(logging.Host, "guest cleanup unavailable: %v", resolveErr)
-	}
-	if resolveErr == nil {
-		if err := lifecycleReapOrphanedNetns(graceful, space, notice); err != nil {
-			cliWarn(logging.Host, "leaked netns cleanup: %v", err)
-		}
-	}
-	err = vmhost.New().Stop(graceful, space)
-	cancel()
-	if err == nil {
-		return nil
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
+	})
+}
+
+func warnForcedVMStop() {
 	cliWarn(logging.Host, "graceful shutdown failed; forcing VM stop; unflushed writes may be lost")
-	return forceVMStop(ctx, space)
 }
 
 // forceVMStop is the forced VM stop after a failed graceful stop. It follows
@@ -325,31 +324,13 @@ var forceVMStop = func(ctx context.Context, name string) error {
 }
 
 func deleteSpaceRuntime(ctx context.Context, space string, notice io.Writer) error {
-	pids, pidErr := vmhost.VMProcessIDs(space)
-	if err := stopSpaceRuntime(ctx, space, notice); err != nil {
-		return err
+	removal := vmhost.Removal{
+		Stop:   func(ctx context.Context, space string) error { return stopSpaceRuntime(ctx, space, notice) },
+		Lookup: spaceDestroyFindInstance,
+		Delete: spaceDestroyDelete,
+		Stale: func(status string) {
+			cliNotice(logging.Host, "VM reports %s after shutdown; verified its processes exited, removing stale runtime metadata", status)
+		},
 	}
-	if inst, found, err := spaceDestroyFindInstance(ctx, space); err != nil {
-		return err
-	} else if found {
-		force := inst.Status != "Stopped"
-		if force {
-			if pidErr == nil {
-				pidErr = vmhost.RequireVMProcessesStopped(space, inst.VMType, pids)
-			}
-			if pidErr != nil {
-				return fmt.Errorf("VM still reports %s and shutdown could not be verified; repair its Lima configuration and stop it before retrying (account disk and bundle retained): %w", inst.Status, pidErr)
-			}
-			cliNotice(logging.Host, "VM reports %s after shutdown; verified its processes exited, removing stale runtime metadata", inst.Status)
-		}
-		if err := spaceDestroyDelete(ctx, space, force); err != nil {
-			return err
-		}
-	}
-	if _, found, err := spaceDestroyFindInstance(ctx, space); err != nil {
-		return err
-	} else if found {
-		return errors.New("old VM still exists; refusing replacement or account disk deletion")
-	}
-	return nil
+	return removal.Remove(ctx, space)
 }

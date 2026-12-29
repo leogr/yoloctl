@@ -221,14 +221,14 @@ Model-request fields verified on `e8308768` and accompanying changes.
 1. <a id="source-1"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings, strict schema parsing and `LoadBootstrap`.
 2. <a id="source-2"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L118) — native/host path construction.
 3. <a id="source-3"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L384) — `rootSpaceRefusal`, used by `newSpaceImportCmd` too, with `TestRootLeavesNothingBehind`; `createControllerSpace`: required default workdir and initial account (L401-L408), initialization seed (L490-L493); `saveControllerSeed` private write (L521-L531).
-4. <a id="source-4"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L31-L69) — host grants and narrow read-only catalog mounts.
+4. <a id="source-4"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L30-L68) — host grants and narrow read-only catalog mounts.
 5. <a id="source-5"></a> [internal/lima/template.go](../../internal/lima/template.go#L32) — template boot settings, Lima-selected backend/architecture.
 6. <a id="source-6"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L58) — box schema and validation.
 7. <a id="source-7"></a> [cmd/yoloctl/context.go](../../cmd/yoloctl/context.go#L14) — shared space selection.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L50-L111) — host/operator target and path selection, copy snapshots.
 9. <a id="source-9"></a> [internal/agentbox/workdir.go](../../internal/agentbox/workdir.go#L28) — workdir identity and canonicalization.
 10. <a id="source-10"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L850-L915) — grant classification and live bind checks.
-11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L32-L69) — protected root rejection.
+11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L31-L68) — protected root rejection.
 12. <a id="source-12"></a> [cmd/yoloctl/agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L28) — copy merge and destination validation.
 13. <a id="source-13"></a> [internal/agentprofile/profile.go](../../internal/agentprofile/profile.go#L54) — adapter schema and lookup.
 14. <a id="source-14"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L279) — `expandControllerPaths` validates and canonicalizes host path flags.

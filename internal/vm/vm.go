@@ -228,14 +228,14 @@ func LogPath(space string) (string, error) {
 	}
 	return d.LogPath(space)
 }
-func VMProcessIDs(space string) ([]int, error) {
+func vmProcessIDs(space string) ([]int, error) {
 	d, e := ForSpace(space)
 	if e != nil {
 		return nil, e
 	}
 	return d.ProcessIDs(space)
 }
-func RequireVMProcessesStopped(space, kind string, pids []int) error {
+func requireVMProcessesStopped(space, kind string, pids []int) error {
 	d, e := ForSpace(space)
 	if e != nil {
 		return e

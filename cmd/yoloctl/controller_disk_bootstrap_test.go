@@ -16,7 +16,8 @@ import (
 // bootstrapDiskVM records the deployment VM calls the disk bootstrap makes.
 type bootstrapDiskVM struct {
 	controllerDeploymentVM
-	events *[]string
+	events    *[]string
+	revokeErr error
 }
 
 func (v bootstrapDiskVM) SetAccountDisk(space, id string, format bool) error {
@@ -24,6 +25,7 @@ func (v bootstrapDiskVM) SetAccountDisk(space, id string, format bool) error {
 		*v.events = append(*v.events, "allow format")
 	} else {
 		*v.events = append(*v.events, "revoke format")
+		return v.revokeErr
 	}
 	return nil
 }
@@ -71,6 +73,8 @@ func TestDiskBootstrapInstallsTheCompanionBeforeFirstUse(t *testing.T) {
 			wantEvents: []string{"install fixture", "account-state initialize fixture"}, wantErr: "injected"},
 		{name: "no UUID reported", authority: true,
 			wantEvents: []string{"install fixture", "account-state initialize fixture"}, wantErr: "did not report its UUID"},
+		{name: "format permission revocation fails", authority: true, reported: "disk-uuid", fail: map[string]error{"revoke": injected},
+			wantEvents: []string{"install fixture", "account-state initialize fixture", "revoke format"}, wantErr: "injected"},
 		// Not a state a bootstrap can save: only the deployment's own check
 		// stands between it and the disk.
 		{name: "no authority", wantErr: "no initialization authority", wantUUID: "retained-uuid"},
@@ -86,7 +90,7 @@ func TestDiskBootstrapInstallsTheCompanionBeforeFirstUse(t *testing.T) {
 			}
 			var events []string
 			stubDiskBootstrap(t, &events, tc.fail, tc.reported)
-			err := installAndInitializeDisk(t.Context(), boot, bootstrapDiskVM{events: &events})
+			err := installAndInitializeDisk(t.Context(), boot, bootstrapDiskVM{events: &events, revokeErr: tc.fail["revoke"]})
 			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Fatalf("err %v, want %q", err, tc.wantErr)
 			}

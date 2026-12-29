@@ -142,7 +142,7 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 20. <a id="source-20"></a> [Runner tests](../../scripts/test_lima_stack.py#L1) — hermetic routing/failure checks; `CommandGroupTests` at L581 covers denied null signals, live/zombie groups, invalid inventories and preserved timeout settlement.
 21. <a id="source-21"></a> [Go toolchains](https://go.dev/doc/toolchain#download) — exact toolchain names, module selection, private module-cache downloads and checksum verification.
 
-22. <a id="source-22"></a> [Boot resource application](../../cmd/yoloctl/space_nested_virtualization.go#L1) — `applySpaceBootResources`, verified with accompanying changes on fc48bca3.
+22. <a id="source-22"></a> [Boot resource application](../../internal/vm/boot.go#L79-L91) — `Boot.ConfigureResources`, verified at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 23. <a id="source-23"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L361) — `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle`; internal/controller/service.go:`ServiceUnit`.
 24. <a id="source-24"></a> [Lima boot order](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.TEMPLATE.d/boot.sh#L64-L180) — distribution boot files run before system provisioning.

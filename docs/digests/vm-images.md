@@ -190,9 +190,9 @@ When SSH can't reach a Lima VM (exit 255), the error names `space stop` and
 4. <a id="source-4"></a> [Preparation](../../internal/firecracker/prepare_linux.go#L23) — `imageLock`, `prepareLocalImage`.
 5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L666) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
-7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L32) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
+7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L31) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
 8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L16-L128) — `recreateSpaceImage`, `replaceSpaceImage` and `requireReplacementMounts`.
-   [Image and share checks](../../internal/vm/image.go#L18-L99) — `CheckImageUpdate`, `InspectImageUpdate`, `ImageChange.Prepare` and `CheckBootFolders`. [Boot](../../cmd/yoloctl/controller_deploy.go#L441-L452) rechecks shared folders in `bootConfiguredVM`.
+   [Image and share checks](../../internal/vm/image.go#L18-L99) — `CheckImageUpdate`, `InspectImageUpdate`, `ImageChange.Prepare` and `CheckBootFolders`. [Boot](../../internal/vm/boot.go#L93-L109) rechecks shared folders in `bootConfigured`.
 9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L30) — flags, host lock, dispatch.
 10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.
 11. <a id="source-11"></a> [Installer tests](../../internal/firecracker/images_linux_test.go#L44) — lazy install, failure/retry, cancellation, restored-file verification, identity, archives.

@@ -24,7 +24,6 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
-	"github.com/leogr/yoloctl/internal/vmapi"
 	"golang.org/x/sys/unix"
 )
 
@@ -198,12 +197,7 @@ type controllerDeploymentVM interface {
 	AccountDisk(context.Context, string) (*vmhost.DiskInfo, error)
 	CreateAccountDisk(context.Context, string) error
 	RequireAccountDisk(context.Context, string, string) error
-	AccountDiskBlank(context.Context, string) (bool, error)
-	CreateWithSpec(context.Context, string, vmhost.Spec) error
-	SetResources(context.Context, string, vmapi.Resources) error
-	SetInstanceMounts(string, []vmhost.Mount) error
-	SetAccountDisk(string, string, bool) error
-	Start(context.Context, string) error
+	vmhost.BootMachine
 }
 
 var newDeploymentVM = func() controllerDeploymentVM { return vmhost.New() }
@@ -338,26 +332,7 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 		return err
 	}
 	if !running {
-		format := false
-		if boot.Initializing && boot.DiskUUID == "" {
-			format, err = vm.AccountDiskBlank(ctx, boot.DiskID)
-			if err != nil {
-				return fmt.Errorf("check pending data disk initialization: %w", err)
-			}
-		}
-		if !found {
-			if boot.VM.Backend == "firecracker" {
-				cliInfo(logging.Host, "formatting the %s system disk…", diskLabel(boot.VM.Disk))
-			}
-			if err := cliRunStep(ctx, "Preparing VM system disk", func(ctx context.Context) error {
-				return vm.CreateWithSpec(ctx, boot.Name, vmhost.Spec{Mounts: mounts, DiskID: boot.DiskID, Format: format, CPUs: boot.VM.CPUs, Memory: boot.VM.Memory, Disk: boot.VM.Disk, Image: boot.VM.Image})
-			}); err != nil {
-				return err
-			}
-			if err := bootConfiguredVM(ctx, boot, vm, mounts); err != nil {
-				return err
-			}
-		} else if err := bootExistingVM(ctx, boot, vm, mounts, format); err != nil {
+		if err := deploymentBoot(vm).Start(ctx, boot, mounts, found); err != nil {
 			return err
 		}
 		if err := checkSpaceOpenShellImage(ctx, boot); err != nil {
@@ -428,27 +403,18 @@ type bootedRetainedVMError struct{ error }
 
 func (e *bootedRetainedVMError) Unwrap() error { return e.error }
 
-func bootExistingVM(ctx context.Context, boot *spaceconfig.Bootstrap, vm controllerDeploymentVM, mounts []vmhost.Mount, format bool) error {
-	if err := vm.SetInstanceMounts(boot.Name, mounts); err != nil {
-		return err
+func deploymentBoot(vm controllerDeploymentVM) vmhost.Boot {
+	return vmhost.Boot{
+		Machine: vm, HostFacts: nestedHostFacts, Lookup: lookupDeploymentVM,
+		RecheckFolders: func(ctx context.Context, boot *spaceconfig.Bootstrap) error {
+			return checkSharedFolders(onlyLookAtFolders(ctx), boot)
+		},
+		Step: cliRunStep,
+		Formatting: func(size string) {
+			cliInfo(logging.Host, "formatting the %s system disk…", diskLabel(size))
+		},
+		Notice: func(notice string) { cliNotice(logging.Host, "%s", notice) },
 	}
-	if err := vm.SetAccountDisk(boot.Name, boot.DiskID, format); err != nil {
-		return err
-	}
-	return bootConfiguredVM(ctx, boot, vm, mounts)
-}
-
-func bootConfiguredVM(ctx context.Context, boot *spaceconfig.Bootstrap, vm controllerDeploymentVM, mounts []vmhost.Mount) error {
-	if err := applySpaceBootResources(ctx, boot, vm); err != nil {
-		return err
-	}
-	if err := checkSharedFolders(onlyLookAtFolders(ctx), boot); err != nil {
-		return err
-	}
-	if err := vmhost.CheckBootFolders(boot.VM.Backend, mounts); err != nil {
-		return err
-	}
-	return startSpaceVM(ctx, boot, vm)
 }
 
 func controllerConfigRoot() (string, error) {
@@ -545,16 +511,16 @@ func stopControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, errw 
 			cliWarn(logging.Host, "workload cleanup failed: %v", err)
 		}
 	}
-	graceful, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	if err := cliRunStep(graceful, "Stopping VM", func(ctx context.Context) error { return gracefulVMStop(ctx, boot.Name) }); err == nil || errors.Is(err, vmapi.ErrHostStoragePaused) {
-		return err
+	shutdown := vmhost.Shutdown{
+		Graceful: func(ctx context.Context) error {
+			return cliRunStep(ctx, "Stopping VM", func(ctx context.Context) error { return gracefulVMStop(ctx, boot.Name) })
+		},
+		Force: func(ctx context.Context) error {
+			return cliRunStep(ctx, "Forcing VM stop", func(ctx context.Context) error { return forceVMStop(ctx, boot.Name) })
+		},
+		Warn: warnForcedVMStop,
 	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	cliWarn(logging.Host, "graceful shutdown failed; forcing VM stop; unflushed writes may be lost")
-	return cliRunStep(ctx, "Forcing VM stop", func(ctx context.Context) error { return forceVMStop(ctx, boot.Name) })
+	return shutdown.Stop(ctx)
 }
 
 // spaceDrain is a drain call that goes on while its caller works. log and err

@@ -28,6 +28,10 @@ func (v *nestedDeploymentVM) SetResources(_ context.Context, _ string, r vmapi.R
 	return nil
 }
 
+func (*nestedDeploymentVM) AccountDiskBlank(context.Context, string) (bool, error) { return true, nil }
+func (*nestedDeploymentVM) SetInstanceMounts(string, []vmapi.Mount) error          { return nil }
+func (*nestedDeploymentVM) SetAccountDisk(string, string, bool) error              { return nil }
+
 func TestNestedBootResourcesResolveListedInstanceAndRefuseUnknownIdentity(t *testing.T) {
 	oldHost, oldLookup := nestedHostFacts, lookupDeploymentVM
 	t.Cleanup(func() { nestedHostFacts, lookupDeploymentVM = oldHost, oldLookup })
@@ -39,7 +43,7 @@ func TestNestedBootResourcesResolveListedInstanceAndRefuseUnknownIdentity(t *tes
 	}
 	boot := &spaceconfig.Bootstrap{Name: "fixture", VM: spaceconfig.VMSettings{CPUs: 4, Memory: "4GiB", Backend: "lima"}}
 	vm := &nestedDeploymentVM{}
-	if err := applySpaceBootResources(t.Context(), boot, vm); err != nil {
+	if err := deploymentBoot(vm).ConfigureResources(t.Context(), boot); err != nil {
 		t.Fatal(err)
 	}
 	if len(vm.applied) != 1 || vm.applied[0].NestedVirtualization == nil || !*vm.applied[0].NestedVirtualization {
@@ -51,7 +55,7 @@ func TestNestedBootResourcesResolveListedInstanceAndRefuseUnknownIdentity(t *tes
 	lookupDeploymentVM = func(context.Context, string) (vmapi.Instance, bool, error) {
 		return vmapi.Instance{}, false, errors.New("identity unavailable")
 	}
-	if err := applySpaceBootResources(t.Context(), boot, vm); err == nil {
+	if err := deploymentBoot(vm).ConfigureResources(t.Context(), boot); err == nil {
 		t.Fatal("accepted unreadable instance")
 	}
 	if len(vm.applied) != 1 {
@@ -63,7 +67,7 @@ func TestFirecrackerDefaultBootResourcesAreSilent(t *testing.T) {
 	wire, _ := captureCLIRecords(t)
 	boot := &spaceconfig.Bootstrap{Name: "fixture", VM: spaceconfig.VMSettings{CPUs: 4, Memory: "4GiB", Backend: "firecracker"}}
 	vm := &nestedDeploymentVM{}
-	if err := applySpaceBootResources(t.Context(), boot, vm); err != nil {
+	if err := deploymentBoot(vm).ConfigureResources(t.Context(), boot); err != nil {
 		t.Fatal(err)
 	}
 	if want := []vmapi.Resources{{CPUs: 4, Memory: "4GiB"}}; !reflect.DeepEqual(vm.applied, want) {
@@ -215,10 +219,9 @@ func TestRejectedVZFirstBootOffRemedyPreservesPendingState(t *testing.T) {
 			}
 			failure := errors.New("Lima VZ rejected nested virtualization")
 			vm := &nestedDeploymentVM{startErr: failure}
-			if err := applySpaceBootResources(t.Context(), boot, vm); err != nil {
-				t.Fatal(err)
-			}
-			err := startSpaceVM(t.Context(), boot, vm)
+			starter := deploymentBoot(vm)
+			starter.RecheckFolders = func(context.Context, *spaceconfig.Bootstrap) error { return nil }
+			err := starter.Start(t.Context(), boot, nil, true)
 			if !errors.Is(err, failure) || !strings.Contains(err.Error(), "space set dev --nested-virtualization off") {
 				t.Fatalf("missing runtime rejection remedy: %v", err)
 			}
@@ -237,15 +240,12 @@ func TestRejectedVZFirstBootOffRemedyPreservesPendingState(t *testing.T) {
 			if len(*applied) != 0 || vm.starts != 1 {
 				t.Fatal("off remedy applied resources or restarted")
 			}
-			if err := applySpaceBootResources(t.Context(), after, vm); err != nil {
+			vm.startErr = nil
+			if err := starter.Start(t.Context(), after, nil, true); err != nil {
 				t.Fatal(err)
 			}
 			if len(vm.applied) != 2 || vm.applied[1].NestedVirtualization == nil || *vm.applied[1].NestedVirtualization {
 				t.Fatal("next explicit start did not resolve false")
-			}
-			vm.startErr = nil
-			if err := startSpaceVM(t.Context(), after, vm); err != nil {
-				t.Fatal(err)
 			}
 		})
 	}

@@ -1,7 +1,7 @@
 # VM resource settings
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; disk field `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Host and VM observation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Size notices checked at `6bf4c485693b6493d689da3cebc74d52c246be42` and accompanying changes.
-Resource inspection and publication checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
+Resource inspection, publication and boot checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 [FACT] Host `space create` accepts `--memory auto` (default) or a positive
 integer size in KiB, MiB or GiB. Automatic selection happens before image
@@ -111,7 +111,7 @@ Firecracker/Lima resizing or restart behavior. [16](#source-16) [17](#source-17)
 9. <a id="source-9"></a> [scripts/smoke/common.sh](../../scripts/smoke/common.sh#L265-L267) — smoke_create_space explicit memory/CPU budget.
 10. <a id="source-10"></a> [internal/resources/memory_test.go](../../internal/resources/memory_test.go#L8) — policy, decoder and explicit-unit tests.
 11. <a id="source-11"></a> [cmd/yoloctl/space_resources.go](../../cmd/yoloctl/space_resources.go#L32-L369) — `newSpaceSetCmd`, `newSpaceEditCmd`, stopped guard, snapshots, editor and desired-first publication.
-12. <a id="source-12"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L250) — `startControllerSpaceImpl` synchronizes saved resources before an existing stopped VM starts.
+12. <a id="source-12"></a> [Boot](../../internal/vm/boot.go#L79-L109) — `Boot.ConfigureResources` synchronizes saved resources before starting a new or stopped VM.
 13. <a id="source-13"></a> [internal/vmapi/resources.go](../../internal/vmapi/resources.go#L33) — `ValidateResources` adapter bounds and stopped-state error.
 14. <a id="source-14"></a> [internal/firecracker/driver_linux.go](../../internal/firecracker/driver_linux.go#L226-L264) — `SetResources` stopped/identity checks and narrow configuration update.
 15. <a id="source-15"></a> [internal/lima/resources.go](../../internal/lima/resources.go#L21) — `SetInstanceResources`, stopped/process checks and resolved-YAML resource updates.

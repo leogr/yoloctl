@@ -113,7 +113,7 @@ func prepareRetainedUpgradeVMFor(cmd *cobra.Command, offered *spaceconfig.Bootst
 				}
 			}
 		}
-		if err := bootExistingVM(ctx, boot, vm, mounts, false); err != nil {
+		if err := deploymentBoot(vm).StartRetained(ctx, boot, mounts); err != nil {
 			return nil, false, fmt.Errorf("start retained VM to check chat data: %w", err)
 		}
 		if err := deployRetainedUpgradeController(ctx, boot, cmd.ErrOrStderr()); err != nil {

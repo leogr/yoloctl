@@ -2,7 +2,7 @@
 
 Verification: `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); other facts at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; re-read cited sources when changing behavior.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
-Backend recognition and selection verified at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
+VM selection, boot, shutdown and removal verified at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
 
 The saved nested virtualization preference is in
 [nested virtualization](nested-virtualization.md); the Firecracker helper,
@@ -35,6 +35,18 @@ bundle to find its recorded home, admission returns that inspection error.
 [2](#source-2) [17](#source-17)
 Image preparation, verification and cache ownership are documented separately.
 [2](#source-2) [4](#source-4)
+
+[FACT] `vm.Boot` creates a missing VM or reconfigures a stopped one with the
+approved mounts and data disk. It reapplies saved resources before the final
+folder check, which cannot ask to recreate a missing directory. The retained
+upgrade path keeps the mount locations the old controller needs and always
+disables formatting. [11](#source-11)
+
+[FACT] `vm.Shutdown` keeps the caller’s deadline and cancellation on a
+forced stop. A storage pause returns without forcing. `vm.Removal` takes
+process evidence before shutdown and checks it if the VM still reports a
+state other than stopped. It confirms absence even after a successful
+delete. Only the separate destroy path removes data. [18](#source-18)
 
 [FACT] Lima boot preflight resolves the selected home (including existing-home
 symlinks), adds `yolo-<space>/ssh.sock.1234567890123456` and requires its byte
@@ -75,10 +87,13 @@ observations. [5](#source-5)
 8. <a id="source-8"></a> [Lima v2.2.1 creation](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/instance/create.go#L33-L43) — strict `UnixPathMax` bound.
 9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L78) — `hostControllerLifecycle`, `createControllerSpace`.
 10. <a id="source-10"></a> [Import](../../cmd/yoloctl/space_archive.go#L309) — `importSpace` preflight before staging/publication.
-11. <a id="source-11"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L250) — `startControllerSpaceImpl` before compatibility/disk work.
+11. <a id="source-11"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L244-L348) — `startControllerSpaceImpl` checks paths before compatibility and disk work.
+    [Boot](../../internal/vm/boot.go#L36-L109) and [host callbacks](../../cmd/yoloctl/controller_deploy.go#L406-L418) serve deployment and [retained inspection](../../cmd/yoloctl/space_upgrade_retained.go#L102-L118).
 12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L86) — optional `ValidateInstancePaths`.
 13. <a id="source-13"></a> [Lima entry points](../../internal/lima/lima.go#L41) — `Client.Create`, `Client.Start` before subprocesses.
 14. <a id="source-14"></a> [Firecracker instance lookup](../../internal/firecracker/driver_linux.go#L90) — `Lookup` and the shared inventory reader.
 15. <a id="source-15"></a> [Saved name](../../internal/spaceconfig/bootstrap.go#L112-L128) — `Bootstrap.Validate`.
 16. <a id="source-16"></a> [Destination name](../../internal/controller/chat.go#L89-L98) — `ImportedChatRoom`.
 17. <a id="source-17"></a> [Lima home inventory](../../internal/spaceconfig/lima_home.go#L95-L144) — `LimaHomesStrict` and `limaHomes`.
+18. <a id="source-18"></a> [Shutdown and removal](../../internal/vm/shutdown.go#L11-L86) — `Shutdown.Stop`, `Shutdown.StopLegacy` and `Removal.Remove`.
+    [Destroy](../../cmd/yoloctl/controller_lifecycle.go#L339-L356) checks [other owners](../../internal/vm/vm.go#L353-L373) before removal.

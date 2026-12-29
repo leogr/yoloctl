@@ -272,6 +272,7 @@ type fakeGrower struct {
 	size      uint64
 	noReflink bool
 	logged    bool
+	extendErr error
 	extended  []bool // backup per call
 	removed   int
 }
@@ -290,7 +291,7 @@ func (f *fakeGrower) ExtendDataDisk(space, _ string, from, to uint64, backup boo
 	}
 	f.extended = append(f.extended, backup)
 	f.size = to
-	return nil
+	return f.extendErr
 }
 func (f *fakeGrower) DataDiskGrowLogged(string, string) (bool, error) { return f.logged, nil }
 func (f *fakeGrower) RemoveDataDiskBackup(string) error               { f.removed++; return nil }

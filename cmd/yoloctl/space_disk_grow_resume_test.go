@@ -8,6 +8,42 @@ import (
 	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
+func TestDataDiskGrowRetriesAfterAnUncertainExtension(t *testing.T) {
+	before, grower := growFixture(t)
+	from, to := uint64(10*diskGiB), uint64(20*diskGiB)
+	interrupted := errors.New("extension interrupted after changing the file size")
+	grower.extendErr = interrupted
+
+	if _, err := runSpaceSet(t, "--data-disk", "20GiB"); !errors.Is(err, interrupted) {
+		t.Fatalf("first grow lost its interruption: %v", err)
+	}
+	check := func(phase string, attempts int) {
+		t.Helper()
+		saved, err := spaceconfig.LoadBootstrap(before.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := spaceconfig.DataDiskGrow{From: from, To: to, Phase: phase, Backup: true}
+		if saved.DataDiskGrow == nil || *saved.DataDiskGrow != want || saved.VM.DataDisk != "20GiB" {
+			t.Fatalf("saved grow state: %+v, size %q, want %+v and 20GiB", saved.DataDiskGrow, saved.VM.DataDisk, want)
+		}
+		if saved.DiskID != before.DiskID || saved.DiskUUID != before.DiskUUID ||
+			grower.size != to || grower.sb.Size != from || grower.removed != 0 {
+			t.Fatalf("lost disk identity, filesystem state or backup: %+v, %+v", saved, grower)
+		}
+		if len(grower.extended) != attempts || !grower.extended[attempts-1] {
+			t.Fatalf("extension attempts with backup: %v", grower.extended)
+		}
+	}
+	check(spaceconfig.GrowRequested, 1)
+
+	grower.extendErr = nil
+	if _, err := runSpaceSet(t, "--data-disk", "20GiB"); err != nil {
+		t.Fatalf("explicit retry failed: %v", err)
+	}
+	check(spaceconfig.GrowExtended, 2)
+}
+
 // A data disk grow whose first attempt stopped after the "requested"
 // checkpoint (for example the host was below the 4 GiB headroom: "data disk
 // grow requested but the disk was not extended; inspect, then repeat space
