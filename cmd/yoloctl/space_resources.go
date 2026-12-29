@@ -285,13 +285,17 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 	if diskChanged {
 		cliInfo(logging.Host, "space %s: disk %s saved; it applies at the next yoloctl space recreate %s (the VM keeps its current disk until then)\n", name, disk, name)
 	}
-	// A new size, or the same size again to resume an interrupted request.
-	g := current.boot.DataDiskGrow
-	resume := g != nil && g.Phase == spaceconfig.GrowRequested && doc.DataDisk == spaceconfig.DiskSize(g.To)
-	if doc.DataDisk != dataDiskSetting(current.boot) || resume {
-		return growSpaceDataDisk(current.boot, doc.DataDisk, doc.NoBackup)
+	if g := current.boot.DataDiskGrow; g != nil && g.Phase == spaceconfig.GrowRequested {
+		// Only --data-disk retries a grow. The editor also carries the
+		// saved target, possibly written in different units.
+		size, err := spaceconfig.DataDiskBytes(doc.DataDisk)
+		if err == nil && size == g.To && !cmd.Flags().Changed("data-disk") {
+			return nil
+		}
+	} else if doc.DataDisk == dataDiskSetting(current.boot) {
+		return nil
 	}
-	return nil
+	return growSpaceDataDisk(current.boot, doc.DataDisk, doc.NoBackup)
 }
 
 func editSpaceResources(cmd *cobra.Command, name string, editor func(context.Context, string) error) error {

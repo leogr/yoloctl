@@ -136,6 +136,55 @@ func TestSpaceSetImageLayerCompressionChangesOnlyThatSetting(t *testing.T) {
 	}
 }
 
+func TestSpaceSetAndEditLeaveRequestedDataDiskGrowPending(t *testing.T) {
+	boot, _ := growFixture(t)
+	boot.VM.DataDisk = "20GiB"
+	boot.DataDiskGrow = &spaceconfig.DataDiskGrow{From: 10 * diskGiB, To: 20 * diskGiB, Phase: spaceconfig.GrowRequested, Backup: true}
+	if err := boot.Save(); err != nil {
+		t.Fatal(err)
+	}
+	dataDiskGrower = func(kind string) (vmapi.DataDiskGrower, bool) {
+		t.Fatalf("unrelated resource change reached the %s data disk", kind)
+		return nil, false
+	}
+	if err := resourceCommand(t, "space", "set", "dev", "--memory", "8GiB"); err != nil {
+		t.Fatal(err)
+	}
+	if err := resourceCommand(t, "space", "set", "dev", "--image-layer-compression", "gzip"); err != nil {
+		t.Fatal(err)
+	}
+	// First change only CPUs, then express the same target in MiB.
+	cmd := newSpaceEditCmd()
+	cmd.SetContext(t.Context())
+	for _, size := range []string{"20GiB", "20480MiB"} {
+		err := editSpaceResources(cmd, "dev", func(_ context.Context, path string) error {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			edited := strings.Replace(string(raw), "cpus: 4", "cpus: 6", 1)
+			edited = strings.Replace(edited, "data_disk: 20GiB", "data_disk: "+size, 1)
+			if edited == string(raw) {
+				t.Fatalf("no edit made for %s", size)
+			}
+			return os.WriteFile(path, []byte(edited), 0o600)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	after, err := spaceconfig.LoadBootstrap("dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.VM.CPUs != 6 || after.VM.Memory != "8GiB" || after.ImageLayerCompression != "gzip" {
+		t.Fatalf("resource changes lost: %+v compression=%q", after.VM, after.ImageLayerCompression)
+	}
+	if after.VM.DataDisk != boot.VM.DataDisk || after.DataDiskGrow == nil || *after.DataDiskGrow != *boot.DataDiskGrow {
+		t.Fatalf("pending grow changed: %q %+v", after.VM.DataDisk, after.DataDiskGrow)
+	}
+}
+
 func TestSpaceEditKeepsImageLayerCompression(t *testing.T) {
 	resourceSpaceFixture(t)
 	if err := resourceCommand(t, "space", "set", "dev", "--image-layer-compression", "gzip", "--nested-virtualization", "off"); err != nil {
