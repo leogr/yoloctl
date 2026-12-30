@@ -2,8 +2,7 @@
 
 This is the authoritative guide for coding agents. yoloctl is a pre-release,
 local-first CLI/TUI that runs coding agents in OpenShell-confined containers
-inside VMs selected through a shared adapter (Firecracker by default on Linux
-amd64, Lima on other platforms).
+inside VMs.
 
 ## Working on yoloctl
 
@@ -19,7 +18,7 @@ For UI changes, use the [UI rules](docs/digests/ui-rules.md).
 |---|---|
 | Controller, RPC and operator | `internal/controller`, `internal/spaceenv`, `internal/operator`, `cmd/yoloctl/controller_*.go` |
 | CLI and context | `cmd/yoloctl/main.go`, `context.go`, command files |
-| Space, account and native disk | `internal/spaceconfig`, `internal/account`, `internal/accountstate`, `internal/vm`, `internal/lima`, `internal/firecracker` |
+| Space, account and native disk | `internal/spaceconfig`, `internal/account`, `internal/accountstate`, `internal/vm`, `internal/vmapi`, `internal/vmservice` |
 | Box declarations, policy and reconcile | `internal/agentbox`, `internal/boxstate`, `cmd/yoloctl/managed_applier.go` |
 | AIRC collaboration packaging | `internal/features/airc.go`, [integration guide](docs/airc.md) |
 | Catalogs and composed images | `internal/agentprofile`, `internal/features`, `internal/capabilities`, `internal/agentboximage` |
@@ -88,6 +87,25 @@ fit live space grants.
 Never widen VM mounts from a box command. Preserve rejection of config-root
 and infrastructure/data-disk intersections, including the disk mount alias.
 `box copy` copies settings; it does not copy files or identities across spaces.
+
+Select the VM engine and shared-folder implementation together in
+`internal/vm`. Honor the saved choice. Use the host default only for a new
+destination without an explicit choice. Validate saved engine names in `vmapi`
+even without the driver.
+
+Callers may pass or display the choice. They must never branch on engine names
+or private paths, or use engine-specific shortcuts through `vm`. Ask `vm` to
+inspect the whole proposed change before acting. Inspection never starts a VM
+or installs an image. Keep VM removal separate from data disk deletion.
+
+Limit concrete imports to `internal/vm`, engine and share implementations,
+guest setup and the two entry points that wire them. Test direct imports and
+review aliases and literals by hand. Document each exception’s caller, import
+and reason in the same change.
+
+Read DNS from verified guest network settings independently of the service
+manager. Pass all the space’s shared paths to `vmapi.GuestPath`. The outermost
+grant determines placement and the deepest determines access.
 
 Auth has two independent paths: declared account secrets injected at container
 creation, and native state written by the agent or imported once. Import is not
@@ -180,10 +198,13 @@ restarting boxes.
 boxes require explicit starts. Accounts and conversations stay, running
 sessions stop, and ephemeral workdirs and files stored only in containers are
 lost.
-Firecracker image replacement is explicit: `space recreate --update-vm-image`
-or `--vm-image DIR`. Preserve its prepared/selected checkpoints, pre-teardown
-verification and same-build recovery. Lima uses fresh VM provisioning for its pinned chat profile. Controller-only
-updates do not install it. `--rollback-vm-image` only recovers a
+Where supported, replace a VM image only through
+`space recreate --update-vm-image` or `--vm-image DIR`. Keep both checkpoints
+(`prepared` and `selected`), verification before teardown and same-build
+recovery. Keep guest provisioning inside the selected implementation.
+A controller-only update keeps the guest image and never introduces a chat
+profile. A fresh VM can resume pending setup of its pinned profile.
+`--rollback-vm-image` only recovers a
 pending update with compatible media; it never rolls native data back.
 Automatic cache selection hashes recipe inputs; bump `imageRecipeVersion` when
 assembly logic changes without changing those inputs. See [VM images](docs/digests/vm-images.md).
@@ -251,7 +272,8 @@ names lives in `/opt/yoloctl/npm`, installed and updated only as the
 user; every other npm install uses `/home/sandbox/.npm-global`. See
 [agent maintenance](docs/digests/agent-maintenance.md).
 
-Firecracker shares use pinned `pkg/sftp/v2` with isolated decoder/cleanup patches.
+Keep the folder server inside the selected implementation. For SFTP, keep
+`pkg/sftp/v2` pinned with its isolated decoder and cleanup patches.
 Keep handle metadata descriptor-based, apply creation modes before publication,
 and sync the mutated parent descriptors before namespace replies. SSHFS is not
 native database storage; retain the [share boundaries](docs/digests/vm-shares.md)
@@ -268,7 +290,8 @@ automatic storage cleanup. See
 Image-build admission requires min(20% of the system disk, the native
 `storage.build_reserve_max` cap), default 10 GiB; this changes no cleanup
 target and imposes no quota on box writes.
-The Firecracker helper separately guards host backing-filesystem headroom.
+Keep existing free-space checks on host backing filesystems separate from
+checks inside the VM.
 Keep storage pauses recoverable in memory: never turn them into a forced-stop
 fallback or replay an interrupted operation. See [host storage](docs/digests/host-storage.md).
 
