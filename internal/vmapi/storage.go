@@ -10,24 +10,24 @@ import (
 // the live VM retains dirty guest pages until host storage becomes available.
 var ErrHostStoragePaused = errors.New("VM paused for host storage pressure")
 
-// HostStorageStartFree is the host headroom a Firecracker VM needs to be
+// HostStorageStartFree is the host headroom an image-backed VM needs to be
 // created or started, before anything a create formats (see
 // FormatAllocation). It is a threshold, not a reservation.
 const HostStorageStartFree = uint64(4 << 30)
 
-// FormatInodeRatio is the bytes per inode of the ext4 disks Firecracker
+// FormatInodeRatio is the bytes per inode of the ext4 disks the host
 // formats: one inode per 16 KiB at every size, as container layers and
 // build caches are inode-heavy.
 const FormatInodeRatio = 16384
 
-// FormatAllocation is the host space formatting a Firecracker disk of size
-// bytes allocates at once: its zeroed inode tables (256 B per inode), 2% of
-// those for group descriptors and bitmaps, and the 128 MiB journal. Data
-// blocks stay sparse. It matches the measured 610 MiB, 1.09 GiB and 1.7 GiB
-// for 30, 60 and 100 GiB disks within 2%. Lima formats inside the guest, so
-// it allocates nothing on the host here.
+// FormatAllocation estimates the host space needed to format a VM disk.
+// Count zeroed inode tables (256 B per inode), another 2% for group
+// descriptors and bitmaps, and the 128 MiB journal. Data blocks stay sparse.
+// With Firecracker's format settings the estimate was within 2% of
+// measurements on 30, 60 and 100 GiB sparse disks. Lima formats inside
+// the guest, so it allocates nothing on the host here.
 func FormatAllocation(backend string, size uint64) uint64 {
-	if backend != "firecracker" {
+	if !UsesVMImage(backend) {
 		return 0
 	}
 	inodes := size / FormatInodeRatio * 256

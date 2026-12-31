@@ -13,11 +13,17 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: guest-hashes BIN_DIR")
+	trial := len(os.Args) == 3 && os.Args[2] == "libkrun"
+	if len(os.Args) != 2 && !trial {
+		fmt.Fprintln(os.Stderr, "usage: guest-hashes BIN_DIR [libkrun]")
 		os.Exit(1)
 	}
-	for _, arch := range []struct{ file, symbol string }{{"yoloctl-linux-amd64", "AMD64"}, {"yoloctl-linux-arm64", "ARM64"}, {"yoloctl-vm-init-linux-amd64", "InitAMD64"}} {
+	type companion struct{ file, symbol string }
+	files := []companion{{"yoloctl-linux-amd64", "AMD64"}, {"yoloctl-linux-arm64", "ARM64"}, {"yoloctl-vm-init-linux-amd64", "InitAMD64"}}
+	if trial {
+		files = append(files, companion{"yoloctl-vm-init-linux-arm64", "InitARM64"})
+	}
+	for _, arch := range files {
 		f, err := os.Open(filepath.Join(os.Args[1], arch.file))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)

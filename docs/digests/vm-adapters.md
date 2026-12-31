@@ -3,18 +3,21 @@
 Verification: `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); other facts at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; re-read cited sources when changing behavior.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 VM and workload selection, legacy settings, boot, connection, guest DNS, probe budgets, shutdown and removal verified at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
+Trial name recovery verified at `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying changes.
 
 The saved nested virtualization preference is in
 [nested virtualization](nested-virtualization.md); the Firecracker helper,
 transport, boot wait and disks are in [Firecracker host runtime](firecracker-runtime.md),
 its guest, build service and units in [Firecracker guest](firecracker-guest.md).
+Trial selection checked at `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying changes.
 
 [FACT] `internal/vmapi.Driver` separates VM lifecycle, owned disks, shell/copy
 transport, process termination proof and the fixed controller service from
 controller operations. `vmapi.KnownBackend` recognizes the explicit names
-`lima` and `firecracker` independently of the host build. A bootstrap can
-omit the name for legacy Lima. Chat import requires an explicit name.
-Both reject unknown names. [1](#source-1) [15](#source-15) [16](#source-16)
+`lima` and `firecracker` in every build and `libkrun` with the trial tag.
+The bootstrap also recognizes saved libkrun owners without the tag.
+An omitted name means legacy Lima. Chat import requires an explicit
+known name. [1](#source-1) [15](#source-15) [16](#source-16) [23](#source-23)
 
 [FACT] The host reads service selection from the saved bootstrap even when
 this build lacks the driver. Workload cgroup selection requires the runnable
@@ -64,7 +67,9 @@ address needs no resolver file. [21](#source-21)
 selected driver for creation. It builds the shell command with the saved
 home and returns the two display paths from the observed directory.
 Runtime recovery checks for conflicting metadata before using an old
-home without a bootstrap. [20](#source-20)
+home without a bootstrap. A retained libkrun instance blocks Lima fallback
+and reuse of that name by another driver even in builds without the trial.
+[2](#source-2) [20](#source-20)
 
 [FACT] `vm.Shutdown` keeps the caller’s deadline and cancellation on a
 forced stop. A storage pause returns without forcing. `vm.Removal` takes
@@ -96,9 +101,9 @@ observations. [5](#source-5)
 
 ## Sources
 
-1. <a id="source-1"></a> [VM boundary](../../internal/vmapi/driver.go#L8-L51) — `KnownBackend` and `Driver`.
-2. <a id="source-2"></a> [Linked choices](../../internal/vm/vm.go#L44-L79) — `BackendNames`, `DefaultBackend` and `Driver`.
-   [Saved selection](../../internal/vm/vm.go#L123-L138) — `ForSpace`. [Host lookup](../../internal/vm/vm.go#L420-L500) — `Lookup`, `LookupBackend` and `lookup`.
+1. <a id="source-1"></a> [VM boundary](../../internal/vmapi/driver.go#L8-L61) — `KnownBackend` and `Driver`.
+2. <a id="source-2"></a> [Linked choices](../../internal/vm/vm.go#L45-L89) — `BackendNames`, `DefaultBackend` and `Driver`.
+   [Saved selection](../../internal/vm/vm.go#L134-L152) — `ForSpace`. [Host lookup](../../internal/vm/vm.go#L431-L518) — `Lookup`, `LookupBackend` and `lookup`.
 
 3. <a id="source-3"></a> [registration](../../internal/vm/firecracker_linux_amd64.go#L1) .
 
@@ -113,21 +118,22 @@ observations. [5](#source-5)
 10. <a id="source-10"></a> [Import](../../cmd/yoloctl/space_archive.go#L308) — `importSpace` preflight before staging/publication.
 11. <a id="source-11"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L253-L356) — `startControllerSpaceImpl` checks paths before compatibility and disk work.
     [Boot](../../internal/vm/boot.go#L36-L109) and [host callbacks](../../cmd/yoloctl/controller_deploy.go#L403-L415) serve deployment and [retained inspection](../../cmd/yoloctl/space_upgrade_retained.go#L103-L119).
-12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L83) — optional `ValidateInstancePaths`.
+12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L94) — optional `ValidateInstancePaths`.
 13. <a id="source-13"></a> [Lima entry points](../../internal/lima/lima.go#L41) — `Client.Create`, `Client.Start` before subprocesses.
 14. <a id="source-14"></a> [Firecracker instance lookup](../../internal/firecracker/driver_linux.go#L90) — `Lookup` and the shared inventory reader.
-15. <a id="source-15"></a> [Saved name](../../internal/spaceconfig/bootstrap.go#L112-L128) — `Bootstrap.Validate`.
+15. <a id="source-15"></a> [Saved name](../../internal/spaceconfig/bootstrap.go#L133-L149) — `Bootstrap.Validate`.
 16. <a id="source-16"></a> [Destination name](../../internal/controller/chat.go#L89-L98) — `ImportedChatRoom`.
 17. <a id="source-17"></a> [Lima home inventory](../../internal/spaceconfig/lima_home.go#L95-L144) — `LimaHomesStrict` and `limaHomes`.
 18. <a id="source-18"></a> [Shutdown and removal](../../internal/vm/shutdown.go#L11-L86) — `Shutdown.Stop`, `Shutdown.StopLegacy` and `Removal.Remove`.
-    [Destroy](../../cmd/yoloctl/controller_lifecycle.go#L337-L353) checks [other owners](../../internal/vm/vm.go#L339-L359) before removal.
+    [Destroy](../../cmd/yoloctl/controller_lifecycle.go#L337-L353) checks [other owners](../../internal/vm/vm.go#L353-L366) before removal.
 19. <a id="source-19"></a> [Guest connection](../../internal/vm/connect.go#L10-L55) — `Connect`, `GuestTool`, `Controller`, `ControllerService` and `InteractiveShell`.
     [The host](../../cmd/yoloctl/controller_deploy.go#L74-L116) supplies the handshake and mirror. [Older drain](../../cmd/yoloctl/controller_deploy.go#L615-L629) opens its own bridge. [Probe budgets](../../internal/vmapi/probe.go#L5-L13) — `GuestProbeTimeout` and `BinaryInstallProbeTimeout`.
 20. <a id="source-20"></a> [Legacy settings and shell](../../internal/vm/compat.go#L59-L113) — `PrepareLegacy`, `LegacyMachine.Create`, `LegacyInstanceFiles`, `LegacyOrphanCommand` and `LegacyShell`.
-    [Runtime recovery](../../internal/vm/runtime_target.go#L13-L67) — `RequireRuntimeTarget`. [Shell arguments](../../cmd/yoloctl/space_test.go#L197-L237).
+    [Runtime recovery](../../internal/vm/runtime_target.go#L14-L96) — `RequireRuntimeTarget` and `checkRetainedTrial`. [Shell arguments](../../cmd/yoloctl/space_test.go#L197-L237).
 21. <a id="source-21"></a> [Native selection](../../internal/spaceenv/context.go#L106-L124) — `Configure` after validation.
     [Resolver source](../../internal/spaceenv/context.go#L50-L86) and [cases](../../internal/spaceenv/context_test.go#L87-L156).
     [Verified inputs](../../internal/openshell/resolvers_linux.go#L23-L83) supply [planning](../../internal/openshell/network_plan_linux.go#L137-L147) and the [recheck](../../internal/openshell/namespace_pin_linux.go#L203-L218).
     [Changed input test](../../internal/openshell/namespace_pin_linux_test.go#L179-L205).
 22. <a id="source-22"></a> [Host choices](../../internal/vm/guest_settings.go#L10-L31) — `WorkloadSystemd` and `ServicesUseVMInit`.
-    [Workload caller](../../internal/container/container.go#L519-L527), [service caller](../../internal/vmservice/service.go#L74-L79) and [selection tests](../../internal/vm/selection_test.go#L51-L149).
+    [Workload caller](../../internal/container/container.go#L519-L527), [service caller](../../internal/vmservice/service.go#L74-L79) and [selection tests](../../internal/vm/selection_test.go#L105-L203).
+23. <a id="source-23"></a> [Linux trial selection and saved spaces](libkrun.md).

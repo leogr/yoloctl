@@ -11,7 +11,13 @@ import (
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
-const dataDiskDevice = "/dev/vdb"
+// The kernel has already mounted the first (root) device. Both launchers
+// supply the remaining three in this order.
+const (
+	dataDiskDevice   = "/dev/vdb"
+	systemDiskDevice = "/dev/vdc"
+	bootDiskDevice   = "/dev/vdd"
+)
 
 // growTool runs one e2fsprogs command and returns its exit code; a command
 // that cannot run at all is an error.

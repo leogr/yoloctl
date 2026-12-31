@@ -10,6 +10,7 @@ import (
 	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"gopkg.in/yaml.v3"
 )
 
@@ -48,6 +49,9 @@ func (s ImageSources) InstallPrerequisite(boot *spaceconfig.Bootstrap) (recreate
 // InstallDifference explains an optional replacement. Failure to compare here
 // leaves any separate controller advice intact.
 func (s ImageSources) InstallDifference(boot *spaceconfig.Bootstrap) (note, problem string) {
+	if vmapi.IsLibkrun(boot.VM.Backend) {
+		return "", ""
+	}
 	if usesImageBundle(boot.VM.Backend) {
 		switch state, err := s.firecrackerImageState(boot); {
 		case err != nil:
@@ -70,9 +74,18 @@ func (s ImageSources) InstallDifference(boot *spaceconfig.Bootstrap) (note, prob
 	return note, ""
 }
 
+// HasChatUpgradeTarget reports whether this build has a replacement
+// distribution to compare or install for a prepared room.
+func HasChatUpgradeTarget(backend string) bool {
+	return !vmapi.IsLibkrun(backend)
+}
+
 // UpgradeDifference also checks the VM chat profile. A comparison problem
 // gives a note without proposing a replacement.
 func (s ImageSources) UpgradeDifference(boot *spaceconfig.Bootstrap) (reason, note string, chatCurrent bool) {
+	if vmapi.IsLibkrun(boot.VM.Backend) {
+		return "", "", false
+	}
 	if usesImageBundle(boot.VM.Backend) {
 		state, err := s.firecrackerImageState(boot)
 		switch {

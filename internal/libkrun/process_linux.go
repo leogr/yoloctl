@@ -1,0 +1,91 @@
+//go:build libkrun
+
+package libkrun
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+func cloneFile(src *os.File, path string) error {
+	dst, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	return errors.Join(unix.IoctlFileClone(int(dst.Fd()), int(src.Fd())), dst.Close())
+}
+
+func launcherCommand(f *os.File, _ string) (*exec.Cmd, error) {
+	// Resolve the verified file through the helper, not a potentially renumbered
+	// child descriptor. ExtraFiles starts with the kernel in slot three.
+	cmd := exec.Command(fmt.Sprintf("/proc/%d/fd/%d", os.Getpid(), f.Fd()))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	return cmd, nil
+}
+
+func hostReady() error {
+	kvm, err := os.OpenFile("/dev/kvm", os.O_RDWR, 0)
+	if err != nil {
+		return fmt.Errorf("libkrun requires accessible /dev/kvm: %w", err)
+	}
+	return kvm.Close()
+}
+
+func identity(pid int) (process, error) {
+	b, e := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if e != nil {
+		return process{}, e
+	}
+	i := strings.LastIndex(string(b), ") ")
+	if i < 0 {
+		return process{}, errors.New("invalid process identity")
+	}
+	tail := string(b[i+2:])
+	fields := strings.Fields(tail)
+	if len(fields) < 20 {
+		return process{}, errors.New("short process identity")
+	}
+	if fields[0] == "Z" {
+		return process{}, os.ErrNotExist
+	}
+	if _, err := strconv.ParseUint(fields[19], 10, 64); err != nil {
+		return process{}, err
+	}
+	return process{pid, fields[19]}, nil
+}
+
+func signalChild(_ *os.Process, p process, sig unix.Signal) error {
+	return p.signal(sig)
+}
+
+func (p process) signal(sig unix.Signal) error {
+	if p.PID <= 1 || p.Start == "" {
+		return errors.New("missing process identity")
+	}
+	fd, e := unix.PidfdOpen(p.PID, 0)
+	if errors.Is(e, unix.ESRCH) {
+		return nil
+	}
+	if e != nil {
+		return e
+	}
+	defer func() { _ = unix.Close(fd) }()
+	current, e := identity(p.PID)
+	if gone(e) {
+		return nil
+	}
+	if e != nil {
+		return e
+	}
+	if current != p {
+		return nil
+	}
+	return unix.PidfdSendSignal(fd, sig, nil, 0)
+}

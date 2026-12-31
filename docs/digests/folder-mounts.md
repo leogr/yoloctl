@@ -1,6 +1,7 @@
 # Mounting a box's host folders
 
 Verification: `be9675974f9e74b04f903c3b3d28b144f318f5ab` and accompanying changes.
+Trial mode checked at `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying changes.
 
 [FACT] A folder's name is its path on the computer, in settings, messages and
 views. In the VM a share lies at a place of yoloctl's own, `/mnt/host/ID`; `ID` is
@@ -17,11 +18,11 @@ share on the computer. The name itself must be a real folder: a file or a symlin
 there ends the command, and symlinks above it are followed. Missing folders are
 made again, empty, only after one yes for all of them, at a terminal on stdin and
 stderr. `--yes` and `--force` don't answer it. Without a yes nothing is made. The
-folders ask for mode 0755 on Firecracker and 0750 on Lima. The question comes
-before the VM is configured, and in a running space before it is drained or its VM
-removed. `space mount` asks about the shares that stay. After that, and at every
-boot, the look only names what is missing. A space that isn't restarted is not
-asked. [10](#source-10)
+folders ask for mode 0755 on Firecracker and libkrun and 0750 on Lima.
+The question comes before the VM is configured, and in a running space
+before it is drained or its VM removed. `space mount` asks about the
+shares that stay. After that, and at every boot, the look only names what
+is missing. A space that isn't restarted is not asked. [10](#source-10)
 
 [FACT] yoloctl opens a host workdir and every further bind itself, in the VM,
 once and with `openat2` below the opened root of its share. A relative symlink
@@ -89,6 +90,10 @@ out, and refuses the copy only when the requested path is in it. [5](#source-5)
 skips.
 [6](#source-6)
 
+[FACT] The Linux trial uses VirtioFS. Its grant limit includes catalogs,
+and its file mapping policy affects databases in the project directory.
+[11](#source-11)
+
 ## Sources
 
 1. <a id="source-1"></a> [Places and messages](../../internal/container/places.go#L1) — `Place`, `recordedPlace`, `withPlaces`, `OutlivesClient`, `FolderError`, `RefuseFolder`.
@@ -102,3 +107,4 @@ skips.
 9. <a id="source-9"></a> [Readers](../../cmd/yoloctl/share_place_test.go#L1) — `workdirDevcontainer` in agentbox.go, `operatorPaths` in controller_completion.go, `SelectRole` in internal/agentbox/role.go, `guestOpen` and `ReadSharedDir` in internal/followview/guest.go.
 10. <a id="source-10"></a> [Shares before a start](../../cmd/yoloctl/shared_folders.go#L1) and
     [requested mode](../../internal/vm/storage.go#L90-L96) — `checkSharedFolders`, `askAboutFolders`, `onlyLookAtFolders`; called in controller_deploy.go, controller_lifecycle.go, controller_mounts.go, space_archive.go, space_image_update.go and space_upgrade_retained.go; shared_folders_test.go.
+11. <a id="source-11"></a> [Trial mounts and limits](libkrun.md#shared-folders).

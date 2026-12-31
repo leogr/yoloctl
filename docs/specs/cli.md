@@ -13,10 +13,10 @@ unavailable; use named `box create`, `box attach` and `box list`. [1](#source-1)
 
 [FACT] A host command that requires an absent named space reports
 `space "NAME" does not exist` and exits with status 1. VM SSH and boot logs
-can still inspect a retained legacy Lima VM. Retained Firecracker metadata
-without a bootstrap requires recovery. The host checks saved metadata
+can still inspect a retained legacy Lima VM. Retained Firecracker or libkrun
+metadata without a bootstrap requires recovery. The host checks saved metadata
 without starting a VM. `space logs --host NAME` can still
-read historical records for that name. [1](#source-1)
+read historical records for that name. [1](#source-1) [19](#source-19)
 
 [FACT] A missing named box reports `box "NAME" does not exist in space
 "SPACE"`. Commands that require the box exit 1. An idempotent `box stop`
@@ -212,6 +212,44 @@ wait or named client still stops on it.
 [FACT] VM backend completion lists adapters linked into the host build without
 probing a VM. Prepared-image arguments complete host directories. These
 callbacks cover both space creation and import. [1](#source-1)
+
+[FACT] Only a tagged Linux amd64 or arm64 build offers the libkrun trial.
+The host needs KVM access. Shared files can be damaged. In this example,
+replace `PROJECT` with a disposable project and `DIR` with the matching
+image directory printed by the packager.
+[65](#source-65) [66](#source-66)
+
+```sh
+bin/libkrun/yoloctl space create lab --workdir PROJECT --account tester --backend libkrun --vm-image DIR
+```
+
+[FACT] `space import` takes the same pair of flags for a new destination.
+A restart uses the saved choice. A build without that driver can
+show the trial space as `Unavailable` alongside ordinary spaces. Use the
+matching trial build to manage it. [65](#source-65) [67](#source-67)
+
+[FACT] For a stopped libkrun space, `space set lab --shared-file-memory refuse`
+changes every shared folder at the next start. Use `allow` to restore the
+current default explicitly. Lima and Firecracker reject the flag. Import
+to either warns and drops an explicit choice. Keep schema-1 trial images
+with their original build. [65](#source-65) [66](#source-66) [67](#source-67)
+
+[DERIVED] To verify the setting, check that the VirtioFS mount lacks
+`dax` and try a file-backed `MAP_SHARED` mapping on a disposable regular
+file in a writable grant. Expect success with `allow` and `ENODEV` with
+`refuse`. Refusal prevents lost edits through shared memory only.
+Ordinary writes can still overwrite each other. A SQLite WAL client
+can fail when writing or even reading a project database. [65](#source-65)
+
+[INFERENCE] With `allow`, programs can use shared files as memory. If
+two spaces or the computer and a space edit the same file at once,
+changes can be lost silently. Using one WAL database across systems
+risks corruption because its clients need a common WAL index. [65](#source-65)
+
+[FACT] If the application can choose a database directory, a box declaring
+`data_mounts: {db: rw}` can use `/var/lib/yoloctl/box-data/db` for the
+database and its side files on the native disk. **`box destroy` deletes
+this folder even with `--keep-manifest`.** [68](#source-68)
 
 [FACT] For Lima, `space create`, `space import`, `space start` and `space recreate`
 reject a socket path that is too long for the selected home and space name,
@@ -703,3 +741,7 @@ the displayed timezone. [49](#source-49)
 62. <a id="source-62"></a> [Antigravity launch settings](../digests/agy-model-resolution.md).
 63. <a id="source-63"></a> [OpenCode launch settings and resume](../digests/opencode-resume.md).
 64. <a id="source-64"></a> [Shares before a start](../digests/folder-mounts.md).
+65. <a id="source-65"></a> [Linux trial and shared file mappings](../digests/libkrun.md).
+66. <a id="source-66"></a> [Explicit trial media](../digests/libkrun-image.md).
+67. <a id="source-67"></a> [Destination flags and import checks](../digests/space-archives.md).
+68. <a id="source-68"></a> [Native box folders](../digests/box-data-mounts.md).

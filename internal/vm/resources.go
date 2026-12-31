@@ -18,7 +18,11 @@ func AutomaticCPUs(backend string, host resources.HostCPU) (int, string, error) 
 	}
 	basis := host.Describe()
 	if clipped {
-		basis += fmt.Sprintf(", capped at %d on Firecracker", maximum)
+		label := "Firecracker"
+		if vmapi.IsLibkrun(backend) {
+			label = backend
+		}
+		basis += fmt.Sprintf(", capped at %d on %s", maximum, label)
 	}
 	return n, basis, nil
 }
@@ -48,6 +52,12 @@ func DeclaredInstances(ctx context.Context) ([]Instance, error) {
 		rows = append(rows, instances...)
 	}
 	return rows, nil
+}
+
+// SupportsSharedFileMemory reports whether a space can choose how its
+// shared files are mapped by programs in the VM.
+func SupportsSharedFileMemory(backend string) bool {
+	return vmapi.IsLibkrun(backend)
 }
 
 // ResourceChange contains the editable VM boot settings. An edit does not
@@ -135,7 +145,7 @@ func (host ResourceInputs) systemDisk(boot *spaceconfig.Bootstrap, requested str
 // disk can be filled. Growing saves a size now for the next recreate.
 func InspectDiskCapacity(backend string, size, available uint64, path string, growing bool) (string, error) {
 	pause := ""
-	if backend == "firecracker" {
+	if usesImageBundle(backend) {
 		need := vmapi.HostStorageStartFree + vmapi.FormatAllocation(backend, size)
 		if available < need {
 			if growing {

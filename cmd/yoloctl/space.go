@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -197,6 +198,18 @@ func tailLimaLog(ctx context.Context, spaceName string, lines int, follow bool, 
 	return errors.Join(err, view.Close())
 }
 
+func trialImageHelp(cmd *cobra.Command) {
+	if !trialAvailable() {
+		return
+	}
+	cmd.Long += "\n\nTry libkrun only with disposable data. Shared files can be damaged."
+	if cmd.Name() == "create" {
+		cmd.Long += "\n  yoloctl space create lab --workdir PROJECT --account tester --backend libkrun --vm-image DIR"
+	}
+	cmd.Flags().Lookup("backend").Usage += ". The libkrun trial requires --backend libkrun --vm-image DIR"
+	cmd.Flags().Lookup("vm-image").Usage = "Optional for Firecracker. Required for libkrun. Use the trial image directory for this computer."
+}
+
 func newSpaceCreateCmd() *cobra.Command {
 	var workdir, initialAccount string
 	var noStart bool
@@ -311,6 +324,7 @@ This is not a reservation; VMs still share host CPUs. Use --cpus 4 explicitly.
 	cmd.Flags().StringVar(&workdir, "workdir", "", "Required default host project directory")
 	cmd.Flags().StringVar(&initialAccount, "account", "", "Required initial account name (also the space default)")
 	cmd.Flags().BoolVar(&noStart, "no-start", false, "Initialize the account disk, then leave the VM stopped")
+	trialImageHelp(cmd)
 	_ = cmd.MarkFlagRequired("account")
 	_ = cmd.MarkFlagRequired("workdir")
 	return cmd
@@ -1693,7 +1707,11 @@ func writeInstancesJSON(w io.Writer, instances []vmhost.Instance, disks map[stri
 
 // printInstances shows the VM system disk and the saved data disk separately.
 func printInstances(w io.Writer, instances []vmhost.Instance, disks map[string]spaceListDisks) error {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	var flags uint
+	if slices.ContainsFunc(instances, func(inst vmhost.Instance) bool { return vmapi.IsLibkrun(inst.VMType) }) {
+		flags = tabwriter.StripEscape
+	}
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', flags)
 	_, _ = fmt.Fprintln(tw, "NAME\tSTATUS\tCPUS\tMEMORY\tSYSTEM DISK\tDATA DISK\tDIR")
 	for _, inst := range instances {
 		disk := disks[inst.Name]
@@ -1701,15 +1719,23 @@ func printInstances(w io.Writer, instances []vmhost.Instance, disks map[string]s
 		if disk.dataBytes != 0 {
 			data = humanBytes(disk.dataBytes)
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\t%s\t%s",
 			inst.Name, inst.Status, inst.CPUs,
 			humanBytes(inst.Memory), humanBytes(inst.Disk), data, inst.Dir)
+		sep := "\n  "
+		if vmapi.IsLibkrun(inst.VMType) {
+			// Escape the line break inside the last cell. A standalone
+			// note would end alignment for the rows that follow.
+			sep = "\xff\n\xff  "
+			_, _ = fmt.Fprint(tw, sep, "VM type: libkrun (trial)")
+		}
 		if inst.StatusDetail != "" {
-			_, _ = fmt.Fprintf(tw, "  %s\n", inst.StatusDetail)
+			_, _ = fmt.Fprint(tw, sep, inst.StatusDetail)
 		}
 		if note := pendingDiskNote(inst.Disk, disk.savedSystem); note != "" {
-			_, _ = fmt.Fprintf(tw, "  %s\n", note)
+			_, _ = fmt.Fprint(tw, sep, note)
 		}
+		_, _ = fmt.Fprintln(tw)
 	}
 	return tw.Flush()
 }

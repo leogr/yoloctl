@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // SSH and VM logs can inspect a retained VM without a bootstrap. An exact
@@ -30,6 +32,9 @@ func RequireRuntimeTarget(name string, missing func(string) error, conflict func
 		return err
 	}
 
+	if err := checkRetainedTrial(name); err != nil {
+		return conflict(err)
+	}
 	bundle, err := layout.SpaceBundleDir(name)
 	if err != nil {
 		return err
@@ -64,4 +69,28 @@ func RequireRuntimeTarget(name string, missing func(string) error, conflict func
 		}
 	}
 	return missing(name)
+}
+
+// The instance keeps its name even when this build has no trial driver.
+func checkRetainedTrial(name string) error {
+	if err := layout.ValidateExistingSpaceName(name); err != nil {
+		return err
+	}
+	root, err := layout.ConfigRoot()
+	if err != nil {
+		return err
+	}
+	return checkForeignInstance(name, "libkrun", filepath.Join(root, "libkrun", "instances", name))
+}
+
+func checkForeignInstance(name, kind, path string) error {
+	if _, err := os.Lstat(path); err == nil {
+		if vmapi.IsLibkrun(kind) {
+			return fmt.Errorf("space %q has conflicting libkrun VM metadata. To manage it, restore its bootstrap. For a new space, choose a different name", name)
+		}
+		return fmt.Errorf("space %q has conflicting %s VM metadata", name, kind)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }

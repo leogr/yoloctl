@@ -110,12 +110,12 @@ Firecracker/Lima resizing or restart behavior. [16](#source-16) [17](#source-17)
 8. <a id="source-8"></a> [Apple vm_stat at 2085a5d15f370b5580365275555afd313e845550](https://github.com/apple-opensource/system_cmds/blob/2085a5d15f370b5580365275555afd313e845550/vm_stat.tproj/vm_stat.c#L125) — printed page categories.
 9. <a id="source-9"></a> [scripts/smoke/common.sh](../../scripts/smoke/common.sh#L265-L267) — smoke_create_space explicit memory/CPU budget.
 10. <a id="source-10"></a> [internal/resources/memory_test.go](../../internal/resources/memory_test.go#L8) — policy, decoder and explicit-unit tests.
-11. <a id="source-11"></a> [cmd/yoloctl/space_resources.go](../../cmd/yoloctl/space_resources.go#L32-L369) — `newSpaceSetCmd`, `newSpaceEditCmd`, stopped guard, snapshots, editor and desired-first publication.
+11. <a id="source-11"></a> [cmd/yoloctl/space_resources.go](../../cmd/yoloctl/space_resources.go#L34-L383) — `newSpaceSetCmd`, `newSpaceEditCmd`, stopped guard, snapshots, editor and desired-first publication.
 12. <a id="source-12"></a> [Boot](../../internal/vm/boot.go#L79-L109) — `Boot.ConfigureResources` synchronizes saved resources before starting a new or stopped VM.
 13. <a id="source-13"></a> [internal/vmapi/resources.go](../../internal/vmapi/resources.go#L33) — `ValidateResources` adapter bounds and stopped-state error.
 14. <a id="source-14"></a> [internal/firecracker/driver_linux.go](../../internal/firecracker/driver_linux.go#L226-L264) — `SetResources` stopped/identity checks and narrow configuration update.
 15. <a id="source-15"></a> [internal/lima/resources.go](../../internal/lima/resources.go#L21) — `SetInstanceResources`, stopped/process checks and resolved-YAML resource updates.
-16. <a id="source-16"></a> [cmd/yoloctl/space_resources_test.go](../../cmd/yoloctl/space_resources_test.go#L75) — preservation, refusal, pending apply and editor/host-only regressions.
+16. <a id="source-16"></a> [cmd/yoloctl/space_resources_test.go](../../cmd/yoloctl/space_resources_test.go#L104) — preservation, refusal, pending apply and editor/host-only regressions.
 17. <a id="source-17"></a> [Firecracker regressions](../../internal/firecracker/resources_linux_test.go#L58) — narrow writes, stopped-state proof and temporary configurations.
 18. <a id="source-18"></a> [Lima regressions](../../internal/lima/resources_test.go#L46) — narrow writes, stopped-state proof and temporary configurations.
 19. <a id="source-19"></a> [Automatic VM CPUs](vm-cpus.md) — creation-time CPU selection digest.
@@ -125,4 +125,4 @@ Firecracker/Lima resizing or restart behavior. [16](#source-16) [17](#source-17)
 22. <a id="source-22"></a> [Host memory decoders](../../internal/resources/memory.go#L57-L122) — `parseMemInfo` and `parseVMStat`.
 23. <a id="source-23"></a> [Automatic memory reasons](../../internal/resources/memory.go#L124-L154) — `describeVMDefault` and `FormatGiB`.
 24. <a id="source-24"></a> [Resource inspection](../../internal/vm/resources.go#L53-L132) — `InspectResources`, `ValidateBootSize`, `systemDisk` and the
-    [stopped-space inspection test](../../cmd/yoloctl/space_resources_test.go#L519-L565).
+    [stopped-space inspection test](../../cmd/yoloctl/space_resources_test.go#L548-L594).

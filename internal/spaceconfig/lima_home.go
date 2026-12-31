@@ -7,13 +7,14 @@ import (
 	"sort"
 
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // SelectNewLimaHome is only for creation/import. Never call it while loading,
 // starting or recreating an existing space: an absent field means legacy.
 func (b *Bootstrap) SelectNewLimaHome() error {
 	b.VM.LimaHome = ""
-	if runtime.GOOS != "darwin" || b.VM.Backend == "firecracker" {
+	if runtime.GOOS != "darwin" || vmapi.UsesVMImage(b.VM.Backend) {
 		return nil
 	}
 	home, err := layout.NewLimaHome()
@@ -126,7 +127,7 @@ func limaHomes(withNew bool, listSpaces func() ([]string, error)) ([]string, err
 		if err != nil {
 			return nil, err
 		}
-		if b.VM.Backend == "firecracker" {
+		if vmapi.UsesVMImage(b.VM.Backend) {
 			continue
 		}
 		home, err := layout.ResolveLimaHome(b.VM.LimaHome)

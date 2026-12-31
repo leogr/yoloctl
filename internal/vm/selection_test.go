@@ -48,6 +48,60 @@ func useSelectionDrivers(t *testing.T, drivers map[string]func() vmapi.Driver) {
 	t.Cleanup(func() { registry.Lock(); registry.factories = old; registry.Unlock() })
 }
 
+func TestUnavailableTrialDriverAdvice(t *testing.T) {
+	useSelectionDrivers(t, nil)
+	_, err := Driver("libkrun")
+	if err == nil || !strings.Contains(err.Error(), "trial build") {
+		t.Fatalf("missing trial build advice: %v", err)
+	}
+	if runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
+		if !strings.Contains(err.Error(), "for this computer") {
+			t.Fatalf("matching build: %v", err)
+		}
+	} else if !strings.Contains(err.Error(), "64-bit x86 or Arm Linux") || strings.Contains(err.Error(), "for this computer") {
+		t.Fatalf("unsupported host: %v", err)
+	}
+	if runtime.GOOS == "darwin" && (!strings.Contains(err.Error(), "--backend lima") || !strings.Contains(err.Error(), "omit --vm-image")) {
+		t.Fatalf("new space on Mac: %v", err)
+	}
+}
+
+func TestRetainedTrialDoesNotSelectLima(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("YOLOCTL_HOME", root)
+	t.Setenv("PATH", t.TempDir())
+	if err := os.MkdirAll(filepath.Join(root, "libkrun", "instances", "lab"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ForSpace("lab"); err == nil || !strings.Contains(err.Error(), "restore its bootstrap") {
+		t.Errorf("missing bootstrap: %v", err)
+	}
+	missing := func(string) error { return os.ErrNotExist }
+	if err := RequireRuntimeTarget("lab", missing, func(e error) error { return e }); err == nil || !strings.Contains(err.Error(), "libkrun") {
+		t.Errorf("runtime target: %v", err)
+	}
+	if _, found, err := New().LookupBackend(t.Context(), "lab", "lima"); found || err == nil ||
+		!strings.Contains(err.Error(), "libkrun") || !strings.Contains(err.Error(), "different name") {
+		t.Errorf("new destination: found=%v err=%v", found, err)
+	}
+	if _, found, err := New().LookupBackend(t.Context(), "other", "lima"); found || err != nil {
+		t.Errorf("unrelated name: found=%v err=%v", found, err)
+	}
+	dir, err := layout.SpaceBundleDir("lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "space.yaml"), []byte("schema_version: 2\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ForSpace("lab"); err == nil || !strings.Contains(err.Error(), "restore its bootstrap") {
+		t.Errorf("legacy bootstrap: %v", err)
+	}
+}
+
 func TestSavedBackendWithOnlyLimaLinked(t *testing.T) {
 	t.Setenv("YOLOCTL_HOME", t.TempDir())
 	useSelectionDrivers(t, map[string]func() vmapi.Driver{

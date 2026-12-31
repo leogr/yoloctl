@@ -7,6 +7,6 @@ import (
 	"errors"
 )
 
-func runVMInternal(context.Context, []string) error {
+func runFirecrackerInternal(context.Context, []string) error {
 	return errors.New("the Firecracker backend requires a Linux amd64 host")
 }

@@ -14,7 +14,7 @@ func WorkloadSystemd(space string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return driver.Kind() != "firecracker", nil
+	return !usesImageBundle(driver.Kind()), nil
 }
 
 // ServicesUseVMInit reads the saved service choice without requiring a linked
@@ -27,5 +27,5 @@ func ServicesUseVMInit(space string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return b.VM.Backend == "firecracker", nil
+	return usesImageBundle(b.VM.Backend), nil
 }

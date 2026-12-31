@@ -2,7 +2,9 @@ package vm
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/vmapi"
@@ -101,9 +103,30 @@ func (b Boot) bootConfigured(ctx context.Context, boot *spaceconfig.Bootstrap, m
 		return err
 	}
 	err := b.Step(ctx, "Booting VM", func(ctx context.Context) error { return b.Machine.Start(ctx, boot.Name) })
+	// A replacement in progress has its own recovery command.
+	if err != nil && boot.ImageUpdate == nil && vmapi.IsLibkrun(boot.VM.Backend) {
+		return trialBootError(boot.Name, err)
+	}
 	// Lima can reject nesting at runtime even when host checks passed.
 	if err != nil && vmapi.NestedPreference(boot.VM.NestedVirtualization) == "on" {
 		return fmt.Errorf("%w; use yoloctl space set %s --nested-virtualization off to disable the requested setting", err, boot.Name)
 	}
 	return err
+}
+
+func trialBootError(space string, err error) error {
+	var path *os.PathError
+	if !errors.As(err, &path) || path.Path != "/dev/kvm" {
+		return err
+	}
+	var advice string
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		advice = "This space needs KVM. Ask your administrator to make /dev/kvm available on this computer."
+	case errors.Is(err, os.ErrPermission):
+		advice = "Your Linux account cannot open /dev/kvm for reading and writing. Ask your administrator for KVM access."
+	default:
+		return err
+	}
+	return fmt.Errorf("%s Space %s is saved. Once KVM is available, repeat your command with the same options if you used space start --update-controller or space upgrade. Otherwise, run yoloctl space start %s. %w", advice, space, space, err)
 }

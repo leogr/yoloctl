@@ -42,6 +42,40 @@ func shareMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 	return placeShares(mounts), nil
 }
 
+var controllerCatalogues = []string{"agents", "features", "capabilities", boxtemplate.TemplateCatalog, recipe.Catalog}
+
+// checkFolderSlots runs before admission or restart consent, without
+// creating catalogue directories. A nested grant retains its own slot.
+func checkFolderSlots(boot *spaceconfig.Bootstrap, action, path string) error {
+	limit, err := vmhost.FolderLimit(boot.VM.Backend)
+	if err != nil || limit == 0 || len(boot.Mounts)+len(controllerCatalogues) <= limit {
+		return err
+	}
+	grants := make(map[string]bool, len(boot.Mounts))
+	for _, m := range boot.Mounts {
+		grants[m.Source] = true
+	}
+	need := len(grants) + len(controllerCatalogues)
+	if need <= limit {
+		return nil
+	}
+	switch action {
+	case "create", "import":
+		if vmhost.LimaOnPath() {
+			return fmt.Errorf("These %d shared folders exceed the trial limit of %d. If Lima works on this computer, retry with --backend lima instead of --backend libkrun and omit --vm-image DIR.", len(grants), limit-len(controllerCatalogues)) //nolint:staticcheck // shown to the person as written
+		}
+		return fmt.Errorf("These %d shared folders exceed the trial limit of %d. Use fewer folders if possible. "+ //nolint:staticcheck // shown to the person as written
+			"For a backup, remove unused shares in the original space and export again. "+
+			"If you can set up Lima here, retry with --backend lima instead of --backend libkrun and omit --vm-image DIR.", len(grants), limit-len(controllerCatalogues))
+	case "add":
+		// Only a controller validation of a specific removal can prove
+		// that an existing grant is unused.
+		return fmt.Errorf("adding %s needs %d folder slots. This VM has %d. No folder was added. For this trial, work inside a folder already shared with %s", path, need, limit, boot.Name)
+	default:
+		return fmt.Errorf("%s needs %d folder slots. This launcher has %d. Use a trial build and image that support these folders", boot.Name, need, limit)
+	}
+}
+
 func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 	mounts, err := shareMounts(boot)
 	if err != nil {
@@ -51,7 +85,7 @@ func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, kind := range []string{"agents", "features", "capabilities", boxtemplate.TemplateCatalog, recipe.Catalog} {
+	for _, kind := range controllerCatalogues {
 		path := filepath.Join(root, kind)
 		if err := os.MkdirAll(path, 0o700); err != nil {
 			return nil, err
@@ -252,6 +286,9 @@ func installAndInitializeDisk(ctx context.Context, boot *spaceconfig.Bootstrap, 
 // Only the explicit image-update transaction may deploy a selected checkpoint.
 func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, update bool, initialize *controller.StoreBundle, errw io.Writer) error {
 	if err := validateInstancePaths(boot.VM.Backend, boot.Name); err != nil {
+		return asUserError(err)
+	}
+	if err := checkFolderSlots(boot, "start", ""); err != nil {
 		return asUserError(err)
 	}
 	if err := spaceImageProbe(ctx).BeforeStart(ctx, boot); err != nil {

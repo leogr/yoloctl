@@ -5,12 +5,19 @@ Refusal wording verified at `f03e70a9` and accompanying changes.
 Space list verified at `8041c3aa` and accompanying changes.
 Resumed grow refusal verified on tree `fbaf9f243b18` and accompanying changes.
 Host command references checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
+Trial driver checked at `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying changes.
 
 [FACT] `space create --data-disk SIZE` sets the data disk (accounts and
 declarations): whole GiB, at least 4 GiB, default 10 GiB; spaces saved before
 the setting are 10 GiB. It is never autosized. The adapter allocates it at the
 saved size (Firecracker a sparse `data.ext4`, Lima `limactl disk create
 --size`). [1](#source-1) [2](#source-2)
+
+[FACT] The Linux libkrun driver also creates a sparse `data.ext4`. Growth
+checks the image capability and locks the disk. When the instance
+directory exists, the driver also locks the instance and checks that
+the VM is stopped. The accepted trial manifest requires
+`data_disk_grow` equal to 1. [14](#source-14) [15](#source-15) [16](#source-16)
 
 [FACT] `space list` shows the VM system disk and the saved data disk in
 separate columns, using the host bootstrap for the data size even when a
@@ -88,3 +95,6 @@ fallback, stopped-only reads and extends, the boot record and the log check.
 12. <a id="source-12"></a> [List output](../../cmd/yoloctl/space.go#L1658-L1730) — text and JSON size fields.
     [Grow advice](../../internal/vm/storage.go#L81-L88) feeds [the space view](../../cmd/yoloctl/space_disk.go#L245-L258).
 13. <a id="source-13"></a> [Disk deletion](../../internal/firecracker/disk_linux.go#L91-L144) — `CheckAccountDiskUnused`, `DeleteAccountDisk`.
+14. <a id="source-14"></a> [Trial data file](../../internal/libkrun/disk.go#L50-L89) — `CreateAccountDisk` and `sparse`.
+15. <a id="source-15"></a> [Trial grow](../../internal/libkrun/grow.go#L21-L169) — `DataDiskGrowSupported` and `ExtendDataDisk`.
+16. <a id="source-16"></a> [Trial image capability](libkrun-image.md).

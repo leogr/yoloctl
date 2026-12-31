@@ -96,6 +96,9 @@ func controllerMountChange(action string) func(*cobra.Command, []string) error {
 		if err := next.Validate(); err != nil {
 			return err
 		}
+		if err := checkFolderSlots(&next, action, canonical); err != nil {
+			return asUserError(err)
+		}
 		payload, err := json.Marshal(next.Mounts)
 		if err != nil {
 			return err

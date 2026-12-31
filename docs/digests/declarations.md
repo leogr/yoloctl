@@ -3,6 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Per-box secret references verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Native settings fields and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 Stable text declaration upgrade and final stops verified on `df91933d70c1c43e769e7f112271a3415307ebf3` and the accompanying foundation and upgrade changes.
+Trial bootstrap checked at `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying changes.
 
 [FACT] A space owns a selected-adapter VM and an independent ext4 data disk. Host
 `spaces/<space>/space.yaml` is schema-3 bootstrap only: identity, disk ID/UUID,
@@ -42,6 +43,21 @@ bootstrap persists the selected backend and optional `vm.lima_home`;
 [Lima storage](lima-storage.md) records new macOS placement and legacy fallback. New Linux amd64 spaces default to
 Firecracker; other platforms and empty legacy records select Lima. [2](#source-2)
 [4](#source-4) [5](#source-5) [20](#source-20) [21](#source-21)
+
+[FACT] The Linux trial records `vm.backend: libkrun` and a clean absolute
+`vm.image` path to `vm-images/libkrun/ID`. It rejects `vm.lima_home`
+and host grants intersecting the installed image. Archive validation
+checks the layout and lowercase hexadecimal ID. Live load and save also
+bind the selection and both pending replacement paths to the local
+store. An untagged build refuses to save this record.
+[51](#source-51) [52](#source-52)
+
+[FACT] The schema-3 host record can include `vm.shared_file_memory`.
+An empty value is omitted on save. Absence follows the boot default
+(`allow`), while explicit `allow` or `refuse` survives unrelated edits.
+Correct an unknown value in the host's `space.yaml`. The flag to change
+it requires a stopped libkrun space with compatible recorded media.
+[51](#source-51) [53](#source-53) [54](#source-54)
 
 [FACT] The Lima template pins official Ubuntu Minimal 24.04 release-20261211 images
 and SHA256 digests for x86_64/aarch64. Provisioning runs apt only when a required
@@ -218,7 +234,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings, strict schema parsing and `LoadBootstrap`.
+1. <a id="source-1"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L28) — Bootstrap, Settings, strict schema parsing and `LoadBootstrap`.
 2. <a id="source-2"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L118) — native/host path construction.
 3. <a id="source-3"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L382) — `rootSpaceRefusal`, used by `newSpaceImportCmd` too, with `TestRootLeavesNothingBehind`; `createControllerSpace`: required default workdir and initial account (L399-L406), initialization seed (L488-L491); `saveControllerSeed` private write (L519-L529).
 4. <a id="source-4"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L31-L69) — host grants and narrow read-only catalog mounts.
@@ -238,7 +254,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 18. <a id="source-18"></a> [agentbox_reconcile_test.go](../../cmd/yoloctl/agentbox_reconcile_test.go#L71) — reject invalid changes; repair a missing image.
 19. <a id="source-19"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L806-L809) — image validation at persistence.
 20. <a id="source-20"></a> [internal/vm/vm.go](../../internal/vm/vm.go#L1) — `Driver`, `ForSpace`
-21. <a id="source-21"></a> [bootstrap](../../internal/spaceconfig/bootstrap.go#L63) — `VMSettings`, `Validate`.
+21. <a id="source-21"></a> [bootstrap](../../internal/spaceconfig/bootstrap.go#L66) — `VMSettings`, `Validate`.
 22. <a id="source-22"></a> [assets/lima/yoloctl.yaml.tmpl](../../assets/lima/yoloctl.yaml.tmpl#L6) — image pins and system provisioning.
 23. <a id="source-23"></a> [assets/embed.go](../../assets/embed.go#L37-L40) — `SandboxVersion` v0.1.13; executable/Rego bytes come from the compiled qualification and embedded artifacts, not a VM-side download.
 24. <a id="source-24"></a> [internal/lima/template_test.go](../../internal/lima/template_test.go#L67) — `TestTemplatePinsMinimalImagesForBothGuestArchitectures`.
@@ -269,3 +285,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 48. <a id="source-48"></a> [Edited binds](../../cmd/yoloctl/box_edit_binds.go#L1) — `resolveEditedWorkdir` (called by `editThroughController`), `settleEditedBinds` (called by `runControllerDocument` and `runEdit`); `Workdir.Unresolved` in internal/agentbox/workdir.go; `ValidateBindTarget` in internal/agentbox/mount.go, called also by `buildAgentboxConfig` and `applySetOptions`; `generatedStateMount` knows the folder of the removed Gemini agent; box_edit_binds_test.go, bind_at_state_folder_test.go. Verified at `4870cc3db` and accompanying changes.
 49. <a id="source-49"></a> [Box ports](../../internal/agentbox/port_binding.go#L1) — `CheckPortBindings`; `checkEditedPorts` (agentbox_reconcile.go), `buildTemplatePreview` (box_template.go), `warnSkippedDevcontainerPorts` (agentbox.go) and `Parse` in internal/devcontainer; tests in port_binding_test.go and cmd/yoloctl/agentbox_ports_test.go.
 50. <a id="source-50"></a> [Folders opened first](../../cmd/yoloctl/space.go#L865-L915) — `requireBindGrant`, `requireBoxFolders`, called by `validateAgentboxRuntime` (agentbox.go) and `runRebuild` (agentbox_reconcile.go); `canonicalizeUserMountSources` (agentstate.go) for the saving commands; box_folders_test.go.
+51. <a id="source-51"></a> [VM fields and constraints](../../internal/spaceconfig/bootstrap.go#L20-L204) — `VMSettings` and `Bootstrap.Validate`.
+52. <a id="source-52"></a> [Image paths](../../internal/spaceconfig/bootstrap.go#L220-L324) — `checkImagePaths`, `checkLocalImageStore`, load and `Save`.
+53. <a id="source-53"></a> [Space settings](../../cmd/yoloctl/space_resources.go#L226-L313) — `changeSpaceResources`.
+54. <a id="source-54"></a> [Recorded image](../../internal/libkrun/adapter_linux.go#L18-L32) — `CheckSharedFileMemory`.

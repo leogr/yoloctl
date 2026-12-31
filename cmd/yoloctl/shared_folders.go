@@ -36,6 +36,9 @@ func onlyLookAtFolders(ctx context.Context) context.Context {
 // them. Each must be a real folder there, its own name no symlink. Missing ones
 // are made, empty, only with the person's yes.
 func checkSharedFolders(ctx context.Context, boot *spaceconfig.Bootstrap) error {
+	if err := checkFolderSlots(boot, "start", ""); err != nil {
+		return asUserError(err)
+	}
 	shares := slices.Clone(boot.Mounts)
 	slices.SortFunc(shares, func(a, b spaceconfig.Mount) int { return strings.Compare(a.Source, b.Source) }) // outer ones first
 	var missing []string

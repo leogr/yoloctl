@@ -35,6 +35,25 @@ func TestSplitBootstrapKeepsDeclarationsOnNativeDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if parsed.VM.SharedFileMemory != "" || parsed.VM.RefusesSharedFileMemory() != (DefaultSharedFileMemory == "refuse") {
+		t.Fatal("omitted shared file memory choice must follow the default without saving it")
+	}
+	for _, choice := range []string{"allow", "refuse", "unknown"} {
+		saved := *b
+		saved.VM.SharedFileMemory = choice
+		raw, err := yaml.Marshal(saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ParseBootstrap(raw)
+		if choice == "unknown" {
+			if err == nil || !strings.Contains(err.Error(), "vm.shared_file_memory to allow or refuse") {
+				t.Fatalf("missing repair for saved choice: %v", err)
+			}
+		} else if err != nil || got.VM.SharedFileMemory != choice || got.VM.RefusesSharedFileMemory() != (choice == "refuse") {
+			t.Fatalf("wrong saved choice for %s: %v", choice, err)
+		}
+	}
 	composed, err := s.Compose(parsed)
 	if err != nil {
 		t.Fatal(err)

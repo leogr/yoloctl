@@ -6,13 +6,14 @@ import (
 	"fmt"
 
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/internal/vmshare"
 )
 
 // A bundle-backed VM keeps its saved image until an explicit update.
 // Other VMs use the current build's template at recreation.
 func usesImageBundle(backend string) bool {
-	return backend == "firecracker"
+	return vmapi.UsesVMImage(backend)
 }
 
 // CheckImageUpdate validates the destination before host catalogue and disk
@@ -28,9 +29,16 @@ func CheckImageUpdate(boot *spaceconfig.Bootstrap) error {
 }
 
 // CheckRetainedImage checks a plain recreation that keeps the saved image.
-func CheckRetainedImage(boot *spaceconfig.Bootstrap, bundle string) error {
+func CheckRetainedImage(ctx context.Context, boot *spaceconfig.Bootstrap, bundle string) error {
 	if bundle != boot.Bundle && usesImageBundle(boot.VM.Backend) {
 		return errors.New("controller build differs; use space start --update-controller before recreating")
+	}
+	if vmapi.IsLibkrun(boot.VM.Backend) {
+		trial, err := trialChecks(boot.VM.Backend)
+		if err != nil {
+			return err
+		}
+		return trial.CheckRetainedImage(ctx, boot.VM.Image)
 	}
 	return nil
 }
@@ -72,6 +80,9 @@ func InspectImageUpdate(boot *spaceconfig.Bootstrap, source string, rollback boo
 	} else if u != nil {
 		source = u.Target
 	}
+	if vmapi.IsLibkrun(boot.VM.Backend) && source == "" {
+		return ImageChange{}, errors.New("select the libkrun trial image with --vm-image DIR")
+	}
 	return ImageChange{Source: source, backend: boot.VM.Backend, retry: u != nil && !rollback}, nil
 }
 
@@ -88,9 +99,60 @@ func (change ImageChange) Prepare(ctx context.Context, resolve func(context.Cont
 	return target, nil
 }
 
-// CheckBootFolders opens the approved folders as the Firecracker helper will.
+type trialPreflight interface {
+	CheckSharedFileMemory(name, image string) error
+	CheckRetainedImage(context.Context, string) error
+	FolderLimit() int
+	CheckBootFolders([]Mount) error
+}
+
+// CheckSharedFileMemory checks the stopped VM's recorded image before saving.
+func CheckSharedFileMemory(boot *spaceconfig.Bootstrap) error {
+	trial, err := trialChecks(boot.VM.Backend)
+	if err != nil {
+		return err
+	}
+	return trial.CheckSharedFileMemory(boot.Name, boot.VM.Image)
+}
+
+func trialChecks(backend string) (trialPreflight, error) {
+	d, err := Driver(backend)
+	if err != nil {
+		return nil, err
+	}
+	trial, ok := d.(trialPreflight)
+	if !ok {
+		return nil, errors.New("use the libkrun trial build with folder support")
+	}
+	return trial, nil
+}
+
+// FolderLimit returns zero when there is no separate slot limit. Leave
+// existing engines alone, including Firecracker on a non-amd64 host.
+func FolderLimit(backend string) (int, error) {
+	if !vmapi.IsLibkrun(backend) {
+		return 0, nil
+	}
+	trial, err := trialChecks(backend)
+	if err != nil {
+		return 0, err
+	}
+	return trial.FolderLimit(), nil
+}
+
+// CheckBootFolders opens the approved folders as the selected helper will.
 // The host handles consent and catalogue creation before this check.
 func CheckBootFolders(backend string, mounts []Mount) error {
+	if vmapi.IsLibkrun(backend) {
+		trial, err := trialChecks(backend)
+		if err != nil {
+			return err
+		}
+		if limit := trial.FolderLimit(); len(mounts) > limit {
+			return fmt.Errorf("these folders need %d slots. This launcher has %d. Use the trial build and image that support these folders", len(mounts), limit)
+		}
+		return trial.CheckBootFolders(mounts)
+	}
 	if backend != "firecracker" {
 		return nil
 	}
@@ -102,4 +164,10 @@ func CheckBootFolders(backend string, mounts []Mount) error {
 		_ = share.Close()
 	}
 	return nil
+}
+
+// WorkloadPoolImageAdvice names both commands because the guest knows
+// only that it is a microVM.
+func WorkloadPoolImageAdvice(space string) string {
+	return fmt.Sprintf("On the host, run yoloctl space recreate %[1]s --update-vm-image for Firecracker. For libkrun, run yoloctl space recreate %[1]s --vm-image DIR with a verified image for this build.", space)
 }

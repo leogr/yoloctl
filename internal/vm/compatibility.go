@@ -12,7 +12,7 @@ import (
 // RecreateArgs selects this build's VM while keeping the caller's flags in order.
 func RecreateArgs(space, backend string, flags ...string) []string {
 	args := append([]string{"space", "recreate", space}, flags...)
-	if usesImageBundle(backend) {
+	if backend == "firecracker" {
 		args = append(args, "--update-vm-image")
 	}
 	return args

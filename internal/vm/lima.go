@@ -77,6 +77,12 @@ if [ "$state" != "not-found" ]; then systemctl stop yoloctl-controller.service; 
 	}
 }
 
+// LimaOnPath checks for the launcher without starting it.
+func LimaOnPath() bool {
+	_, err := exec.LookPath(lima.DefaultBinary)
+	return err == nil
+}
+
 // A Firecracker-only installation need not install Lima. Missing Lima is still
 // an error if any declared or orphaned Lima VM might exist.
 func (d limaDriver) List(ctx context.Context) ([]vmapi.Instance, error) {

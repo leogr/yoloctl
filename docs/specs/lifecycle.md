@@ -174,6 +174,19 @@ image cache identity includes recipe inputs, while existing spaces never silentl
 switch media. Controller-only updates do not replace the kernel/root image.
 [8](#source-8)
 
+[FACT] On libkrun, a cancellable first start can wait through a silent
+image load. Ctrl+C cancels the wait. Init flushes the containerd filesystem
+before writing the load marker. Init skips the load on a subsequent
+boot of the same system disk when the marker exists. A stopped process
+and released disks do not establish that the guest unmounted ext4 before
+power-off. [49](#source-49) [50](#source-50)
+
+[FACT] Plain libkrun recreation rechecks the retained image. To begin a
+replacement use `space recreate NAME --vm-image DIR`. Only a pending
+update supplies a target for `--update-vm-image`. Resume with the same
+build. Rollback selects compatible previous media and leaves native data
+at its current contents. [51](#source-51)
+
 [DERIVED] A CA trust fix in the VM recipe therefore reaches an existing
 Firecracker space only through explicit image replacement, and a Lima space
 through `space recreate`. Box images need `image refresh`, then
@@ -462,3 +475,6 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 
 47. <a id="source-47"></a> [Team-mode chat membership](../digests/team-chat-membership.md).
 48. <a id="source-48"></a> [Mounting a box's host folders](../digests/folder-mounts.md).
+49. <a id="source-49"></a> [Trial boot and release](../digests/libkrun.md).
+50. <a id="source-50"></a> [Offline images and retention](../digests/storage-gc.md).
+51. <a id="source-51"></a> [Explicit replacement](../digests/libkrun-image.md).

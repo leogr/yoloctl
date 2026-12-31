@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/storagegc"
+	"github.com/leogr/yoloctl/internal/vm/guest"
 )
 
 type gcImageClient interface {
@@ -198,19 +199,35 @@ type storageCollector struct {
 	cache   func(context.Context, uint64) error
 }
 
+// Automatic cleanup can finish before the first box is declared. Keep the
+// images shipped on the current media even then. Explicit prune remains
+// independent of the media.
+func automaticImageReferences(ctx context.Context, space string, extra []string, seedIDs func(context.Context) ([]string, error)) ([]string, error) {
+	refs, err := declaredImageReferences(space)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := seedIDs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("inventory offline box images: %w", err)
+	}
+	refs = append(refs, extra...)
+	return append(refs, ids...), nil
+}
+
 func nativeStorageCollector(space string, out io.Writer, legacyAliases ...string) storageCollector {
 	return storageCollector{
 		space:   space,
 		disk:    storagegc.RootDisk,
 		reserve: func() buildReserveRead { return readBuildReserve(space) },
 		images: func(ctx context.Context, extra []string) (int, error) {
-			refs, err := declaredImageReferences(space)
+			refs, err := automaticImageReferences(ctx, space, extra, guest.SeedImageIDs)
 			if err != nil {
 				return 0, err
 			}
 			// Build preflight can run inside an operation with structured stdout.
 			// Route nerdctl removal output through the same diagnostic stream.
-			return collectImages(ctx, container.NewWithOutput(space, out, out), append(refs, extra...), out, false, slog.LevelDebug, legacyAliases...)
+			return collectImages(ctx, container.NewWithOutput(space, out, out), refs, out, false, slog.LevelDebug, legacyAliases...)
 		},
 		cache: func(ctx context.Context, keep uint64) error {
 			if current := spaceenv.Current(); current != nil && current.ServiceManager == "microvm" {

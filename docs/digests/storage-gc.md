@@ -3,6 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. nerdctl image identity re-read at `fcd4a112` and accompanying changes. Build preflight waiting re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Automatic cleanup output and partial-removal errors re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 Updated worker and controller anchors checked at `eb2f9469` and accompanying changes. Reclamation cancellation re-read at tree `65fa5b3a84ef0d0c8b93103ab55091a71869a8df` and accompanying changes.
 Unnamed container image references re-read at tree `65fa5b3a84ef0d0c8b93103ab55091a71869a8df` and accompanying changes.
+Offline image handling checked at `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying changes.
 
 [FACT] Lima deployment and Firecracker guest boot configure the rootful BuildKit containerd worker
 in namespace `default`. GC targets 10% of root capacity, capped at 4 GiB,
@@ -38,6 +39,16 @@ controllers skip maintenance. Admitted mutations cancel it; failed receipt
 admission does not. Reads bypass it. Cancellation is quiet; deadline failures
 are logged. The worker's process group is terminated on cancellation.
 [5](#source-5) [6](#source-6) [14](#source-14)
+
+[FACT] In the libkrun guest, init calls `nerdctl load` after the containerd
+probe. It opens the containerd directory before loading and requires
+`syncfs` on that filesystem to succeed after loading and before writing
+the marker. A later boot skips the load if the marker exists.
+Automatic collection adds the SHA-256
+image IDs of the archive's original config bytes to its references.
+An archive inventory error stops that image collection. The extra IDs
+apply only with the VirtioFS boot selection. [39](#source-39)
+[40](#source-40) [41](#source-41) [42](#source-42)
 
 [FACT] Inventory retains all declared bases/resolved images and inspects every
 container, including stopped and unlabelled ones. Empty or invalid declared
@@ -150,3 +161,7 @@ cancellation; the orphan ledger is separate from receipt retention. See
 36. <a id="source-36"></a> [Request regression](../../internal/controller/image_failure_test.go#L30) — known-failure propagation without build or retry advice.
 37. <a id="source-37"></a> [Explicit prune](../../cmd/yoloctl/image.go#L71) — `runImagePrune` logs removed refs at info and reports the total on success.
 38. <a id="source-38"></a> [Worker stderr](../../cmd/yoloctl/controller_internal.go#L794-L810) — `controllerInternalStatus` reports the returned error and retains its classified exit status.
+39. <a id="source-39"></a> [Load marker](../../internal/vmguest/boot_libkrun_linux.go#L152-L196) — `loadImages`, `seedBoxImages` and `seedBoxImagesWithSync`.
+40. <a id="source-40"></a> [Seed identities](../../internal/vm/guest/seed_linux.go#L22-L119) — `SeedImageIDs` and `seedImageIDs`.
+41. <a id="source-41"></a> [Other builds](../../internal/vm/guest/seed_other.go#L1-L8) — `SeedImageIDs`.
+42. <a id="source-42"></a> [Image inventory](../../cmd/yoloctl/storage_gc.go#L205-L231) — `automaticImageReferences` and `nativeStorageCollector`.

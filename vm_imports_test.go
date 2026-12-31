@@ -72,17 +72,18 @@ func scanVMImports(t *testing.T, root fs.FS) []string {
 }
 
 func ownsVMImplementation(name string) bool {
-	// Composition, the two engines, guest setup and the folder server.
+	// Composition, the engines, guest setup and the folder server.
 	for _, dir := range []string{
-		"internal/vm/", "internal/lima/", "internal/firecracker/", "internal/vmguest/", "internal/vmshare/",
+		"internal/vm/", "internal/lima/", "internal/firecracker/", "internal/libkrun/", "internal/vmguest/", "internal/vmshare/",
 	} {
 		if strings.HasPrefix(name, dir) {
 			return true
 		}
 	}
-	// Only these files wire vmguest.Run and the Firecracker SSH/helper/proxy
+	// Only these files wire vmguest.Run and private SSH/helper/proxy
 	// commands into their respective executables.
-	return name == "cmd/yoloctl-vm-guest/main.go" || name == "cmd/yoloctl/vm_internal_linux_amd64.go"
+	return name == "cmd/yoloctl-vm-guest/main.go" || name == "cmd/yoloctl/vm_internal_linux_amd64.go" ||
+		name == "cmd/yoloctl/vm_internal_libkrun_linux.go"
 }
 
 func vmImportViolations(name string, src []byte) ([]string, error) {
@@ -96,7 +97,7 @@ func vmImportViolations(name string, src []byte) ([]string, error) {
 	}
 	const internal = "github.com/leogr/yoloctl/internal/"
 	implementations := []string{
-		internal + "lima", internal + "firecracker", internal + "vmguest", internal + "vmshare",
+		internal + "lima", internal + "firecracker", internal + "libkrun", internal + "vmguest", internal + "vmshare",
 		"github.com/pkg/sftp/v2",
 	}
 	var violations []string
@@ -138,6 +139,8 @@ func TestVMImportBoundary(t *testing.T) {
 		{"cmd/yoloctl-vm-guest/main.go", "", internal + "vmguest", 0},
 		{"cmd/yoloctl-vm-guest/other.go", "", internal + "vmguest", 8},
 		{"cmd/yoloctl/vm_internal_linux_amd64.go", "", internal + "firecracker", 0},
+		{"cmd/yoloctl/vm_internal_libkrun_linux.go", "", internal + "libkrun", 0},
+		{caller, "", internal + "libkrun", 8},
 		{caller, "", internal + "firecracker", 8},
 	} {
 		src := mapping + "import " + tc.alias + strconv.Quote(tc.path) + "\n"

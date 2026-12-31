@@ -8,6 +8,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
 )
@@ -78,6 +79,9 @@ func checkSpaceUpgradeChatRoom(cmd *cobra.Command, space string, vm spaceUpgrade
 	room := snapshot.Room
 	if room == nil || !room.Prepared || !room.Enabled {
 		return false, nil
+	}
+	if !vmhost.HasChatUpgradeTarget(boot.VM.Backend) {
+		return false, keptSpaceUpgrade(fmt.Sprintf("This trial cannot upgrade the chat room in space %s, so keep using the selected trial build %s.", boot.Name, boot.Bundle), false, started)
 	}
 	if room.Distribution == "invites" && room.UploadIDs {
 		if !vm.chatServerCurrent {

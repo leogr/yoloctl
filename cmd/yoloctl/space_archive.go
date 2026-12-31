@@ -93,6 +93,7 @@ in the archive path expands to your home directory.`, Args: validateSpaceImportA
 	}}
 	cmd.Flags().String("backend", vmhost.DefaultBackend(), "Destination VM backend: lima or firecracker")
 	cmd.Flags().String("vm-image", "", "Optional prepared Firecracker image override (otherwise prepared locally)")
+	trialImageHelp(cmd)
 	cmd.Flags().String("workdir", "", "Replacement path for the archived default host workdir")
 	cmd.Flags().StringArray("mount-map", nil, "Remap a host path prefix: OLD=NEW (repeatable)")
 	cmd.Flags().Bool("no-start", false, "Stop the restored VM after importing (boxes always remain stopped)")
@@ -537,6 +538,15 @@ func prepareImportedSpace(cmd *cobra.Command, name string, m spacearchive.Manife
 	return prepareImportedSpaceWith(cmd, name, m, seed, importPreparation{})
 }
 
+func importedVMSettings(saved spaceconfig.VMSettings, backend string) spaceconfig.VMSettings {
+	saved.Backend = backend
+	if saved.SharedFileMemory != "" && !vmhost.SupportsSharedFileMemory(backend) {
+		cliWarn(logging.Host, "The imported shared file memory choice %q will not apply to this space. The selected VM does not support this setting.", saved.SharedFileMemory)
+		saved.SharedFileMemory = ""
+	}
+	return saved
+}
+
 func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Manifest, seed *controller.StoreBundle, options importPreparation) (*spaceconfig.Bootstrap, error) {
 	mappings := map[string]string{}
 	requested, _ := cmd.Flags().GetStringArray("mount-map")
@@ -586,24 +596,10 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 	if err != nil {
 		return nil, err
 	}
-	boot.VM = m.Bootstrap.VM
-	boot.VM.Backend, _ = cmd.Flags().GetString("backend")
+	backend, _ := cmd.Flags().GetString("backend")
+	boot.VM = importedVMSettings(m.Bootstrap.VM, backend)
 	if err := boot.SelectNewLimaHome(); err != nil {
 		return nil, err
-	}
-	image, _ := cmd.Flags().GetString("vm-image")
-	resolveImage := func() error {
-		image, err := vmhost.ResolveImage(cmd.Context(), boot.VM.Backend, image)
-		if err != nil {
-			return err
-		}
-		boot.VM.Image = image
-		return nil
-	}
-	if options.checkCatalog == nil {
-		if err := resolveImage(); err != nil {
-			return nil, err
-		}
 	}
 	boot.Mounts = nil
 	for _, mount := range m.Bootstrap.Mounts {
@@ -625,6 +621,9 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 			return nil, err
 		}
 		boot.Mounts = append(boot.Mounts, mount)
+	}
+	if err := checkFolderSlots(boot, "import", ""); err != nil {
+		return nil, asUserError(err)
 	}
 	seed.Settings.Audit = seed.Settings.Audit.DisabledForImport() // Rule sources persist; enablement never does.
 	seed.Settings.Name = name
@@ -680,9 +679,12 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 		if err := options.checkCatalog(imported); err != nil {
 			return nil, err
 		}
-		if err := resolveImage(); err != nil {
-			return nil, err
-		}
+	}
+	// Image resolution can install media. Check the folders and catalogs first.
+	image, _ := cmd.Flags().GetString("vm-image")
+	boot.VM.Image, err = vmhost.ResolveImage(cmd.Context(), boot.VM.Backend, image)
+	if err != nil {
+		return nil, err
 	}
 	if err := seed.ReidentifyImportedChat(boot.DiskID, boot.VM.Backend); err != nil {
 		return nil, err

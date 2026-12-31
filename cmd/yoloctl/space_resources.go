@@ -50,6 +50,7 @@ type spaceResourceSnapshot struct {
 }
 
 func newSpaceSetCmd() *cobra.Command {
+	trial, hint, diskDrivers := spaceSetHelp()
 	cmd := &cobra.Command{
 		Use:   "set [SPACE]",
 		Short: "Change a stopped space's VM settings",
@@ -73,8 +74,8 @@ An omitted flag preserves its current value.
   yoloctl space recreate default`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !cmd.Flags().Changed("cpus") && !cmd.Flags().Changed("memory") && !cmd.Flags().Changed("disk") && !cmd.Flags().Changed("data-disk") && !cmd.Flags().Changed("image-layer-compression") && !cmd.Flags().Changed("nested-virtualization") {
-				return asUserError(errors.New("specify --cpus, --memory, --disk, --data-disk, --image-layer-compression or --nested-virtualization"))
+			if !slices.ContainsFunc(spaceSettingFlags, cmd.Flags().Changed) {
+				return asUserError(errors.New(hint))
 			}
 			compression, _ := cmd.Flags().GetString("image-layer-compression")
 			if cmd.Flags().Changed("image-layer-compression") && compression != "none" && compression != spaceenv.ImageLayerGzip {
@@ -113,8 +114,12 @@ An omitted flag preserves its current value.
 	cmd.Flags().Int("cpus", 0, "Explicit VM CPU count (omit to keep the current allocation)")
 	cmd.Flags().String("memory", "", "VM RAM: auto (host-aware 4–16 GiB) or an explicit size such as 8GiB")
 	cmd.Flags().String("disk", "", "VM system disk size in whole GiB, such as 50GiB; only grows, applies at the next space recreate")
-	cmd.Flags().String("data-disk", "", "Data disk size in whole GiB, such as 20GiB; only grows, offline at the next space start, after a cheap copy of the disk (Firecracker)")
+	cmd.Flags().String("data-disk", "", "Data disk size in whole GiB, such as 20GiB; only grows, offline at the next space start, after a cheap copy of the disk ("+diskDrivers+")")
 	cmd.Flags().String("nested-virtualization", "", "Nested virtualization: auto, on or off; applies at the next start")
+	cmd.Flags().String("shared-file-memory", "", "Shared folders at the next start (libkrun only, default "+spaceconfig.DefaultSharedFileMemory+"). "+
+		"allow — Lets programs use files as shared memory as usual, but if two spaces or your computer and a space edit the same file at once, changes can be lost without warning and a database can be damaged. "+
+		"refuse — Prevents lost edits through shared memory only, but some programs may fail even to read a SQLite database in WAL mode, so keep it on the space's own disk.")
+	cmd.Flags().Lookup("shared-file-memory").Hidden = !trial
 	cmd.Flags().Bool("no-backup", false, "With --data-disk, grow without the pre-grow copy when the host filesystem cannot make one; export the space first")
 	cmd.Flags().String("image-layer-compression", "", "Newly built image layers inside the VM: none (default; faster, more disk) or gzip (less disk); applies from the next space start")
 	wrapHostLogCommand(cmd, logging.Host)
@@ -218,7 +223,7 @@ func inspectSpaceResources(ctx context.Context, boot *spaceconfig.Bootstrap, doc
 	return next, err
 }
 
-func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResourceSnapshot, edit func(*spaceResourceDocument)) error {
+func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResourceSnapshot, edit func(*spaceResourceDocument)) (err error) {
 	release, err := lockHostLifecycle(cmd, name)
 	if err != nil {
 		return err
@@ -230,6 +235,16 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 	}
 	if expected != nil && (!os.SameFile(current.info, expected.info) || !bytes.Equal(current.data, expected.data)) {
 		return errors.New("space changed while editing; reopen space edit before saving")
+	}
+	choice := current.boot.VM.SharedFileMemory
+	if cmd.Flags().Changed("shared-file-memory") {
+		if !vmhost.SupportsSharedFileMemory(current.boot.VM.Backend) {
+			return asUserError(errors.New("This space does not support --shared-file-memory. Nothing changed. To change other settings, omit this flag.")) //nolint:staticcheck // shown to the person as written
+		}
+		choice, _ = cmd.Flags().GetString("shared-file-memory")
+		if !spaceconfig.ValidSharedFileMemory(choice) {
+			return asUserError(errors.New("set --shared-file-memory to allow or refuse"))
+		}
 	}
 	// A rejected first boot can retain initialization/import checkpoints. The
 	// advertised off remedy changes only its boot preference, never resources,
@@ -256,6 +271,11 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 			return err
 		}
 	}
+	if cmd.Flags().Changed("shared-file-memory") {
+		if err := vmhost.CheckSharedFileMemory(current.boot); err != nil {
+			return err
+		}
+	}
 	// A grow that finished at the last start is recorded first.
 	if err := settleDataDiskGrow(current.boot); err != nil {
 		return err
@@ -266,6 +286,8 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 	if err != nil {
 		return err
 	}
+	next.SharedFileMemory = choice
+	choiceChanged := choice != current.boot.VM.SharedFileMemory
 	diskChanged := next.Disk != current.boot.VM.Disk
 	compressionChanged := doc.LayerCompression != current.boot.ImageLayerCompression
 	if next != current.boot.VM || compressionChanged {
@@ -275,6 +297,17 @@ func changeSpaceResources(cmd *cobra.Command, name string, expected *spaceResour
 		// start reapplies them before boot after an interrupted/failed update.
 		if err := current.boot.Save(); err != nil {
 			return err
+		}
+		if choiceChanged {
+			// A later adapter or disk error must carry the saved choice even in quiet mode.
+			saved := fmt.Sprintf("space %s: --shared-file-memory %s saved for the next start", name, choice)
+			defer func() {
+				if err != nil {
+					err = fmt.Errorf("%s. %w", saved, err)
+				} else {
+					cliInfo(logging.Host, "%s", saved)
+				}
+			}()
 		}
 	}
 	r := vmapi.Resources{CPUs: next.CPUs, Memory: next.Memory}
@@ -373,11 +406,16 @@ func onlyNestedOffRequested(cmd *cobra.Command) bool {
 	return err == nil && value == "off" && onlyFlagsRequested(cmd, "nested-virtualization")
 }
 
+var spaceSettingFlags = []string{"cpus", "memory", "disk", "data-disk", "image-layer-compression", "nested-virtualization", "shared-file-memory"}
+
 // onlyFlagsRequested reports that the command changes something, and nothing
 // beyond the named settings.
 func onlyFlagsRequested(cmd *cobra.Command, names ...string) bool {
+	if cmd.Flags().Changed("no-backup") {
+		return false
+	}
 	requested := false
-	for _, flag := range []string{"cpus", "memory", "disk", "data-disk", "no-backup", "image-layer-compression", "nested-virtualization"} {
+	for _, flag := range spaceSettingFlags {
 		if cmd.Flags().Changed(flag) {
 			if !slices.Contains(names, flag) {
 				return false
@@ -386,4 +424,16 @@ func onlyFlagsRequested(cmd *cobra.Command, names ...string) bool {
 		}
 	}
 	return requested
+}
+
+func trialAvailable() bool {
+	return slices.ContainsFunc(vmhost.BackendNames(), vmhost.SupportsSharedFileMemory)
+}
+
+func spaceSetHelp() (trial bool, hint, diskDrivers string) {
+	const options = "specify --cpus, --memory, --disk, --data-disk, --image-layer-compression"
+	if trialAvailable() {
+		return true, options + ", --nested-virtualization or --shared-file-memory", "Firecracker or libkrun"
+	}
+	return false, options + " or --nested-virtualization", "Firecracker"
 }

@@ -58,6 +58,19 @@ build: native-embed build-guests $(BIN_DIR)
 # beside the host CLI when installing it; guest and host architectures can differ.
 build-guests: build-linux-amd64 build-linux-arm64 build-vm-init
 
+# The private trial has its own output directory. Neither make build nor
+# release packaging selects it. Stamp both consumers with the same four
+# hashes, stopping before either link if any companion is missing.
+LIBKRUN_BIN := $(BIN_DIR)/libkrun
+.PHONY: build-libkrun
+build-libkrun:
+	$(MAKE) build-linux-amd64 build-linux-arm64 BIN_DIR="$(LIBKRUN_BIN)" BUNDLE_ID="$(BUNDLE_ID)" GOFLAGS="$(GOFLAGS) -tags=libkrun"
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOFLAGS= go build -tags=libkrun -buildvcs=false -trimpath -ldflags "-s -w -buildid=" -o $(LIBKRUN_BIN)/yoloctl-vm-init-linux-amd64 ./cmd/yoloctl-vm-guest
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOFLAGS= go build -tags=libkrun -buildvcs=false -trimpath -ldflags "-s -w -buildid=" -o $(LIBKRUN_BIN)/yoloctl-vm-init-linux-arm64 ./cmd/yoloctl-vm-guest
+	@hashes=$$(GOOS=$(BUILD_HOST_OS) GOARCH=$(BUILD_HOST_ARCH) GOFLAGS= go run -buildvcs=false ./scripts/guest-hashes.go "$(LIBKRUN_BIN)" libkrun) && \
+	$(HOST_CGO) go build -buildvcs=$(BUILDVCS) $(GOFLAGS) -tags=libkrun -ldflags "$(BUNDLE_LDFLAGS) $$hashes" -o $(LIBKRUN_BIN)/yoloctl $(MAIN) && \
+	$(HOST_CGO) go build -buildvcs=$(BUILDVCS) $(GOFLAGS) -tags=libkrun -ldflags "$(BUNDLE_LDFLAGS) $$hashes" -o $(LIBKRUN_BIN)/yoloctl-libkrun-image ./assets/vm/libkrun/guest
+
 # Native boxes need the qualified OpenShell archives embedded in yoloctl
 # (internal/nativeartifacts; git-ignored). native-qualify copies the built
 # sandbox/supervisor archives from NATIVE_ARCHIVES after checking their

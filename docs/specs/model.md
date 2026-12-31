@@ -25,8 +25,10 @@ above the start headroom. The data disk is 10 GiB unless `--data-disk` is
 given and only grows offline [15](#source-15). [7](#source-7) [13](#source-13) [14](#source-14)
 
 [FACT] Host `space set` and `space edit` change only a verified stopped space's
-VM RAM/CPU settings, its saved system disk size and its data disk size; `space
-set` also takes `--nested-virtualization` and the image layer compression. Memory can be explicitly sized or recomputed with `auto`;
+VM RAM/CPU settings, its saved system disk size and its data disk size.
+`space set` also takes `--nested-virtualization`, image layer compression
+and, for libkrun, `--shared-file-memory` [24](#source-24).
+Memory can be explicitly sized or recomputed with `auto` and
 CPU changes are explicit counts. The VM adapter checks proposed boot settings
 before the host saves them. The host then applies CPU and RAM to the stopped
 VM, when present. [7](#source-7) Changes retain the VM/data/container disks and identities,
@@ -75,6 +77,23 @@ never readiness, and storage pauses retain the runtime. Guest containerd,
 lazy-builder readiness and each SSHFS grant have their own two-minute waits.
 The host inactivity watch continues across serial mounts. [1](#source-1) [3](#source-3) [6](#source-6)
 [18](#source-18) [19](#source-19)
+
+[FACT] A tagged Linux amd64 or arm64 build can also select `libkrun`
+for a new space.
+The schema-3 host bootstrap records `vm.backend` and the installed
+`vm.image`. The optional `vm.shared_file_memory` choice applies to all
+grants at boot. Omission selects the current default, `allow`. The image
+directory has its own schema-2 manifest, separate from the space and box
+declarations. The VM uses VirtioFS for host grants.
+The driver counts five catalogs against the device limit, leaving at most
+seven distinct user grants on amd64 or 51 on arm64. These are admission
+ceilings. A smaller set can still fail device discovery.
+[1](#source-1) [24](#source-24) [25](#source-25)
+
+[DERIVED] Software that needs shared file mappings, including ordinary
+SQLite WAL clients, should keep those files on native storage. Declaring
+a writable box data folder gives the box a private location. The project
+on the host does not acquire a copy. [22](#source-22) [24](#source-24)
 
 [FACT] The native controller supplies guest DNS separately from service
 management. OpenShell reads that source again before activating the
@@ -168,3 +187,5 @@ folders. [22](#source-22)
 22. <a id="source-22"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 
 23. <a id="source-23"></a> [Team-mode chat membership](../digests/team-chat-membership.md).
+24. <a id="source-24"></a> [Linux trial and folder limits](../digests/libkrun.md).
+25. <a id="source-25"></a> [Image manifest](../digests/libkrun-image.md).

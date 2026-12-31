@@ -69,6 +69,9 @@ func (r Removal) Remove(ctx context.Context, space string) error {
 				pidErr = requireVMProcessesStopped(space, inst.VMType, pids)
 			}
 			if pidErr != nil {
+				if vmapi.IsLibkrun(inst.VMType) {
+					return fmt.Errorf("VM still reports %s. The account disk and bundle were kept. Stop the space with its trial build before retrying: %w", inst.Status, pidErr)
+				}
 				return fmt.Errorf("VM still reports %s and shutdown could not be verified; repair its Lima configuration and stop it before retrying (account disk and bundle retained): %w", inst.Status, pidErr)
 			}
 			r.Stale(inst.Status)

@@ -297,6 +297,57 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	}
 }
 
+func TestImportChecksFoldersBeforeImage(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	project, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := newSpaceImportCmd()
+	cmd.SetContext(t.Context())
+	for _, flag := range [][2]string{{"backend", "lima"}, {"vm-image", project}} {
+		if err := cmd.Flags().Set(flag[0], flag[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Without host definitions, a bad image used to hide a missing grant.
+	seed := &controller.StoreBundle{Schema: 1, Settings: spaceconfig.Settings{SchemaVersion: 1, DefaultAccount: "trial", DefaultWorkdir: project}}
+	var m spacearchive.Manifest
+	missing := filepath.Join(project, "missing")
+	m.Bootstrap.Mounts = []spaceconfig.Mount{{Source: missing, Writable: true}}
+	if _, err := prepareImportedSpace(cmd, "copy", m, seed); err == nil || !strings.Contains(err.Error(), "host grant "+missing+" is missing") {
+		t.Fatalf("missing folder: %v", err)
+	}
+	m.Bootstrap.Mounts[0].Source = project
+	catalogErr := errors.New("catalog rejected")
+	options := importPreparation{checkCatalog: func(*spaceconfig.Config) error { return catalogErr }}
+	if _, err := prepareImportedSpaceWith(cmd, "copy", m, seed, options); !errors.Is(err, catalogErr) {
+		t.Fatalf("catalog: %v", err)
+	}
+	if _, err := prepareImportedSpace(cmd, "copy", m, seed); err == nil || !strings.Contains(err.Error(), "does not accept an image bundle") {
+		t.Fatalf("valid folder: %v", err)
+	}
+}
+
+func TestImportSharedFileMemory(t *testing.T) {
+	for _, backend := range []string{"libkrun", "lima", "firecracker"} {
+		for _, choice := range []string{"", "allow", "refuse"} {
+			t.Run(backend+"/"+choice, func(t *testing.T) {
+				wire, _ := captureCLIRecords(t)
+				got := importedVMSettings(spaceconfig.VMSettings{Backend: "libkrun", SharedFileMemory: choice}, backend)
+				records := readCLIRecords(t, wire)
+				if backend == "libkrun" || choice == "" {
+					if got.SharedFileMemory != choice || len(records) != 0 {
+						t.Fatalf("changed choice or unexpected notice: %+v %v", got, records)
+					}
+				} else if got.SharedFileMemory != "" || len(records) != 1 || !strings.Contains(records[0].Message, choice+`" will not apply`) {
+					t.Fatalf("expected warning and cleared choice: %+v %v", got, records)
+				}
+			})
+		}
+	}
+}
+
 func TestImportSelectsDestinationLimaHome(t *testing.T) {
 	t.Setenv("YOLOCTL_HOME", t.TempDir())
 	project, _, err := canonicalizeMountArg(t.TempDir())

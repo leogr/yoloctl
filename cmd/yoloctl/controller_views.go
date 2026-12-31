@@ -326,7 +326,13 @@ func controllerSpaceList(cmd *cobra.Command, _ []string) error {
 		if present[name] {
 			continue
 		}
-		dir, err := vmhost.InstanceDir(name)
+		d, err := vmhost.Driver(boot.VM.Backend)
+		if err != nil {
+			instances = append(instances, vmhost.Instance{Name: name, VMType: boot.VM.Backend,
+				Status: "Unavailable", StatusDetail: err.Error()})
+			continue
+		}
+		dir, err := d.InstanceDir(name)
 		if err != nil {
 			return err
 		}

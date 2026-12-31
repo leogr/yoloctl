@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"sort"
 	"sync"
 
@@ -73,6 +74,16 @@ func Driver(kind string) (vmapi.Driver, error) {
 	f := registry.factories[kind]
 	registry.RUnlock()
 	if f == nil {
+		if vmapi.IsLibkrun(kind) {
+			if runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
+				return nil, fmt.Errorf("VM backend %q is unavailable in this build. Use the libkrun trial build for this computer", kind)
+			}
+			advice := "the libkrun trial needs 64-bit x86 or Arm Linux. For a saved space, use its original Linux computer and matching trial build"
+			if runtime.GOOS == "darwin" {
+				advice += ". For a new space on this Mac, use --backend lima and omit --vm-image DIR"
+			}
+			return nil, errors.New(advice)
+		}
 		return nil, fmt.Errorf("VM backend %q is unavailable in this build", kind)
 	}
 	return f(), nil
@@ -129,6 +140,9 @@ func ForSpace(space string) (vmapi.Driver, error) {
 	}
 	b, err := spaceconfig.LoadBootstrap(space)
 	if errors.Is(err, os.ErrNotExist) || errors.Is(err, spaceconfig.ErrLegacySchema) {
+		if err := checkRetainedTrial(space); err != nil {
+			return nil, err
+		}
 		return Driver("lima")
 	}
 	if err != nil {
@@ -462,6 +476,7 @@ func lookup(ctx context.Context, name string, d vmapi.Driver) (Instance, bool, e
 		list = New().List
 	} else {
 		registry.RLock()
+		trialLinked := registry.factories["libkrun"] != nil
 		factories := make([]func() vmapi.Driver, 0, len(registry.factories))
 		for kind, factory := range registry.factories {
 			if kind != d.Kind() {
@@ -469,15 +484,18 @@ func lookup(ctx context.Context, name string, d vmapi.Driver) (Instance, bool, e
 			}
 		}
 		registry.RUnlock()
+		if !trialLinked {
+			if err := checkRetainedTrial(name); err != nil {
+				return Instance{}, false, err
+			}
+		}
 		for _, factory := range factories {
 			other := factory()
 			dir, err := other.InstanceDir(name)
 			if err != nil {
 				return Instance{}, false, err
 			}
-			if _, err := os.Lstat(dir); err == nil {
-				return Instance{}, false, fmt.Errorf("space %q has conflicting %s VM metadata", name, other.Kind())
-			} else if !errors.Is(err, os.ErrNotExist) {
+			if err := checkForeignInstance(name, other.Kind(), dir); err != nil {
 				return Instance{}, false, err
 			}
 		}

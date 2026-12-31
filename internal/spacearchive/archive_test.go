@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -284,12 +285,15 @@ func TestRejectAdditionalOuterMembersAndChecksumMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, extra := range []bool{false, true} {
+	for _, invalid := range []string{"checksum", "extra", "shared file memory"} {
 		var buf bytes.Buffer
 		gz := gzip.NewWriter(&buf)
 		tw := tar.NewWriter(gz)
 		m := Manifest{Version: 1, Bootstrap: *boot, StateSHA256: sum, StateSize: size}
-		if !extra {
+		switch invalid {
+		case "shared file memory":
+			m.Bootstrap.VM.SharedFileMemory = "unsupported"
+		case "checksum":
 			m.StateSHA256 = "1111111111111111111111111111111111111111111111111111111111111111"
 		}
 		raw, _ := json.Marshal(m)
@@ -299,13 +303,15 @@ func TestRejectAdditionalOuterMembersAndChecksumMismatch(t *testing.T) {
 		raw, _ = os.ReadFile(state.Name())
 		_ = tw.WriteHeader(&tar.Header{Name: "state.tar", Typeflag: tar.TypeReg, Size: size})
 		_, _ = tw.Write(raw)
-		if extra {
+		if invalid == "extra" {
 			_ = tw.WriteHeader(&tar.Header{Name: "../escape", Typeflag: tar.TypeReg})
 		}
 		_ = tw.Close()
 		_ = gz.Close()
 		if _, _, err := Read(t.Context(), &buf, stateFile(t)); err == nil {
 			t.Fatal("invalid outer archive accepted")
+		} else if invalid == "shared file memory" && !strings.Contains(err.Error(), "use a space archive") {
+			t.Fatalf("wrong archive remedy: %v", err)
 		}
 	}
 }

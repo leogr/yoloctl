@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/account"
@@ -20,6 +21,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spacelock"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
 )
 
@@ -42,6 +44,9 @@ func newClientRootCmd() *cobra.Command {
 			cmd.Flags().Bool("update-vm-image", false, "Prepare/select this build's Firecracker image and controller, or resume a pending image update")
 			cmd.Flags().String("vm-image", "", "Replace the Firecracker VM using this verified image directory and the current controller build")
 			cmd.Flags().Bool("rollback-vm-image", false, "Recover a pending update using its previous image, if compatible with this build; native data is not rolled back")
+			if vmapi.KnownBackend("libkrun") && slices.Contains(vmhost.BackendNames(), "libkrun") {
+				cmd.Flags().Lookup("vm-image").Usage = "Replace the Firecracker or libkrun VM using this verified image directory and the current controller build"
+			}
 			cmd.MarkFlagsMutuallyExclusive("update-vm-image", "vm-image", "rollback-vm-image")
 		}
 	}
@@ -97,6 +102,13 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 		}
 		titles := map[string]string{"create": "Creating", "start": "Starting", "upgrade": "Upgrading", "stop": "Stopping", "recreate": "Recreating", "destroy": "Destroying"}
 		results := map[string]string{"create": "Created space " + space, "start": "Space " + space + " ready", "upgrade": "Upgraded space " + space, "stop": "Stopped space " + space, "recreate": fmt.Sprintf("recreated space %s", space), "destroy": "Destroyed space " + space}
+		title := titles[action] + " space " + space
+		if action == "create" {
+			if backend, _ := cmd.Flags().GetString("backend"); vmapi.IsLibkrun(backend) && vmapi.KnownBackend(backend) {
+				title += " (libkrun trial)"
+				results[action] += " (libkrun trial)."
+			}
+		}
 		upgrade := action == "upgrade"
 		if upgrade {
 			ctx := cmd.Context()
@@ -106,7 +118,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 			defer cmd.SetContext(ctx)
 			defer reader.closeRetained(ctx)
 		}
-		return cliOperation(cmd, titles[action]+" space "+space, results[action], space, func() error {
+		return cliOperation(cmd, title, results[action], space, func() error {
 			update, restartSessions := upgrade, false
 			var vmResult spaceUpgradeVMResult
 			if action == "start" {
@@ -129,6 +141,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					return err
 				}
 				if err := validateInstancePaths(boot.VM.Backend, space); err != nil {
+					return asUserError(err)
+				}
+				if err := checkFolderSlots(boot, action, ""); err != nil {
 					return asUserError(err)
 				}
 				repaired := false
@@ -182,6 +197,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 			// Cleanup remains available.
 			if action == "start" || upgrade || action == "recreate" {
 				if err := validateInstancePaths(boot.VM.Backend, space); err != nil {
+					return asUserError(err)
+				}
+				if err := checkFolderSlots(boot, action, ""); err != nil {
 					return asUserError(err)
 				}
 			}
@@ -293,7 +311,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					if err != nil {
 						return err
 					}
-					if err := vmhost.CheckRetainedImage(boot, identity); err != nil {
+					if err := vmhost.CheckRetainedImage(cmd.Context(), boot, identity); err != nil {
 						return err
 					}
 					if boot.DiskUUID == "" {
@@ -428,6 +446,9 @@ func createControllerSpace(cmd *cobra.Command, space string) error {
 		return err
 	}
 	if err := vmhost.ValidateNewInstancePaths(boot.VM.Backend, space); err != nil {
+		return asUserError(err)
+	}
+	if err := checkFolderSlots(boot, "create", ""); err != nil {
 		return asUserError(err)
 	}
 	boot.VM.NestedVirtualization, _ = cmd.Flags().GetString("nested-virtualization")

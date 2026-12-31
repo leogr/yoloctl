@@ -18,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
 )
 
@@ -29,6 +30,10 @@ func TestBackendCompletionOnHostCommandsIsLocalAndPlatformAware(t *testing.T) {
 	want := []string{"lima"}
 	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
 		want = []string{"firecracker", "lima"}
+	}
+	if vmapi.KnownBackend("libkrun") && runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
+		want = append(want, "libkrun")
+		slices.Sort(want)
 	}
 	for _, group := range []string{"space", "sp"} {
 		for _, action := range []string{"create", "import"} {

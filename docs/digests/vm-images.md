@@ -8,6 +8,14 @@ Guest kernel and container stack verified on `fcd4a112bc26c8316d9ecf9c0e216a5fee
 and accompanying changes. Init dependency boundary verified on `9932541254f4cde3b3e82b0d5537f28cba179ce7`
 and accompanying changes.
 Image inspection, replacement and compatibility checked at `010abfa9f21dda04ed8f47e6f6672d8b85f1673c` and accompanying changes.
+Trial image selection checked at `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying changes.
+
+[FACT] The [libkrun image contract](libkrun-image.md) requires an
+explicit local directory to begin an image replacement. Only a pending
+update supplies a target for `--update-vm-image`. The automatic recipe,
+cache and artifact stamps below describe Firecracker. [40](#source-40)
+
+## Firecracker media
 
 [FACT] Firecracker create/import and explicit image updates resolve immutable
 media under config-root `vm-images/firecracker`. Automatic selection hashes the
@@ -194,9 +202,9 @@ When SSH can't reach a Lima VM (exit 255), the error names `space stop` and
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L31-L83) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
    [Managed roots](../../internal/vm/storage.go#L98-L121).
 8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L16-L128) — `recreateSpaceImage`, `replaceSpaceImage` and `requireReplacementMounts`.
-   [Image and share checks](../../internal/vm/image.go#L18-L105) — `CheckImageUpdate`, `InspectImageUpdate`, `ImageChange.Prepare` and `CheckBootFolders`. [Boot](../../internal/vm/boot.go#L93-L109) rechecks shared folders in `bootConfigured`.
+   [Image and share checks](../../internal/vm/image.go#L18-L158) — `CheckImageUpdate`, `InspectImageUpdate`, `ImageChange.Prepare` and `CheckBootFolders`. [Boot](../../internal/vm/boot.go#L93-L109) rechecks shared folders in `bootConfigured`.
 9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L30) — flags, host lock, dispatch.
-10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.
+10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L52) — `VMImageUpdate`, `Validate`, `Save`.
 11. <a id="source-11"></a> [Installer tests](../../internal/firecracker/images_linux_test.go#L44) — lazy install, failure/retry, cancellation, restored-file verification, identity, archives.
 12. <a id="source-12"></a> [Update tests](../../cmd/yoloctl/space_image_update_test.go#L47-L260) — publication, teardown, recovery and selected image identity.
     [Inspection test](../../cmd/yoloctl/space_image_inspect_test.go#L18-L87) — `TestInspectImageAndBootFolders`.
@@ -229,3 +237,4 @@ When SSH can't reach a Lima VM (exit 255), the error names `space stop` and
 37. <a id="source-37"></a> [Init dependencies](../../internal/firecracker/init_identity_linux_test.go#L18-L29) — `TestVMInitDoesNotDependOnFeatures`.
 38. <a id="source-38"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `dropPython` and its call after the package loop in `assembleLocalImage` (L720); `imageRecipeVersion` 5 in recipe_linux.go; `TestAssemblyDropsPython`; verified at `fec8b391` and accompanying changes.
 39. <a id="source-39"></a> [Inspect record](../../internal/container/container.go#L759-L794) — `inspectBind` embedded in `inspectEntry.Mounts`; init SHA256 `ed6c0b713fcfebee69f739c67e48a163e9acdc4ae25f5c9c93fdf3f1640681d7` on `a95644f7856d929890704d80f6652933cad1ff4e` and with the accompanying changes, built with the Makefile `build-vm-init` flags.
+40. <a id="source-40"></a> [Trial selection](../../internal/vm/image.go#L57-L87) — `InspectImageUpdate`.

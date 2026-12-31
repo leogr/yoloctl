@@ -1,0 +1,16 @@
+schema_version: 3
+name: original
+disk_id: f0192b96c5b6b1bce9f7731e2e0f4015
+disk_uuid: fixture-uuid
+developer_uid: 1000
+developer_gid: 1000
+mounts:
+    - source: /project
+      writable: true
+generation: fixture-generation
+vm:
+    backend: lima
+    cpus: 3
+    memory: 6GiB
+    disk: 40GiB
+    data_disk: 12GiB

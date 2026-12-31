@@ -22,22 +22,26 @@ type Artifact struct {
 // ResolveInit verifies the small, separately built guest PID 1. Installed
 // yoloctl can prepare an image without Go or a repository checkout.
 func ResolveInit(self string) (Artifact, error) {
+	return resolveInit(self, "amd64", elf.EM_X86_64, InitAMD64SHA256)
+}
+
+func resolveInit(self, arch string, machine elf.Machine, expected string) (Artifact, error) {
 	resolved, err := filepath.EvalSymlinks(self)
 	if err != nil {
 		return Artifact{}, err
 	}
-	path := filepath.Join(filepath.Dir(resolved), "yoloctl-vm-init-linux-amd64")
-	if InitAMD64SHA256 == "" {
+	path := filepath.Join(filepath.Dir(resolved), "yoloctl-vm-init-linux-"+arch)
+	if expected == "" {
 		return Artifact{}, fmt.Errorf("no verified VM init companion; run make build and install the complete bundle")
 	}
-	if _, err := LinuxExecutable(path, elf.EM_X86_64, false); err != nil {
+	if _, err := LinuxExecutable(path, machine, false); err != nil {
 		return Artifact{}, fmt.Errorf("VM init companion %s: %w; install the complete yoloctl bundle", path, err)
 	}
 	sum, err := SHA256File(path)
 	if err != nil {
 		return Artifact{}, err
 	}
-	if sum != InitAMD64SHA256 {
+	if sum != expected {
 		return Artifact{}, fmt.Errorf("VM init companion does not match this build; install the complete yoloctl bundle")
 	}
 	return Artifact{Path: path, Sum: sum}, nil

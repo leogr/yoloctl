@@ -507,11 +507,11 @@ func (c *Client) workloadPool(ctx context.Context) (bool, error) {
 		err = resources.ValidatePool(raw)
 	}
 	if err != nil {
-		hint := "space start --update-controller"
+		const unavailable = "VM workload memory pool is unavailable: %w"
 		if !systemd {
-			hint = "space recreate --update-vm-image"
+			return false, fmt.Errorf(unavailable+". %s", err, vmhost.WorkloadPoolImageAdvice(c.env))
 		}
-		return false, fmt.Errorf("VM workload memory pool is unavailable: %w; update this space with %s", err, hint)
+		return false, fmt.Errorf(unavailable+"; update this space with space start --update-controller", err)
 	}
 	return systemd, nil
 }

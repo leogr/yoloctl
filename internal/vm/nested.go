@@ -15,7 +15,7 @@ func ValidateNestedCreateRequest(preference, backend string, host vmapi.NestedHo
 	if err := vmapi.ValidateNestedPreference(preference); err != nil {
 		return err
 	}
-	if preference != "on" || (host.OS == "darwin" && backend != "firecracker") {
+	if preference != "on" || (host.OS == "darwin" && !usesImageBundle(backend)) {
 		return nil
 	}
 	_, err := vmapi.ResolveNestedVirtualization(preference, backend, vmapi.Instance{}, host)
@@ -26,7 +26,7 @@ func ValidateNestedCreateRequest(preference, backend string, host vmapi.NestedHo
 // a newly created one. Show the notice only after applying the settings.
 func InspectBootResources(ctx context.Context, boot *spaceconfig.Bootstrap, host vmapi.NestedHostFacts, lookup func(context.Context, string) (Instance, bool, error)) (Resources, string, error) {
 	var instance vmapi.Instance
-	if host.OS == "darwin" && boot.VM.Backend != "firecracker" {
+	if host.OS == "darwin" && !usesImageBundle(boot.VM.Backend) {
 		row, found, err := lookup(ctx, boot.Name)
 		if err != nil {
 			return Resources{}, "", err
@@ -48,7 +48,7 @@ func InspectBootResources(ctx context.Context, boot *spaceconfig.Bootstrap, host
 }
 
 func nestedBootNotice(name, backend, preference string, result vmapi.NestedResolution) string {
-	if backend == "firecracker" || vmapi.NestedPreference(preference) != "auto" || result.Enabled {
+	if usesImageBundle(backend) || vmapi.NestedPreference(preference) != "auto" || result.Enabled {
 		return ""
 	}
 	return fmt.Sprintf("nested virtualization is not enabled by yoloctl for space %s: %s. To silence this: yoloctl space set %s --nested-virtualization off", name, result.Reason, name)
@@ -63,10 +63,13 @@ type NestedStatus struct {
 func InspectNesting(boot *spaceconfig.Bootstrap, instance Instance, hostFacts func() vmapi.NestedHostFacts) NestedStatus {
 	var view NestedStatus
 	view.Preference = vmapi.NestedPreference(boot.VM.NestedVirtualization)
-	if boot.VM.Backend == "firecracker" {
+	if usesImageBundle(boot.VM.Backend) {
 		view.Configured = "not managed"
 		view.HostEligibility = "not assessed"
 		view.Reason = "Firecracker nested KVM depends on host KVM support and the guest kernel"
+		if vmapi.IsLibkrun(boot.VM.Backend) {
+			view.Reason = "yoloctl does not manage nested virtualization for libkrun"
+		}
 		return view
 	}
 	view.ConfigurationNote = " (configured in instance file)"

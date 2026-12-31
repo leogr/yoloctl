@@ -177,6 +177,10 @@ func boot() error {
 	if e = resources.PrepareWorkloads(); e != nil {
 		return fmt.Errorf("prepare workload memory pool: %w", e)
 	}
+	media, e := bootMedia(string(line))
+	if e != nil {
+		return e
+	}
 	if e = writableRoot(); e != nil {
 		return e
 	}
@@ -185,7 +189,7 @@ func boot() error {
 			return e
 		}
 	}
-	if e = mount("/dev/vdd", "/run/boot", "ext4", "", unix.MS_RDONLY|unix.MS_NODEV|unix.MS_NOSUID); e != nil {
+	if e = mount(bootDiskDevice, "/run/boot", "ext4", "", unix.MS_RDONLY|unix.MS_NODEV|unix.MS_NOSUID); e != nil {
 		return e
 	}
 	raw, e := os.ReadFile("/run/boot/boot.json")
@@ -276,10 +280,8 @@ func boot() error {
 	if e = os.WriteFile("/etc/resolv.conf", []byte("nameserver 192.168.127.1\n"), 0644); e != nil {
 		return e
 	}
-	for i, m := range b.Mounts {
-		if e = share(uint32(vmwire.SharePort+i), m.Location, m.MountPoint, m.Writable); e != nil {
-			return e
-		}
+	if e = media.mountShares(b.Mounts); e != nil {
+		return e
 	}
 	// Container snapshot layers must be outside the root overlay's upperdir.
 	// Bind sibling directories on the disposable ext4 disk directly into /var.
@@ -315,6 +317,9 @@ func boot() error {
 		return e
 	}
 	if e = waitForContainerd(context.Background(), probeContainerd); e != nil {
+		return e
+	}
+	if e = media.loadImages(); e != nil {
 		return e
 	}
 	if e = start("/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_microvm_config"); e != nil {
@@ -385,6 +390,16 @@ func identityFiles(b vmwire.Boot) error {
 	}
 	return nil
 }
+
+func mountSSHFSShares(mounts []vmapi.Mount) error {
+	for i, m := range mounts {
+		if err := share(uint32(vmwire.SharePort+i), m.Location, m.MountPoint, m.Writable); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func share(port uint32, source, dest string, writable bool) error {
 	if dest == "" {
 		dest = source
@@ -557,7 +572,7 @@ func writableRoot() error {
 			return e
 		}
 	}
-	if e := mount("/dev/vdc", "/run/system", "ext4", "", unix.MS_NOATIME); e != nil {
+	if e := mount(systemDiskDevice, "/run/system", "ext4", "", unix.MS_NOATIME); e != nil {
 		return e
 	}
 	for _, p := range []string{"/run/system/upper", "/run/system/work", "/run/root"} {

@@ -5,10 +5,20 @@ import (
 	"os/exec"
 )
 
-// KnownBackend reports whether name is an explicit VM choice in the record
-// format, independent of the drivers linked into the current binary.
+// KnownBackend reports an explicit choice for a new VM or chat import.
+// The trial choice requires the tag. Launch still requires a linked driver.
 func KnownBackend(name string) bool {
-	return name == "lima" || name == "firecracker"
+	return name == "lima" || name == "firecracker" || libkrunTrial && IsLibkrun(name)
+}
+
+// UsesVMImage describes the saved record, including unavailable drivers.
+func UsesVMImage(backend string) bool {
+	return backend == "firecracker" || IsLibkrun(backend)
+}
+
+// IsLibkrun identifies trial records even when this build lacks the driver.
+func IsLibkrun(backend string) bool {
+	return backend == "libkrun"
 }
 
 // Driver is a platform implementation of VM boot, owned storage and transport.

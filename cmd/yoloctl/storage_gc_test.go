@@ -6,14 +6,67 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/storagegc"
+	"github.com/leogr/yoloctl/internal/vm/guest"
 )
+
+func TestAutomaticImageReferencesWithoutMedia(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	seedSetBox(t)
+	declared, err := declaredImageReferences("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range [][]string{nil, {"local/input:one", "local/output:two"}} {
+		want := append([]string(nil), declared...)
+		want = append(want, extra...)
+		got, err := automaticImageReferences(t.Context(), "default", extra, guest.SeedImageIDs)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("references %v, %v, want exactly %v", got, err, want)
+		}
+	}
+}
+
+func TestAutomaticCleanupBeforeFirstDeclaration(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	defer bindCLITestLogger(t, io.Discard)()
+	const repo = agentboximage.ComposedImageRepo
+	for _, seeded := range []bool{false, true} {
+		f := imageGCFixture()
+		f.boxes = nil
+		f.images = f.images[:2]
+		seedIDs := guest.SeedImageIDs
+		if seeded {
+			seedIDs = func(context.Context) ([]string, error) { return []string{f.images[0].ID}, nil }
+		}
+		c := storageCollector{
+			disk: func() (storagegc.Disk, error) { return storagegc.Disk{Total: 100, Available: 80}, nil },
+			images: func(ctx context.Context, extra []string) (int, error) {
+				refs, err := automaticImageReferences(ctx, "default", extra, seedIDs)
+				if err != nil {
+					return 0, err
+				}
+				return collectImages(ctx, f, refs, io.Discard, false, slog.LevelDebug)
+			},
+			cache: func(context.Context, uint64) error { return nil },
+		}
+		want := []string{repo + ":actual"}
+		if !seeded {
+			want = append(want, repo+":desired")
+		}
+		if n, err := c.collect(t.Context(), nil); err != nil || n != len(want) || !reflect.DeepEqual(f.removed, want) {
+			t.Fatalf("seeded=%t: removed %d %v, %v, want %v", seeded, n, f.removed, err, want)
+		}
+	}
+}
 
 func TestStorageBeforeBuild(t *testing.T) {
 	for _, test := range []struct {

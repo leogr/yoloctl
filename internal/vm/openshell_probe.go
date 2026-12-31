@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/processio"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
@@ -81,6 +82,10 @@ func (p OpenShellProbe) Running(ctx context.Context, boot *spaceconfig.Bootstrap
 		return nil
 	}
 	if !stderr.overflow && strings.Contains(string(stderr.data), "invalid managed service identity") {
+		if vmapi.IsLibkrun(boot.VM.Backend) {
+			// An automatic recreation would keep the incompatible image.
+			return fmt.Errorf("this space needs a compatible libkrun trial image. Run yoloctl space recreate %s --vm-image DIR with the image for this build", boot.Name)
+		}
 		return p.Incompatible(boot.Name, "firecracker")
 	}
 	if stderr.overflow {

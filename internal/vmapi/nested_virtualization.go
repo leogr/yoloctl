@@ -61,6 +61,8 @@ func ResolveNestedVirtualization(preference, backend string, instance Instance, 
 	}
 	preference = NestedPreference(preference)
 	switch {
+	case IsLibkrun(backend):
+		result.Reason = "yoloctl does not manage nested virtualization for libkrun"
 	case backend == "firecracker":
 		result.Reason = "yoloctl does not manage it for the Firecracker backend"
 	case host.OS != "darwin":

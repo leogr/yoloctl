@@ -34,10 +34,44 @@ exit 1
 	fixtureCommandWatchdog(t, client, vmReadFailSafe)
 	if _, err := client.Create(t.Context(), RunOptions{Name: "fixture", Image: "unit-image", WorkloadPool: true}); err == nil {
 		t.Fatal("create went on without its workload pool")
+	} else if !strings.Contains(err.Error(), "space start --update-controller") || strings.Contains(err.Error(), "--vm-image") {
+		t.Fatal("wrong controller update advice", err)
 	}
 	raw, err := os.ReadFile(log)
 	if err != nil || strings.Contains(string(raw), "nerdctl create") || strings.Contains(string(raw), "nerdctl run") || strings.Contains(string(raw), "--cgroup-manager") {
 		t.Fatal("a missing pool reached a container effect", string(raw), err)
+	}
+}
+
+func TestMissingMicroVMPoolNamesExplicitImage(t *testing.T) {
+	// The native controller context is set once per process.
+	const child = "YOLOCTL_TEST_MICROVM_POOL_CHILD"
+	if os.Getenv(child) == "" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestMissingMicroVMPoolNamesExplicitImage$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("native pool fixture failed: %v\n%s", err, out)
+		}
+		return
+	}
+	if err := spaceenv.Configure(spaceenv.Context{
+		Schema: 1, Space: "fixture", ServiceManager: "microvm", DiskID: strings.Repeat("a", 32), DiskUUID: "uuid",
+		DiskMount: "/mnt/native", ConfigDir: "/mnt/native/config", CatalogDir: spaceenv.CatalogRoot,
+		HostConfigRoot: "/home/developer/.config/yoloctl", UID: 1000, GID: 1000, Bundle: "bundle", Generation: "generation",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if err := os.WriteFile(filepath.Join(dir, "cat"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	err := New("fixture").RequireWorkloadPool(t.Context())
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) ||
+		!strings.Contains(err.Error(), "yoloctl space recreate fixture --update-vm-image for Firecracker") ||
+		!strings.Contains(err.Error(), "For libkrun, run yoloctl space recreate fixture --vm-image DIR") {
+		t.Fatalf("missing pool advice: %v", err)
 	}
 }
 

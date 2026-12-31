@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spacelock"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
 )
@@ -70,6 +72,33 @@ func resourceCommand(t *testing.T, args ...string) error {
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs(args)
 	return cmd.ExecuteContext(t.Context())
+}
+
+func TestSpaceSetTrialHelp(t *testing.T) {
+	resourceSpaceFixture(t)
+	linked := slices.ContainsFunc(vmhost.BackendNames(), vmapi.IsLibkrun)
+	set := newSpaceSetCmd()
+	visible := strings.Contains(set.Flags().FlagUsages(), "--shared-file-memory")
+	for _, cmd := range []*cobra.Command{newSpaceCreateCmd(), newSpaceImportCmd()} {
+		if trial := strings.Contains(cmd.Long, "Shared files can be damaged"); trial != linked || visible != trial {
+			t.Errorf("trial linked=%t, %s help=%t, set help=%t", linked, cmd.Name(), trial, visible)
+		}
+	}
+	disk := set.Flags().Lookup("data-disk").Usage
+	if !strings.Contains(disk, "Firecracker") || strings.Contains(disk, "libkrun") != linked {
+		t.Errorf("trial linked=%t, data disk help=%q", linked, disk)
+	}
+	const options = "specify --cpus, --memory, --disk, --data-disk, --image-layer-compression"
+	want := options + " or --nested-virtualization"
+	if linked {
+		want = options + ", --nested-virtualization or --shared-file-memory"
+	}
+	if err := resourceCommand(t, "space", "set"); !IsUserError(err) || err.Error() != want {
+		t.Errorf("bare set: got %v, want %q", err, want)
+	}
+	if err := resourceCommand(t, "space", "set", "dev", "--shared-file-memory", "allow"); !IsUserError(err) || !strings.Contains(err.Error(), "This space does not support") {
+		t.Errorf("explicit choice on an ordinary space: %v", err)
+	}
 }
 
 func TestSpaceSetResourcesPreservesIdentityAndRepairsBackend(t *testing.T) {

@@ -2,6 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying fixes; audit rules payload `eddfb42a14f31c9f8d85069f2a861931367da86d`; archive-path expansion `1d265df3` and accompanying changes; grow guard `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; native links `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior.
 Import source handling and temporary export startup recovery re-read at `5e00f928a404fb7027186acd35df045a548ff1c8` and accompanying changes. Export progress verified at `f03e70a9` and accompanying changes. Chat archive conversion to the VM service verified at `017926b0a` and accompanying changes.
+Trial import checked at `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying changes.
 
 [FACT] Host-only `space export SPACE ARCHIVE.tar.gz` stores a version-3
 manifest, `state.tar` and a separate [host-definition part](space-host-definitions.md)
@@ -63,6 +64,18 @@ A destroyed account stays absent, also when it is the default or a box still
 selects it: the names are kept, and that box does not start until the account
 exists. Files under an undeclared account are refused.
 [5](#source-5) [30](#source-30)
+
+[FACT] A libkrun destination requires a matching trial build and
+`--backend libkrun --vm-image DIR`. Import resolves the destination
+image once, after grant remapping, the folder limit and applicable
+catalog checks. A folder or catalog error can therefore appear before a
+media error on an ordinary import too. [35](#source-35) [36](#source-36)
+
+[FACT] Export carries the optional `vm.shared_file_memory` choice.
+Import keeps it for libkrun. A Lima or Firecracker destination warns
+and clears an explicit choice. An absent value gives no warning.
+An invalid value requires an archive with the choice omitted or set
+to `allow` or `refuse`. [21](#source-21) [36](#source-36) [38](#source-38)
 
 [FACT] Host grants are reused from the archive unless remapped with `--workdir`
 or repeated `--mount-map OLD=NEW`. An OLD that covers no host folder of the
@@ -135,7 +148,8 @@ server data. The retired box's recovery files stay on the source disk. An
 independent import gives the room and members fresh identities and
 credentials. One transform, shared by the host seed and the native restore,
 validates the source, materializes a schema-1 room's default channel and
-restores every room as `vm-service` on Firecracker or freshly provisioned Lima.
+restores the room as `vm-service` for every accepted destination backend,
+including a tagged libkrun destination. [37](#source-37)
 It drops only the verified old server declaration before box IDs are remapped;
 any other box at the reserved name is refused before import. The old server's
 archived box-data folders go to the new room's private
@@ -207,12 +221,12 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L545-L552) — `Profile.Validate` rejects unsafe exclusion paths.
 15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L21-L114) — `writeChatState` (the pending-lifecycle refusal outside the backup), `validateChatEntry`, `restoreChatState`, `WriteChatBackup`; the old room's refusal in `exportNativeSpace` (cmd/yoloctl/space_archive_internal.go).
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories; `TestPendingLifecycleIsExportedOnlyInThePrivateBackup` in chat_fence_test.go.
-17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L137-L139) — the `DataDiskGrow` refusal in `exportSpace`.
+17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L135-L146) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L19) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
-19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L27-L110) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
+19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L29-L112) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
 20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L203-L307) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
-21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L98-L159) — `WriteWithProgress`, `writePart`.
+21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L101-L162) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L74) — writer, link validation and restore; `TestImportNeverFollowsAnArchivedLink`.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.
 24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L152-L164) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
@@ -226,3 +240,7 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 32. <a id="source-32"></a> [Native export](../../cmd/yoloctl/space_archive_internal.go#L92) — `checkExportSchema`, verified at `b2a4c8191` with these changes.
 33. <a id="source-33"></a> [Invitations after an import](../../cmd/yoloctl/chat_import_invites.go#L19-L34) — `inviteImportedMembers`, called at the end of `chat.ensure` in chat_runtime.go; `TestImportedBoxesAreInvitedOnceToTheChannelsTheyHaveAGrantFor` and `TestChatEnsureInvitesImportedBoxesLast`. Verified on `4870cc3d` and accompanying changes; the note, `noteMovedInvite`, on `7ef70a2d2623` and accompanying changes, with `TestInvitationWaitsForAnUnreadableBox`.
 34. <a id="source-34"></a> [Killed commands](../../cmd/yoloctl/space_archive_killed_test.go#L1) — nothing named while an archive is unpacked; the native stage in `TestInterruptedImportAcceptsOnlyIdenticalPartialState`.
+35. <a id="source-35"></a> [Trial import flags](../../cmd/yoloctl/space_archive.go#L94-L96) — `trialImageHelp`.
+36. <a id="source-36"></a> [Import order](../../cmd/yoloctl/space_archive.go#L541-L692) — `importedVMSettings` and `prepareImportedSpaceWith`.
+37. <a id="source-37"></a> [Backend recognition](../../internal/vmapi/driver.go#L8-L22) — `KnownBackend` in the `ImportedChatRoom` check.
+38. <a id="source-38"></a> [Archive settings](../../internal/spacearchive/archive.go#L42-L69) — `Manifest.Validate`.

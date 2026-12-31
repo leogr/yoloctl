@@ -19,6 +19,9 @@ import (
 
 const BootstrapVersion = 3
 
+// DefaultSharedFileMemory applies at boot only, never on a read or save.
+const DefaultSharedFileMemory = "allow"
+
 var ErrLegacySchema = errors.New("schema-2 spaces are unsupported in this build; use the previous build to recover their data")
 
 // Bootstrap is the complete host-owned record needed to reconstruct a VM.
@@ -62,6 +65,7 @@ type ImportState struct {
 
 type VMSettings struct {
 	NestedVirtualization string `yaml:"nested_virtualization,omitempty" json:"nested_virtualization,omitempty"`
+	SharedFileMemory     string `yaml:"shared_file_memory,omitempty" json:"shared_file_memory,omitempty"`
 	// LimaHome is fixed at new macOS space admission; empty retains legacy storage.
 	LimaHome string `yaml:"lima_home,omitempty" json:"lima_home,omitempty"`
 	Backend  string `yaml:"backend,omitempty" json:"backend,omitempty"`
@@ -71,6 +75,20 @@ type VMSettings struct {
 	Disk     string `yaml:"disk" json:"disk"`
 	// DataDisk is the data disk's size; empty is the original 10GiB.
 	DataDisk string `yaml:"data_disk,omitempty" json:"data_disk,omitempty"`
+}
+
+// ValidSharedFileMemory checks an explicit choice, including command input.
+func ValidSharedFileMemory(choice string) bool {
+	return choice == "allow" || choice == "refuse"
+}
+
+// RefusesSharedFileMemory resolves the launch policy of a validated bootstrap.
+func (v VMSettings) RefusesSharedFileMemory() bool {
+	choice := v.SharedFileMemory
+	if choice == "" {
+		choice = DefaultSharedFileMemory
+	}
+	return choice == "refuse"
 }
 
 // Settings is the controller-owned portion of a space declaration. Boot
@@ -85,6 +103,9 @@ type Settings struct {
 }
 
 func (b *Bootstrap) Validate() error {
+	if v := b.VM.SharedFileMemory; v != "" && !ValidSharedFileMemory(v) {
+		return fmt.Errorf("unknown shared file memory choice %q. Set vm.shared_file_memory to allow or refuse in the host's space.yaml", v)
+	}
 	if err := vmapi.ValidateNestedPreference(b.VM.NestedVirtualization); err != nil {
 		return err
 	}
@@ -109,25 +130,28 @@ func (b *Bootstrap) Validate() error {
 	if b.ImageLayerCompression != "" && b.ImageLayerCompression != spaceenv.ImageLayerGzip {
 		return fmt.Errorf("unsupported image layer compression %q", b.ImageLayerCompression)
 	}
-	if b.VM.Backend != "" && !vmapi.KnownBackend(b.VM.Backend) {
+	if b.VM.Backend != "" && !vmapi.KnownBackend(b.VM.Backend) && !vmapi.IsLibkrun(b.VM.Backend) {
 		return fmt.Errorf("unsupported VM backend %q", b.VM.Backend)
 	}
 	if b.VM.LimaHome != "" {
-		if b.VM.Backend == "firecracker" {
+		if vmapi.UsesVMImage(b.VM.Backend) {
 			return errors.New("lima_home applies only to Lima")
 		}
 		if _, err := layout.ResolveLimaHome(b.VM.LimaHome); err != nil {
 			return err
 		}
 	}
-	if b.VM.Backend == "firecracker" && (!filepath.IsAbs(b.VM.Image) || filepath.Clean(b.VM.Image) != b.VM.Image) {
-		return errors.New("firecracker requires a clean absolute image bundle path")
+	if vmapi.UsesVMImage(b.VM.Backend) && (!filepath.IsAbs(b.VM.Image) || filepath.Clean(b.VM.Image) != b.VM.Image) {
+		return fmt.Errorf("%s requires a clean absolute image bundle path", b.VM.Backend)
 	}
-	if b.VM.Backend != "firecracker" && b.VM.Image != "" {
+	if !vmapi.UsesVMImage(b.VM.Backend) && b.VM.Image != "" {
 		return errors.New("image bundle applies only to Firecracker")
 	}
 	if u := b.ImageUpdate; u != nil {
-		if b.VM.Backend != "firecracker" || b.Initializing || b.DiskUUID == "" || b.Import != nil || u.Bundle == "" {
+		if !vmapi.UsesVMImage(b.VM.Backend) || b.Initializing || b.DiskUUID == "" || b.Import != nil || u.Bundle == "" {
+			if vmapi.IsLibkrun(b.VM.Backend) {
+				return errors.New("VM image update requires an initialized libkrun space")
+			}
 			return errors.New("VM image update requires an initialized Firecracker space")
 		}
 		for _, image := range []string{u.Previous, u.Target} {
@@ -140,6 +164,11 @@ func (b *Bootstrap) Validate() error {
 		}
 		if (u.Phase == "prepared" && b.VM.Image != u.Previous) || (u.Phase == "selected" && b.VM.Image != u.Target) {
 			return errors.New("VM image update differs from selected image")
+		}
+	}
+	if vmapi.IsLibkrun(b.VM.Backend) {
+		if err := b.checkImagePaths(""); err != nil {
+			return err
 		}
 	}
 	if b.VM.CPUs < 1 || b.VM.Memory == "" || b.VM.Disk == "" {
@@ -168,7 +197,7 @@ func (b *Bootstrap) Validate() error {
 		if !filepath.IsAbs(m.Source) || filepath.Clean(m.Source) != m.Source {
 			return errors.New("mount grants require clean absolute paths")
 		}
-		if b.VM.Backend == "firecracker" && (b.VM.Image == m.Source || strings.HasPrefix(b.VM.Image, strings.TrimRight(m.Source, "/")+"/") || strings.HasPrefix(m.Source, strings.TrimRight(b.VM.Image, "/")+"/")) {
+		if vmapi.UsesVMImage(b.VM.Backend) && (b.VM.Image == m.Source || strings.HasPrefix(b.VM.Image, strings.TrimRight(m.Source, "/")+"/") || strings.HasPrefix(m.Source, strings.TrimRight(b.VM.Image, "/")+"/")) {
 			return errors.New("host grants must not intersect the prepared VM image")
 		}
 		if u := b.ImageUpdate; u != nil {
@@ -186,6 +215,36 @@ func (b *Bootstrap) Validate() error {
 	return nil
 }
 
+// Archives may come from another home. Check their store layout and ID,
+// then bind live records to the local store on both read and publication.
+func (b *Bootstrap) checkImagePaths(root string) error {
+	images := []string{b.VM.Image}
+	if u := b.ImageUpdate; u != nil {
+		images = append(images, u.Previous, u.Target)
+	}
+	for _, image := range images {
+		id, dir := filepath.Base(image), filepath.Dir(image)
+		sum, err := hex.DecodeString(id)
+		if err != nil || len(sum) != 32 || strings.ToLower(id) != id ||
+			filepath.Base(dir) != b.VM.Backend || filepath.Base(filepath.Dir(dir)) != "vm-images" ||
+			(root != "" && dir != root) {
+			return errors.New("restore the libkrun image path in the bootstrap to the installed trial image directory named by its ID")
+		}
+	}
+	return nil
+}
+
+func (b *Bootstrap) checkLocalImageStore() error {
+	if !vmapi.IsLibkrun(b.VM.Backend) {
+		return nil
+	}
+	root, err := layout.VMImagesDir(b.VM.Backend)
+	if err != nil {
+		return err
+	}
+	return b.checkImagePaths(root)
+}
+
 func ParseBootstrap(raw []byte) (*Bootstrap, error) {
 	var header struct {
 		SchemaVersion int `yaml:"schema_version"`
@@ -201,6 +260,9 @@ func ParseBootstrap(raw []byte) (*Bootstrap, error) {
 		return nil, fmt.Errorf("decode space bootstrap: %w", err)
 	}
 	if err := b.Validate(); err != nil {
+		return nil, err
+	}
+	if err := b.checkLocalImageStore(); err != nil {
 		return nil, err
 	}
 	return &b, nil
@@ -234,7 +296,14 @@ func (b *Bootstrap) Save() error {
 	if spaceenv.Native() {
 		return errors.New("VM controller cannot save host bootstrap configuration")
 	}
+	// An ordinary build can read the disk owner but cannot save a trial.
+	if vmapi.IsLibkrun(b.VM.Backend) && !vmapi.KnownBackend(b.VM.Backend) {
+		return fmt.Errorf("This build cannot save settings for trial space %s. Its saved settings are unchanged. Retry with the libkrun trial build for this computer.", b.Name) //nolint:staticcheck // shown to the person as written
+	}
 	if err := b.Validate(); err != nil {
+		return err
+	}
+	if err := b.checkLocalImageStore(); err != nil {
 		return err
 	}
 	dir, err := layout.SpaceBundleDir(b.Name)
@@ -279,7 +348,7 @@ func (b *Bootstrap) Context(hostRoot string) spaceenv.Context {
 		HostConfigRoot: hostRoot, UID: b.UID, GID: b.GID, Bundle: b.Bundle, Generation: b.Generation,
 		ImageLayerCompression: b.ImageLayerCompression,
 	}
-	if b.VM.Backend == "firecracker" {
+	if vmapi.UsesVMImage(b.VM.Backend) {
 		c.ServiceManager = "microvm"
 	}
 	for _, m := range b.Mounts {

@@ -206,6 +206,7 @@ A controller-only update keeps the guest image and never introduces a chat
 profile. A fresh VM can resume pending setup of its pinned profile.
 `--rollback-vm-image` only recovers a
 pending update with compatible media; it never rolls native data back.
+`--update-vm-image` requires a default image or a pending update.
 Automatic cache selection hashes recipe inputs; bump `imageRecipeVersion` when
 assembly logic changes without changing those inputs. See [VM images](docs/digests/vm-images.md).
 `space destroy` removes VM, disk and bundle; host projects survive. Failure
@@ -402,7 +403,8 @@ self-contained binary, especially where performance matters. Other languages
 in product code need leogr's explicit exception. Standing exceptions: shell,
 where a container entrypoint, a launcher or an image build step needs it;
 JavaScript for OpenCode plugins and Pi extensions; Zig
-for the Ghostty terminal bridge. Tests and maintenance tools may use another
+for the Ghostty terminal bridge; C for patches to the guest's Linux kernel.
+Tests and maintenance tools may use another
 language when it helps. Any guarantee, proof or check beyond what the
 current implementation provides needs leogr's explicit approval, with its cost
 shown, before plans, contracts or reviews may make it a requirement.

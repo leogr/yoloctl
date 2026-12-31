@@ -1,0 +1,30 @@
+{
+  "source": {
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz",
+    "sha256": "59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6"
+  },
+  "pahole_flags": "--btf_gen_floats -j1 --skip_encoding_btf_inconsistent_proto --btf_gen_optimized --lang_exclude=rust",
+  "amd64": {
+    "config": {
+      "url": "https://raw.githubusercontent.com/firecracker-microvm/firecracker/v1.17.0/resources/guest_configs/microvm-kernel-ci-x86_64-6.18.config",
+      "sha256": "ba22401a0c7292a4c024ebcd10a562d4a1f1bfd2faed671406d3b159c0cf5215"
+    }
+  },
+  "arm64": {
+    "config": {
+      "url": "https://raw.githubusercontent.com/firecracker-microvm/firecracker/v1.17.0/resources/guest_configs/microvm-kernel-ci-aarch64-6.18.config",
+      "sha256": "35cce8e8b754a84523ca20dc068fc3f8f03a15523be36a8623bad54e11972e2a"
+    }
+  },
+  "tools": {
+    "linux/arm64": {
+      "aarch64-linux-gnu-gcc-13": "12e0b13fbf7cdf59370787d592b893331513482b1b4dd8a860f5bd96c9cd4cad",
+      "aarch64-linux-gnu-ld": "755462abeb2f5d661d2a0d5341d18981d093cf9228a606512edfc8a0616e11d8",
+      "aarch64-linux-gnu-objcopy": "1ef7094cb08155dfb9053b76c7c85b7da1ad1ce3aabf0799c77ce3599609a18b",
+      "x86_64-linux-gnu-gcc-13": "c7c4fabc77f03e165c2f3ae339b181ef974375f761a20a21f94a1b7e0101bd1d",
+      "x86_64-linux-gnu-ld": "a3ef754c93653b732af112fd93cd5912a1c5c7de10004fea140b82e6aa75787c",
+      "x86_64-linux-gnu-objcopy": "58d45761ca76e6c59ad32f8582bd9273a990dd81ab78f44e4d3643858c1c0366",
+      "pahole": "6ad2e798fe3b6147d82f1dff13957c5998d02910b92b8fc3b3a4d9bd3653b026"
+    }
+  }
+}

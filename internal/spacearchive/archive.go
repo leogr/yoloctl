@@ -62,6 +62,9 @@ func (m Manifest) Validate() error {
 	if m.Bootstrap.Import != nil || m.Bootstrap.Initializing || m.Bootstrap.DiskUUID == "" {
 		return errors.New("cannot archive an uninitialized space")
 	}
+	if v := m.Bootstrap.VM.SharedFileMemory; v != "" && !spaceconfig.ValidSharedFileMemory(v) {
+		return errors.New("use a space archive with vm.shared_file_memory omitted or set to allow or refuse")
+	}
 	return m.Bootstrap.Validate()
 }
 

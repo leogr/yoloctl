@@ -1,0 +1,14 @@
+{
+  "schema": 2,
+  "engine": "libkrun",
+  "recipe": "c0b39da76abd2446022a9e41fa89e8e2eb3ecfb37d962befea1fea988c7b8461",
+  "host_os": "linux",
+  "host_arch": "amd64",
+  "guest_arch": "amd64",
+  "guest_protocol": 4,
+  "data_disk_grow": 1,
+  "kernel_sha256": "a0c936696eb7d5ee3192bf53b9d281cecbb40ca9db520de72cb95817ad92ac72",
+  "rootfs_sha256": "af14c811039a7163b20521d0bcfcbed8d665b2dab316d151bbc71fa6df142b1d",
+  "init_sha256": "06111c6797d5e5932b792d0c3afdf13bc912ba44af806058bbca4770d8915305",
+  "launcher_sha256": "2a3bb778a7c23f95b8aeaa10989471f42313993322e731a22138bb6f3c81f3c8"
+}

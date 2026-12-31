@@ -1,6 +1,7 @@
 # Firecracker host storage pressure
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; system-disk format headroom `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior.
+Trial storage scope checked at `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying changes.
 
 [FACT] Firecracker's writable system and account disks are sparse host files.
 Guest free blocks do not measure the host's ability to allocate their next
@@ -43,7 +44,7 @@ uncertain runtime. The helper's serial writer takes a snapshot first, then
 gives a non-reading peer up to two minutes to consume it. [11](#source-11)
 [12](#source-12) [3](#source-3)
 
-[FACT] The guard changes only the Linux amd64 Firecracker host adapter. It
+[FACT] This guard belongs to the Linux amd64 Firecracker host adapter. It
 requires neither a new guest protocol/image nor another host daemon. An already
 running older helper has no status socket; updating the CLI/controller alone
 does not retrofit monitoring. A normal space stop/start with the new CLI starts
@@ -67,6 +68,10 @@ a healthy guard endpoint in its isolated Firecracker fixture. These tests do
 not establish that host exhaustion can never race the monitor.
 [8](#source-8) [9](#source-9) [10](#source-10)
 
+[FACT] The Linux libkrun driver has a separate helper and storage
+status socket. Its pause, resume and shutdown rules are described
+with the trial's release checks. [13](#source-13)
+
 ## Sources
 
 1. <a id="source-1"></a> [Host storage guard](../../internal/firecracker/host_storage_linux.go#L24) — thresholds, pinned measurement, state machine, bounded read-only status.
@@ -81,3 +86,4 @@ not establish that host exhaustion can never race the monitor.
 10. <a id="source-10"></a> [Storage runtime smoke](../../scripts/smoke/storage-gc.sh#L18) — isolated helper-status check and existing GC/data checks.
 11. <a id="source-11"></a> [Status socket](../../internal/firecracker/host_storage_linux.go#L181) — `serve`, `readHostStorage`.
 12. <a id="source-12"></a> [Boot failure settlement](../../internal/firecracker/process_linux.go#L211) — `settleBootFailure`.
+13. <a id="source-13"></a> [Trial storage and shutdown](libkrun.md#boot-and-release).

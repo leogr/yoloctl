@@ -89,7 +89,7 @@ func DiskGrowAdvice(backend string, supported bool) string {
 
 // SharedFolderMode is the requested mode before the host applies its umask.
 func SharedFolderMode(backend string) os.FileMode {
-	if backend == "firecracker" {
+	if usesImageBundle(backend) {
 		return 0o755
 	}
 	return 0o750
@@ -107,6 +107,8 @@ func ManagedRoots() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The offline libkrun package installs under ConfigRoot. It creates
+	// no build cache, so the sibling of Firecracker's cache stays usable.
 	return []string{root, buildCache}, nil
 }
 
