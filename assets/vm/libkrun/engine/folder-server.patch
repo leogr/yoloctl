@@ -1,0 +1,1343 @@
+--- a/src/devices/src/virtio/fs/augment_fs.rs
++++ b/src/devices/src/virtio/fs/augment_fs.rs
+@@ -416,6 +416,20 @@
+         self.inner.flush(ctx, inode, handle, lock_owner)
+     }
+ 
++    fn getlk(&self, inode: Inode, req: fuse::LkIn) -> io::Result<fuse::FileLock> {
++        if self.is_virtual(inode) {
++            return Err(io::Error::from_raw_os_error(bindings::LINUX_ENOSYS));
++        }
++        self.inner.getlk(inode, req)
++    }
++
++    fn setlk(&self, inode: Inode, req: fuse::LkIn) -> io::Result<()> {
++        if self.is_virtual(inode) {
++            return Err(io::Error::from_raw_os_error(bindings::LINUX_ENOSYS));
++        }
++        self.inner.setlk(inode, req)
++    }
++
+     fn fsync(&self, ctx: Context, inode: Inode, datasync: bool, handle: Handle) -> io::Result<()> {
+         if self.is_virtual(inode) {
+             return Ok(());
+--- a/src/devices/src/virtio/fs/filesystem.rs
++++ b/src/devices/src/virtio/fs/filesystem.rs
+@@ -1209,13 +1209,13 @@
+         Err(io::Error::from_raw_os_error(bindings::LINUX_ENOSYS))
+     }
+ 
+-    /// TODO: support this
+-    fn getlk(&self) -> io::Result<()> {
++    /// The first lock that stands in the way of `req.lk`, or one of kind F_UNLCK.
++    fn getlk(&self, inode: Self::Inode, req: fuse::LkIn) -> io::Result<fuse::FileLock> {
+         Err(io::Error::from_raw_os_error(bindings::LINUX_ENOSYS))
+     }
+ 
+-    /// TODO: support this
+-    fn setlk(&self) -> io::Result<()> {
++    /// Take, change or give back a lock, without waiting.
++    fn setlk(&self, inode: Self::Inode, req: fuse::LkIn) -> io::Result<()> {
+         Err(io::Error::from_raw_os_error(bindings::LINUX_ENOSYS))
+     }
+ 
+--- a/src/devices/src/virtio/fs/fuse.rs
++++ b/src/devices/src/virtio/fs/fuse.rs
+@@ -181,6 +181,9 @@
+ /// and mknod (single group that matches parent)
+ const CREATE_SUPP_GROUP: u64 = 1 << 34;
+ 
++/// Allow shared mappings of files opened with FOPEN_DIRECT_IO
++const DIRECT_IO_ALLOW_MMAP: u64 = 1 << 36;
++
+ /// We need this for idmapped mounts support
+ const ALLOW_IDMAP: u64 = 1 << 40;
+ 
+@@ -435,6 +438,10 @@
+         /// and mknod (single group that matches parent).
+         const CREATE_SUPP_GROUP = CREATE_SUPP_GROUP;
+ 
++        /// Allows shared mappings of files opened with `OpenOptions::DIRECT_IO`. Without it the
++        /// kernel refuses them with `ENODEV`.
++        const DIRECT_IO_ALLOW_MMAP = DIRECT_IO_ALLOW_MMAP;
++
+         /// Indicates if idmapped mounts are allowed for virtiofs.
+         const ALLOW_IDMAP = ALLOW_IDMAP;
+     }
+--- a/src/devices/src/virtio/fs/linux/mod.rs
++++ b/src/devices/src/virtio/fs/linux/mod.rs
+@@ -1,2 +1,3 @@
+ pub mod fs_utils;
+ pub mod passthrough;
++mod posix_ranges;
+--- a/src/devices/src/virtio/fs/linux/passthrough.rs
++++ b/src/devices/src/virtio/fs/linux/passthrough.rs
+@@ -27,7 +27,9 @@
+ use super::super::fuse;
+ use super::super::inode_alloc::InodeAllocator;
+ use super::super::multikey::MultikeyBTreeMap;
++use super::super::trace::{errno, trace};
+ pub use super::super::{CachePolicy, PermissionSemantics};
++use super::posix_ranges::{By, Range, Ranges, action};
+ 
+ const EMPTY_CSTR: &[u8] = b"\0";
+ const PROC_CSTR: &[u8] = b"/proc/self/fd\0";
+@@ -57,6 +59,8 @@
+     file: RwLock<File>,
+     append_only: bool,
+     exported: AtomicBool,
++    // Who holds a `flock` on this open file.
++    flock_owner: Mutex<Option<u64>>,
+ }
+ 
+ #[repr(C, packed)]
+@@ -401,6 +405,7 @@
+     // used for reading and writing data.
+     handles: RwLock<BTreeMap<Handle, Arc<HandleData>>>,
+     next_handle: AtomicU64,
++    ranges: Ranges,
+ 
+     // File descriptor pointing to the `/proc/self/fd` directory. This is used to convert an fd from
+     // `inodes` into one that can go into `handles`. This is accomplished by reading the
+@@ -426,6 +431,49 @@
+     Link(CString),
+ }
+ 
++impl From<fuse::FileLock> for Range {
++    fn from(lk: fuse::FileLock) -> Self {
++        Range { kind: lk.type_ as i32, start: lk.start, end: lk.end, pid: lk.pid }
++    }
++}
++
++impl From<Range> for fuse::FileLock {
++    fn from(range: Range) -> Self {
++        fuse::FileLock {
++            start: range.start,
++            end: range.end,
++            type_: range.kind as u32,
++            pid: range.pid,
++        }
++    }
++}
++
++// A `flock` for the guest, on the open file behind its handle and without waiting.
++fn flock(file: &File, by: By, kind: i32) -> io::Result<()> {
++    let op = match kind {
++        libc::F_RDLCK => libc::LOCK_SH | libc::LOCK_NB,
++        libc::F_WRLCK => libc::LOCK_EX | libc::LOCK_NB,
++        libc::F_UNLCK => libc::LOCK_UN,
++        _ => return Err(einval()),
++    };
++    // SAFETY: the descriptor is borrowed from a live file for the call.
++    let rc = unsafe { libc::flock(file.as_raw_fd(), op) };
++    let result = if rc == 0 { Ok(()) } else { Err(io::Error::last_os_error()) };
++    trace(
++        "TRIAL_LOCK",
++        format_args!(
++            "host {} {} {} {} 1 {} {rc} {}",
++            by.node,
++            by.handle,
++            by.owner,
++            file.as_raw_fd(),
++            action(kind),
++            errno(&result)
++        ),
++    );
++    result
++}
++
+ impl PassthroughFs {
+     pub fn new(cfg: Config, inode_alloc: Arc<InodeAllocator>) -> io::Result<PassthroughFs> {
+         let fd = if let Some(fd) = cfg.proc_sfd_rawfd {
+@@ -479,6 +527,7 @@
+ 
+             handles: RwLock::new(BTreeMap::new()),
+             next_handle: AtomicU64::new(1),
++            ranges: Ranges::default(),
+ 
+             proc_self_fd,
+ 
+@@ -500,6 +549,65 @@
+         }
+     }
+ 
++    // Lookup's second half: the entry of a file that is already open.
++    fn register_entry(&self, parent: &InodeData, name: &CStr, file: File) -> io::Result<Entry> {
++        let (st, mnt_id) = statx(&file)?;
++
++        let mut attr_flags: u32 = 0;
++
++        if st.st_mode & libc::S_IFMT == libc::S_IFDIR
++            && self.announce_submounts.load(Ordering::Relaxed)
++            && (st.st_dev != parent.dev || mnt_id != parent.mnt_id)
++        {
++            attr_flags |= fuse::ATTR_SUBMOUNT;
++        }
++
++        let altkey = InodeAltKey {
++            ino: st.st_ino,
++            dev: st.st_dev,
++            mnt_id,
++        };
++        let data = self.inodes.read().unwrap().get_alt(&altkey).cloned();
++
++        let inode = if let Some(data) = data {
++            // Matches with the release store in `forget`.
++            data.refcount.fetch_add(1, Ordering::Acquire);
++            data.inode
++        } else {
++            // There is a possible race here where 2 threads end up adding the same file
++            // into the inode list.  However, since each of those will get a unique Inode
++            // value and unique file descriptors this shouldn't be that much of a problem.
++            let inode = self.inode_alloc.next();
++            self.insert_inode(
++                InodeAltKey {
++                    ino: st.st_ino,
++                    dev: st.st_dev,
++                    mnt_id,
++                },
++                InodeData {
++                    inode,
++                    file,
++                    dev: st.st_dev,
++                    mnt_id,
++                    refcount: AtomicU64::new(1),
++                },
++            );
++
++            inode
++        };
++
++        debug!("lookup: {name:?}, inode: {inode:?}");
++
++        Ok(Entry {
++            inode,
++            generation: 0,
++            attr: self.report_owner(st),
++            attr_flags,
++            attr_timeout: self.cfg.attr_timeout,
++            entry_timeout: self.cfg.entry_timeout,
++        })
++    }
++
+     fn open_inode(&self, inode: Inode, mut flags: i32) -> io::Result<(File, bool)> {
+         let data = self
+             .inodes
+@@ -712,7 +820,7 @@
+             // Writeback requests cannot distinguish an append from a positioned write.
+             _ if append_only => opts |= OpenOptions::DIRECT_IO,
+             // We only set the direct I/O option on files.
+-            CachePolicy::Never => opts.set(
++            CachePolicy::Never | CachePolicy::Auto => opts.set(
+                 OpenOptions::DIRECT_IO,
+                 flags & (libc::O_DIRECTORY as u32) == 0,
+             ),
+@@ -727,7 +835,6 @@
+                 OpenOptions::KEEP_CACHE,
+                 flags & (libc::O_DIRECTORY as u32) == 0 && self.keep_cache_on_open(inode, &file),
+             ),
+-            CachePolicy::Auto => {}
+         };
+ 
+         let handle = self.next_handle.fetch_add(1, Ordering::Relaxed);
+@@ -736,6 +843,7 @@
+             file: RwLock::new(file),
+             append_only,
+             exported: Default::default(),
++            flock_owner: Default::default(),
+         };
+ 
+         self.handles.write().unwrap().insert(handle, Arc::new(data));
+@@ -759,10 +867,15 @@
+                     .remove(&(self.cfg.export_fsid, handle));
+             }
+ 
+-            // We don't need to close the file here because that will happen automatically when
+-            // the last `Arc` is dropped.
+-            e.remove();
+-            return Ok(());
++            // This is the guest's last close of the handle. Give its locks back here,
++            // the file itself closes with the last `Arc`.
++            let data = e.remove();
++            let ranges = self.ranges.released(handle);
++            if let Some(owner) = data.flock_owner.lock().unwrap().take() {
++                let by = By { node: inode, handle, owner };
++                flock(&data.file.read().unwrap(), by, libc::F_UNLCK)?;
++            }
++            return ranges;
+         }
+ 
+         Err(ebadf())
+@@ -934,7 +1047,10 @@
+             },
+         );
+ 
+-        let mut opts = FsOptions::DO_READDIRPLUS | FsOptions::READDIRPLUS_AUTO;
++        let mut opts = FsOptions::DO_READDIRPLUS
++            | FsOptions::READDIRPLUS_AUTO
++            | FsOptions::POSIX_LOCKS
++            | FsOptions::FLOCK_LOCKS;
+         if self.cfg.writeback && capable.contains(FsOptions::WRITEBACK_CACHE) {
+             opts |= FsOptions::WRITEBACK_CACHE;
+             self.writeback.store(true, Ordering::Relaxed);
+@@ -945,11 +1061,17 @@
+             self.announce_submounts.store(true, Ordering::Relaxed);
+         }
+ 
++        // Auto opens files with direct I/O like Never, but still allows shared mappings.
++        if self.cfg.cache_policy == CachePolicy::Auto {
++            opts |= FsOptions::DIRECT_IO_ALLOW_MMAP;
++        }
++
+         Ok(opts)
+     }
+ 
+     fn destroy(&self) {
+         self.handles.write().unwrap().clear();
++        self.ranges.clear();
+         let mut inodes = self.inodes.write().unwrap();
+         inodes.clear();
+         if let Some(keys) = &self.open_cache_keys {
+@@ -1002,61 +1124,7 @@
+         // Safe because we just opened this fd.
+         let f = unsafe { File::from_raw_fd(fd) };
+ 
+-        let (st, mnt_id) = statx(&f)?;
+-
+-        let mut attr_flags: u32 = 0;
+-
+-        if st.st_mode & libc::S_IFMT == libc::S_IFDIR
+-            && self.announce_submounts.load(Ordering::Relaxed)
+-            && (st.st_dev != p.dev || mnt_id != p.mnt_id)
+-        {
+-            attr_flags |= fuse::ATTR_SUBMOUNT;
+-        }
+-
+-        let altkey = InodeAltKey {
+-            ino: st.st_ino,
+-            dev: st.st_dev,
+-            mnt_id,
+-        };
+-        let data = self.inodes.read().unwrap().get_alt(&altkey).cloned();
+-
+-        let inode = if let Some(data) = data {
+-            // Matches with the release store in `forget`.
+-            data.refcount.fetch_add(1, Ordering::Acquire);
+-            data.inode
+-        } else {
+-            // There is a possible race here where 2 threads end up adding the same file
+-            // into the inode list.  However, since each of those will get a unique Inode
+-            // value and unique file descriptors this shouldn't be that much of a problem.
+-            let inode = self.inode_alloc.next();
+-            self.insert_inode(
+-                InodeAltKey {
+-                    ino: st.st_ino,
+-                    dev: st.st_dev,
+-                    mnt_id,
+-                },
+-                InodeData {
+-                    inode,
+-                    file: f,
+-                    dev: st.st_dev,
+-                    mnt_id,
+-                    refcount: AtomicU64::new(1),
+-                },
+-            );
+-
+-            inode
+-        };
+-
+-        debug!("lookup: {name:?}, inode: {inode:?}");
+-
+-        Ok(Entry {
+-            inode,
+-            generation: 0,
+-            attr: self.report_owner(st),
+-            attr_flags,
+-            attr_timeout: self.cfg.attr_timeout,
+-            entry_timeout: self.cfg.entry_timeout,
+-        })
++        self.register_entry(&p, name, f)
+     }
+ 
+     fn forget(&self, _ctx: Context, inode: Inode, count: u64) {
+@@ -1187,15 +1255,20 @@
+ 
+     fn release(
+         &self,
+-        _ctx: Context,
++        ctx: Context,
+         inode: Inode,
+         _flags: u32,
+         handle: Handle,
+-        _flush: bool,
++        flush: bool,
+         _flock_release: bool,
+-        _lock_owner: Option<u64>,
++        lock_owner: Option<u64>,
+     ) -> io::Result<()> {
+-        self.do_release(inode, handle)
++        // With the flag this is the owner's flush as well.
++        let flushed = match lock_owner {
++            Some(owner) if flush => self.flush(ctx, inode, handle, owner),
++            _ => Ok(()),
++        };
++        flushed.and(self.do_release(inode, handle))
+     }
+ 
+     fn create(
+@@ -1235,7 +1308,17 @@
+             mode & !(umask & 0o777),
+         )?;
+ 
+-        let entry = self.lookup(ctx, parent, name)?;
++        // Make the entry from the live descriptor of the file just opened,
++        // through /proc/self/fd.
++        let pathname = CString::new(file.as_raw_fd().to_string())
++            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
++        let (path_fd, _) = open_file(
++            self.proc_self_fd.as_raw_fd(),
++            &pathname,
++            libc::O_PATH | libc::O_CLOEXEC,
++            0,
++        )?;
++        let entry = self.register_entry(&data, name, path_fd)?;
+ 
+         let handle = self.next_handle.fetch_add(1, Ordering::Relaxed);
+         let data = HandleData {
+@@ -1243,6 +1326,7 @@
+             file: RwLock::new(file),
+             append_only,
+             exported: Default::default(),
++            flock_owner: Default::default(),
+         };
+ 
+         self.handles.write().unwrap().insert(handle, Arc::new(data));
+@@ -1250,7 +1334,7 @@
+         let mut opts = OpenOptions::empty();
+         match self.cfg.cache_policy {
+             _ if append_only => opts |= OpenOptions::DIRECT_IO,
+-            CachePolicy::Never => opts |= OpenOptions::DIRECT_IO,
++            CachePolicy::Never | CachePolicy::Auto => opts |= OpenOptions::DIRECT_IO,
+             CachePolicy::Always => opts |= OpenOptions::KEEP_CACHE,
+             _ => {}
+         };
+@@ -1678,12 +1762,41 @@
+         Ok(buf)
+     }
+ 
++    fn getlk(&self, inode: Inode, req: fuse::LkIn) -> io::Result<fuse::FileLock> {
++        let handles = self.handles.read().unwrap();
++        let data = handles.get(&req.fh).filter(|hd| hd.inode == inode).ok_or_else(ebadf)?;
++        let by = By { node: inode, handle: req.fh, owner: req.owner };
++        self.ranges.test(&data.file.read().unwrap(), by, req.lk.into()).map(Into::into)
++    }
++
++    fn setlk(&self, inode: Inode, req: fuse::LkIn) -> io::Result<()> {
++        // Keep the table until the answer is noted, so that no release comes in between.
++        let handles = self.handles.read().unwrap();
++        let data = handles.get(&req.fh).filter(|hd| hd.inode == inode).ok_or_else(ebadf)?;
++        let file = data.file.read().unwrap();
++        let by = By { node: inode, handle: req.fh, owner: req.owner };
++        let want = Range::from(req.lk);
++        if req.lk_flags & fuse::LK_FLOCK != 0 {
++            let mut owner = data.flock_owner.lock().unwrap();
++            flock(&file, by, want.kind)?;
++            *owner = (want.kind != libc::F_UNLCK).then_some(req.owner);
++            return Ok(());
++        }
++        let reopen = |access: i32| -> io::Result<File> {
++            // Open the live descriptor again, through /proc/self/fd.
++            let path = CString::new(file.as_raw_fd().to_string())?;
++            open_file(self.proc_self_fd.as_raw_fd(), &path, access | libc::O_CLOEXEC, 0)
++                .map(|(new, _)| new)
++        };
++        self.ranges.set(&file, &reopen, by, want)
++    }
++
+     fn flush(
+         &self,
+         _ctx: Context,
+         inode: Inode,
+         handle: Handle,
+-        _lock_owner: u64,
++        lock_owner: u64,
+     ) -> io::Result<()> {
+         let data = self
+             .handles
+@@ -1693,6 +1806,8 @@
+             .filter(|hd| hd.inode == inode)
+             .cloned()
+             .ok_or_else(ebadf)?;
++        let by = By { node: inode, handle, owner: lock_owner };
++        self.ranges.closed_by(&data.file.read().unwrap(), by)?;
+ 
+         // Since this method is called whenever an fd is closed in the client, we can emulate that
+         // behavior by doing the same thing (dup-ing the fd and then immediately closing it). Safe
+@@ -2311,6 +2426,39 @@
+         );
+     }
+ 
++    #[test]
++    fn auto_sends_file_io_to_the_server_and_allows_shared_mappings() {
++        for (policy, shared) in [(CachePolicy::Auto, true), (CachePolicy::Never, false)] {
++            let dir = TempDir::new().unwrap();
++            fs::write(dir.as_path().join("file"), b"one").unwrap();
++            let cfg = Config {
++                root_dir: dir.as_path().to_path_buf(),
++                cache_policy: policy,
++                ..Default::default()
++            };
++            let fs = PassthroughFs::new(cfg, Arc::new(InodeAllocator::new())).unwrap();
++            let wanted = fs.init(FsOptions::empty()).unwrap();
++            assert_eq!(wanted.contains(FsOptions::DIRECT_IO_ALLOW_MMAP), shared);
++
++            let ctx = Context {
++                uid: 0,
++                gid: 0,
++                pid: 0,
++            };
++            let root = fuse::ROOT_ID;
++            let write = libc::O_RDWR as u32;
++            let inode = fs.lookup(ctx, root, c"file").unwrap().inode;
++            let (_, opened) = fs.open(ctx, inode, false, write).unwrap();
++            assert!(opened.contains(OpenOptions::DIRECT_IO));
++            let (_, _, created) = fs
++                .create(ctx, root, c"new", 0o600, false, write, 0, Extensions::default())
++                .unwrap();
++            assert!(created.contains(OpenOptions::DIRECT_IO));
++            let (_, listed) = fs.opendir(ctx, root, 0).unwrap();
++            assert!(!listed.contains(OpenOptions::DIRECT_IO));
++        }
++    }
++
+     /// Regression test for the `scoped_cred` credential restore.
+     ///
+     /// The fs server switches the worker thread's effective uid per
+--- /dev/null
++++ b/src/devices/src/virtio/fs/linux/posix_ranges.rs
+@@ -0,0 +1,532 @@
++// Byte-range locks of guest programs, taken for real on the computer's files.
++//
++// The guest's owner is a files_struct (fcntl) or an open file (OFD), already
++// scrambled into one u64 by guest Linux. Each owner of a file gets one private
++// open file description here. Range locks on two descriptions exclude each
++// other, those on one description never do, and Linux splits, merges, upgrades
++// and downgrades them. So the computer stays the judge of every grant.
++//
++// A file can lose the rights to be opened a second time while the guest has it
++// open. Then the lock goes on the description behind the guest's own handle, and
++// only owners that share this handle are told apart here.
++//
++// Every call returns at once. A guest that has to wait asks again, so no waiter
++// exists here that could be stranded or have to be cancelled.
++
++use std::collections::{BTreeMap, BTreeSet};
++use std::fs::File;
++use std::io;
++use std::mem;
++use std::os::unix::io::AsRawFd;
++use std::sync::Mutex;
++
++use super::super::trace::{errno, trace};
++
++const LAST: u64 = i64::MAX as u64;
++const EVERYTHING: Range = Range { kind: libc::F_UNLCK, start: 0, end: LAST, pid: 0 };
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) struct Range {
++    pub kind: i32, // F_RDLCK or F_WRLCK. F_UNLCK only in a request or an answer.
++    pub start: u64,
++    pub end: u64, // inclusive, LAST means to the end of any file
++    pub pid: u32,
++}
++
++impl Range {
++    fn overlaps(&self, other: &Range) -> bool {
++        self.start <= other.end && other.start <= self.end
++    }
++
++    fn excludes(&self, other: &Range) -> bool {
++        self.overlaps(other) && (self.kind == libc::F_WRLCK || other.kind == libc::F_WRLCK)
++    }
++
++    fn valid(&self) -> bool {
++        self.start <= self.end
++            && self.end <= LAST
++            && [libc::F_RDLCK, libc::F_WRLCK, libc::F_UNLCK].contains(&self.kind)
++    }
++
++    /// What is left of this range beside `cut`.
++    fn without(self, cut: &Range) -> Vec<Range> {
++        if !self.overlaps(cut) {
++            return vec![self];
++        }
++        let mut left = Vec::new();
++        if self.start < cut.start {
++            left.push(Range { end: cut.start - 1, ..self });
++        }
++        if self.end > cut.end {
++            left.push(Range { start: cut.end + 1, ..self });
++        }
++        left
++    }
++}
++
++/// Whose request a call serves, in the guest's numbers.
++#[derive(Clone, Copy, Debug)]
++pub(super) struct By {
++    pub node: u64,
++    pub handle: u64,
++    pub owner: u64,
++}
++
++struct Owner {
++    node: u64,
++    file: File,
++    access: i32,
++    // The handle whose own description `file` is. None for a private one.
++    shared: Option<u64>,
++    // Handles a lock was taken through. An open file description lock has just one.
++    through: BTreeSet<u64>,
++    held: Vec<Range>,
++}
++
++type Id = (u64, u64); // the computer's device and inode
++type Owners = BTreeMap<(Id, u64), Owner>;
++
++#[derive(Default)]
++pub(super) struct Ranges {
++    owners: Mutex<Owners>,
++}
++
++fn os(code: i32) -> io::Error {
++    io::Error::from_raw_os_error(code)
++}
++
++// EAGAIN and EACCES mean "somebody holds it" to a caller of fcntl. Nothing but
++// a conflict may reach the guest as either of them.
++fn not_a_conflict(e: io::Error) -> io::Error {
++    match e.raw_os_error() {
++        Some(libc::EAGAIN | libc::EACCES | libc::EPERM) => os(libc::ENOLCK),
++        _ => e,
++    }
++}
++
++fn identity(file: &File) -> io::Result<Id> {
++    // SAFETY: an all-zero stat is valid and fstat fills it on success.
++    let mut st: libc::stat = unsafe { mem::zeroed() };
++    if unsafe { libc::fstat(file.as_raw_fd(), &mut st) } != 0 {
++        return Err(io::Error::last_os_error());
++    }
++    if st.st_mode & libc::S_IFMT != libc::S_IFREG {
++        return Err(os(libc::EBADF));
++    }
++    Ok((st.st_dev as u64, st.st_ino as u64))
++}
++
++fn access_mode(file: &File) -> io::Result<i32> {
++    // SAFETY: F_GETFL takes only the live descriptor.
++    let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
++    if flags < 0 {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(flags & libc::O_ACCMODE)
++}
++
++fn host(file: &File, cmd: libc::c_int, range: &Range) -> io::Result<libc::flock> {
++    // SAFETY: integers only. Zero is SEEK_SET and the l_pid an OFD call needs.
++    let mut lk: libc::flock = unsafe { mem::zeroed() };
++    lk.l_type = range.kind as _;
++    lk.l_start = range.start as _;
++    lk.l_len = if range.end == LAST { 0 } else { (range.end - range.start + 1) as _ };
++    // SAFETY: lk outlives the call and the result is checked.
++    if unsafe { libc::fcntl(file.as_raw_fd(), cmd, &mut lk as *mut libc::flock) } != 0 {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(lk)
++}
++
++// One real lock call and its line, which comes before the reply's own.
++fn lock(file: &File, by: By, want: &Range) -> io::Result<()> {
++    let result = host(file, libc::F_OFD_SETLK, want).map(|_| ());
++    trace(
++        "TRIAL_LOCK",
++        format_args!(
++            "host {} {} {} {} 0 {} {} {}",
++            by.node,
++            by.handle,
++            by.owner,
++            file.as_raw_fd(),
++            action(want.kind),
++            if result.is_ok() { 0 } else { -1 },
++            errno(&result)
++        ),
++    );
++    result
++}
++
++/// The number of a lock call in a trace line.
++pub(super) fn action(kind: i32) -> i32 {
++    match kind {
++        libc::F_UNLCK => 0,
++        libc::F_RDLCK => 2,
++        _ => 1,
++    }
++}
++
++// What the other owners hold on the description behind the handle `shared`.
++fn beside(owners: &Owners, shared: Option<u64>, asker: u64) -> impl Iterator<Item = &Range> {
++    owners
++        .iter()
++        .filter(move |((_, owner), other)| {
++            shared.is_some() && other.shared == shared && *owner != asker
++        })
++        .flat_map(|(_, other)| &other.held)
++}
++
++// Give back a range, except what another owner on the same description still holds.
++fn free(others: &Owners, mine: &Owner, by: By, range: Range) -> io::Result<()> {
++    let mut rest = vec![range];
++    for other in beside(others, mine.shared, by.owner) {
++        rest = rest.into_iter().flat_map(|part| part.without(other)).collect();
++    }
++    rest.iter().try_for_each(|part| lock(&mine.file, by, part))
++}
++
++// What one owner holds after a granted request: the new range replaces whatever
++// it covers and leaves the rest. Neighbours of one kind become one range, as
++// Linux joins the real locks, so that a range it names can be found here again.
++fn replace(held: &mut Vec<Range>, mut new: Range) {
++    let mut out = Vec::with_capacity(held.len() + 2);
++    for old in held.drain(..) {
++        if old.kind == new.kind && old.start <= new.end + 1 && new.start <= old.end + 1 {
++            new.start = new.start.min(old.start);
++            new.end = new.end.max(old.end);
++        } else {
++            out.extend(old.without(&new));
++        }
++    }
++    if new.kind != libc::F_UNLCK {
++        out.push(new);
++    }
++    *held = out;
++}
++
++impl Owner {
++    /// `reopen` opens the file behind the guest's handle again with an access
++    /// mode, giving a new description.
++    fn new(
++        file: &File,
++        reopen: &dyn Fn(i32) -> io::Result<File>,
++        id: Id,
++        by: By,
++    ) -> io::Result<Owner> {
++        let own = access_mode(file)?;
++        // Reading a file must not look like writing it to the computer. Otherwise
++        // prefer both, so that a later read lock of this owner fits in.
++        let access = if own == libc::O_RDONLY { own } else { libc::O_RDWR };
++        let (file, access, shared) = match reopen(access) {
++            Ok(new) => (new, access, None),
++            Err(e) if matches!(e.raw_os_error(), Some(libc::EACCES | libc::EPERM)) => {
++                (file.try_clone()?, own, Some(by.handle))
++            }
++            Err(e) => return Err(not_a_conflict(e)),
++        };
++        if identity(&file)? != id {
++            return Err(os(libc::EBADF));
++        }
++        Ok(Owner {
++            node: by.node,
++            file,
++            access,
++            shared,
++            through: BTreeSet::new(),
++            held: Vec::new(),
++        })
++    }
++}
++
++// `mine` is out of the table meanwhile, so `others` is what it says.
++fn change(
++    others: &Owners,
++    mine: &mut Option<Owner>,
++    open: impl FnOnce() -> io::Result<Owner>,
++    by: By,
++    want: Range,
++) -> io::Result<()> {
++    if want.kind == libc::F_UNLCK {
++        if let Some(mine) = mine {
++            free(others, mine, by, want)?;
++            replace(&mut mine.held, want);
++        }
++        return Ok(());
++    }
++
++    let needs = if want.kind == libc::F_WRLCK { libc::O_WRONLY } else { libc::O_RDONLY };
++    if !mine.as_ref().is_some_and(|m| m.access == libc::O_RDWR || m.access == needs) {
++        let mut new = open()?;
++        if let Some(old) = mine {
++            // Two descriptions can share read locks, so no rival gets in between
++            // while the new one takes them over. Write locks can't be handed over.
++            if old.access != libc::O_RDONLY || new.access != libc::O_RDWR {
++                return Err(os(libc::ENOLCK));
++            }
++            if let Err(e) = old.held.iter().try_for_each(|range| lock(&new.file, by, range)) {
++                // The guest's own opening stays open, so give back what it already took.
++                let _ = free(others, &new, by, EVERYTHING);
++                return Err(not_a_conflict(e));
++            }
++            // Closing a private description gives its locks back. This one stays open.
++            if old.shared.is_some() {
++                free(others, old, by, EVERYTHING)?;
++            }
++            new.through = mem::take(&mut old.through);
++            new.held = mem::take(&mut old.held);
++        }
++        *mine = Some(new);
++    }
++    let Some(mine) = mine else {
++        return Err(os(libc::ENOLCK));
++    };
++
++    if beside(others, mine.shared, by.owner).any(|theirs| theirs.excludes(&want)) {
++        trace(
++            "TRIAL_LOCK",
++            format_args!("own {} {} {} {}", by.node, by.handle, by.owner, libc::EAGAIN),
++        );
++        return Err(os(libc::EAGAIN));
++    }
++    lock(&mine.file, by, &want)?;
++    replace(&mut mine.held, want);
++    mine.through.insert(by.handle);
++    Ok(())
++}
++
++impl Ranges {
++    /// Take, change or give back one range, without waiting.
++    pub fn set(
++        &self,
++        file: &File,
++        reopen: &dyn Fn(i32) -> io::Result<File>,
++        by: By,
++        want: Range,
++    ) -> io::Result<()> {
++        if !want.valid() {
++            return Err(os(libc::EINVAL));
++        }
++        let id = identity(file)?;
++        let mut owners = self.owners.lock().unwrap();
++        let mut mine = owners.remove(&(id, by.owner));
++        let result = change(&owners, &mut mine, || Owner::new(file, reopen, id, by), by, want);
++        if let Some(mine) = mine.filter(|mine| !mine.held.is_empty()) {
++            owners.insert((id, by.owner), mine);
++        }
++        result
++    }
++
++    /// The first lock that stands in the way, or a range of kind F_UNLCK.
++    ///
++    /// The pid is one of this guest or zero. The computer's own must never go out:
++    /// guest Linux would look it up among its processes and name an innocent one.
++    pub fn test(&self, file: &File, by: By, want: Range) -> io::Result<Range> {
++        if !want.valid() {
++            return Err(os(libc::EINVAL));
++        }
++        let id = identity(file)?;
++        let owners = self.owners.lock().unwrap();
++        // An owner that holds nothing asks through the handle's own description.
++        let (asks, shared) = owners
++            .get(&(id, by.owner))
++            .map_or((file, Some(by.handle)), |mine| (&mine.file, mine.shared));
++        if let Some(found) =
++            beside(&owners, shared, by.owner).find(|theirs| theirs.excludes(&want))
++        {
++            return Ok(*found);
++        }
++        let lk = host(asks, libc::F_OFD_GETLK, &want)?;
++        let mut found = Range { kind: lk.l_type as i32, pid: 0, ..want };
++        if found.kind == libc::F_UNLCK {
++            return Ok(found);
++        }
++        found.start = lk.l_start as u64;
++        found.end = if lk.l_len == 0 { LAST } else { found.start + lk.l_len as u64 - 1 };
++        // -1 marks a description's lock: ours, another VM's or a program's.
++        if lk.l_pid == -1 {
++            found.pid = owners
++                .iter()
++                .filter(|((file, owner), _)| *file == id && *owner != by.owner)
++                .flat_map(|(_, theirs)| &theirs.held)
++                // The very range, or the number of one holder would go out with
++                // the range of another, perhaps one outside this VM.
++                .find(|r| (r.kind, r.start, r.end) == (found.kind, found.start, found.end))
++                .map_or(0, |r| r.pid);
++        }
++        Ok(found)
++    }
++
++    /// Guest FLUSH: this owner closed a descriptor of this file, any of them.
++    pub fn closed_by(&self, file: &File, by: By) -> io::Result<()> {
++        let mut owners = self.owners.lock().unwrap();
++        if owners.is_empty() {
++            return Ok(());
++        }
++        let Ok(id) = identity(file) else {
++            return Ok(()); // only regular files have a record here
++        };
++        match owners.remove(&(id, by.owner)) {
++            Some(gone) => free(&owners, &gone, by, EVERYTHING),
++            None => Ok(()),
++        }
++    }
++
++    /// Guest RELEASE: the last descriptor of this open is gone. This ends open
++    /// file description locks, for which no FLUSH ever names the owner, and a
++    /// lock granted while another thread closed the descriptor.
++    pub fn released(&self, handle: u64) -> io::Result<()> {
++        let mut owners = self.owners.lock().unwrap();
++        let ending: Vec<_> = owners
++            .iter()
++            .filter(|(_, owner)| owner.through.contains(&handle))
++            .map(|(key, _)| *key)
++            .collect();
++        let mut result = Ok(());
++        for key in ending {
++            if let Some(gone) = owners.remove(&key) {
++                let by = By { node: gone.node, handle, owner: key.1 };
++                result = result.and(free(&owners, &gone, by, EVERYTHING));
++            }
++        }
++        result
++    }
++
++    pub fn clear(&self) {
++        self.owners.lock().unwrap().clear();
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::sync::Arc;
++
++    use libc::{EAGAIN, F_RDLCK, F_UNLCK, F_WRLCK, O_RDWR};
++    use utils::tempdir::TempDir;
++
++    use super::super::super::filesystem::{Context, FileSystem, FsOptions};
++    use super::super::super::fuse::{FileLock, LK_FLOCK, LkIn, ROOT_ID};
++    use super::super::super::inode_alloc::InodeAllocator;
++    use super::super::passthrough::{Config, PassthroughFs};
++    use super::*;
++
++    /// A folder with one file, and the locks a guest has on that file.
++    struct Case {
++        dir: TempDir,
++        ranges: Ranges,
++        again: bool, // whether the file can be opened a second time for a guest
++    }
++
++    impl Case {
++        fn new(again: bool) -> Self {
++            let dir = TempDir::new().unwrap();
++            File::create(dir.as_path().join("file")).unwrap();
++            Case { dir, ranges: Ranges::default(), again }
++        }
++
++        fn open(&self, write: bool) -> File {
++            let path = self.dir.as_path().join("file");
++            File::options().read(true).write(write).open(path).unwrap()
++        }
++
++        /// What a guest program asks for through `file`. The error number, or zero.
++        fn set(&self, file: &File, owner: u64, kind: i32, start: u64, end: u64) -> i32 {
++            let reopen = |access: i32| match self.again {
++                true => Ok(self.open(access == O_RDWR)),
++                false => Err(os(libc::EACCES)),
++            };
++            errno(&self.ranges.set(file, &reopen, by(owner), range(kind, start, end)))
++        }
++    }
++
++    fn by(owner: u64) -> By {
++        By { node: 1, handle: 1, owner }
++    }
++
++    fn range(kind: i32, start: u64, end: u64) -> Range {
++        Range { kind, start, end, pid: 0 }
++    }
++
++    /// Whether a program on the computer, with its own open file, could lock this now.
++    fn open_to(computer: &File, kind: i32, start: u64, end: u64) -> bool {
++        let found = host(computer, libc::F_OFD_GETLK, &range(kind, start, end)).unwrap();
++        found.l_type as i32 == F_UNLCK
++    }
++
++    #[test]
++    fn ranges_split_and_join_and_end_with_their_owner() {
++        let case = Case::new(true);
++        let (guest, computer) = (case.open(true), case.open(true));
++        assert_eq!(case.set(&guest, 1, F_WRLCK, 0, 99), 0);
++        assert_eq!(case.set(&guest, 2, F_RDLCK, 50, 59), EAGAIN);
++
++        assert_eq!(case.set(&guest, 1, F_UNLCK, 40, 59), 0);
++        assert_eq!(case.set(&guest, 2, F_WRLCK, 40, 59), 0);
++        assert_eq!(case.set(&guest, 1, F_WRLCK, 0, 99), EAGAIN);
++        case.ranges.closed_by(&guest, by(2)).unwrap();
++        assert!(open_to(&computer, F_WRLCK, 40, 59));
++        assert!(!open_to(&computer, F_RDLCK, 39, 39) && !open_to(&computer, F_RDLCK, 60, 60));
++
++        assert_eq!(case.set(&guest, 1, F_RDLCK, 0, 99), 0);
++        assert!(open_to(&computer, F_RDLCK, 0, 99) && !open_to(&computer, F_WRLCK, 50, 50));
++        assert_eq!(case.set(&guest, 2, F_RDLCK, 50, 59), 0);
++        case.ranges.released(1).unwrap();
++        assert!(open_to(&computer, F_WRLCK, 0, LAST));
++    }
++
++    #[test]
++    fn a_read_lock_becomes_a_write_lock_or_stays() {
++        let case = Case::new(true);
++        let (reading, writing, computer) = (case.open(false), case.open(true), case.open(true));
++        assert_eq!(case.set(&reading, 1, F_RDLCK, 0, 9), 0);
++        host(&computer, libc::F_OFD_SETLK, &range(F_RDLCK, 0, 9)).unwrap();
++        assert_eq!(case.set(&writing, 1, F_WRLCK, 0, 9), EAGAIN);
++        host(&computer, libc::F_OFD_SETLK, &range(F_UNLCK, 0, 9)).unwrap();
++        assert!(open_to(&computer, F_RDLCK, 0, 9) && !open_to(&computer, F_WRLCK, 0, 9));
++        assert_eq!(case.set(&writing, 1, F_WRLCK, 0, 9), 0);
++        assert!(!open_to(&computer, F_RDLCK, 0, 9));
++    }
++
++    #[test]
++    fn owners_on_one_open_file_stay_apart() {
++        let case = Case::new(false);
++        let (guest, computer) = (case.open(true), case.open(true));
++        assert_eq!(case.set(&guest, 1, F_WRLCK, 0, 9), 0);
++        assert_eq!(case.set(&guest, 2, F_WRLCK, 5, 14), EAGAIN);
++        assert_eq!(case.set(&guest, 2, F_WRLCK, 10, 19), 0);
++        assert_eq!(case.set(&guest, 1, F_UNLCK, 0, 99), 0);
++        assert!(open_to(&computer, F_WRLCK, 0, 9) && !open_to(&computer, F_RDLCK, 10, 19));
++        case.ranges.closed_by(&guest, by(2)).unwrap();
++        assert!(open_to(&computer, F_WRLCK, 0, LAST));
++    }
++
++    #[test]
++    fn the_computer_sees_guest_locks_until_flush_or_release() {
++        let case = Case::new(true);
++        let root_dir = case.dir.as_path().to_path_buf();
++        let cfg = Config { root_dir, ..Default::default() };
++        let served = PassthroughFs::new(cfg, Arc::new(InodeAllocator::new())).unwrap();
++        served.init(FsOptions::empty()).unwrap();
++        let ctx = Context { uid: 0, gid: 0, pid: 0 };
++        let inode = served.lookup(ctx, ROOT_ID, c"file").unwrap().inode;
++        let open = || served.open(ctx, inode, false, O_RDWR as u32).unwrap().0.unwrap();
++        let ask = |fh, lk_flags| {
++            let lk = FileLock { end: LAST, type_: F_WRLCK as u32, ..Default::default() };
++            errno(&served.setlk(inode, LkIn { fh, owner: 1, lk, lk_flags, ..Default::default() }))
++        };
++        let computer = case.open(true);
++
++        let fh = open();
++        assert_eq!(ask(fh, 0), 0);
++        assert!(!open_to(&computer, F_RDLCK, 0, LAST));
++        served.flush(ctx, inode, fh, 1).unwrap();
++        host(&computer, libc::F_OFD_SETLK, &range(F_WRLCK, 0, LAST)).unwrap();
++        assert_eq!(ask(fh, 0), EAGAIN);
++        host(&computer, libc::F_OFD_SETLK, &range(F_UNLCK, 0, LAST)).unwrap();
++
++        assert_eq!((ask(fh, 0), ask(fh, LK_FLOCK)), (0, 0));
++        assert!(!open_to(&computer, F_RDLCK, 0, LAST) && computer.try_lock_shared().is_err());
++        served.release(ctx, inode, 0, fh, false, false, None).unwrap();
++        assert!(open_to(&computer, F_WRLCK, 0, LAST) && computer.try_lock().is_ok());
++        assert_eq!(ask(open(), LK_FLOCK), EAGAIN);
++    }
++}
+--- a/src/devices/src/virtio/fs/mod.rs
++++ b/src/devices/src/virtio/fs/mod.rs
+@@ -16,6 +16,7 @@
+ mod null_fs;
+ mod read_only;
+ mod server;
++mod trace;
+ pub mod virtual_entry;
+ mod worker;
+ 
+@@ -57,7 +58,8 @@
+     /// file contents may change outside the guest.
+     Never = 0,
+     /// Let the guest cache file data with close-to-open consistency: cached contents are
+-    /// invalidated when the file is opened again.
++    /// invalidated when the file is opened again. On Linux hosts only mapped pages are cached,
++    /// ordinary reads and writes go to the server as with `Never`.
+     #[default]
+     Auto = 1,
+     /// Keep cached file data across opens. Use this only when the filesystem has exclusive
+--- a/src/devices/src/virtio/fs/read_only.rs
++++ b/src/devices/src/virtio/fs/read_only.rs
+@@ -74,7 +74,9 @@
+     fn init(&self, capable: FsOptions) -> io::Result<FsOptions> {
+         let opts = self.inner.init(capable)?;
+         // Strip WRITEBACK_CACHE to prevent the guest kernel from buffering writes.
+-        Ok(opts & !FsOptions::WRITEBACK_CACHE)
++        // Locks on a read-only folder stay inside the guest.
++        Ok(opts
++            & !(FsOptions::WRITEBACK_CACHE | FsOptions::POSIX_LOCKS | FsOptions::FLOCK_LOCKS))
+     }
+ 
+     fn destroy(&self) {
+@@ -489,6 +491,23 @@
+     use super::linux_errno;
+     use super::read_only_open_flags;
+ 
++    #[cfg(target_os = "linux")]
++    #[test]
++    fn locks_stay_inside_the_guest() {
++        use super::*;
++
++        let dir = utils::tempdir::TempDir::new().unwrap();
++        let cfg = passthrough::Config {
++            root_dir: dir.as_path().to_path_buf(),
++            ..Default::default()
++        };
++        let fs = PassthroughFsRo::new(cfg, Arc::new(InodeAllocator::new())).unwrap();
++        let wanted = fs.init(FsOptions::empty()).unwrap();
++        assert!(!wanted.intersects(FsOptions::POSIX_LOCKS | FsOptions::FLOCK_LOCKS));
++        let refused = fs.setlk(fuse::ROOT_ID, fuse::LkIn::default()).unwrap_err();
++        assert_eq!(refused.raw_os_error(), Some(bindings::LINUX_ENOSYS));
++    }
++
+     #[test]
+     fn read_only_open_flags_allow_append() {
+         let flags = (libc::O_RDONLY | libc::O_APPEND) as u32;
+--- a/src/devices/src/virtio/fs/server.rs
++++ b/src/devices/src/virtio/fs/server.rs
+@@ -25,13 +25,16 @@
+ };
+ use super::fs_utils::einval;
+ use super::fuse::*;
++use super::trace::{errno, trace};
+ use super::{FsError as Error, Result};
+ use crate::virtio::VirtioShmRegion;
+ 
+ #[cfg(windows)]
+ use windows_sys::Win32::System::SystemInformation::{GetSystemInfo, SYSTEM_INFO};
+ 
+-const MAX_BUFFER_SIZE: u32 = 1 << 20;
++// A write of up to MAX_WRITE bytes stays one request, wherever in a page it starts.
++const MAX_WRITE: u32 = (2 << 20) + 17;
++const MAX_BUFFER_SIZE: u32 = 514 * 4096;
+ const BUFFER_HEADER_SIZE: u32 = 0x1000;
+ const DIRENT_PADDING: [u8; 8] = [0; 8];
+ 
+@@ -628,7 +631,7 @@
+ 
+         let data_reader = ZCReader(r);
+ 
+-        match self.fs.write(
++        let reply = self.fs.write(
+             Context::from(in_header),
+             in_header.nodeid.into(),
+             fh.into(),
+@@ -639,7 +642,17 @@
+             delayed_write,
+             kill_priv,
+             flags,
+-        ) {
++        );
++        trace(
++            if flags & libc::O_APPEND as u32 != 0 { "APPEND" } else { "WRITE" },
++            format_args!(
++                "write {} {fh} {flags} {offset} {size} {} {}",
++                in_header.unique,
++                reply.as_ref().map_or(0, |count| *count),
++                errno(&reply)
++            ),
++        );
++        match reply {
+             Ok(count) => {
+                 let out = WriteOut {
+                     size: count as u32,
+@@ -678,7 +691,7 @@
+             None
+         };
+ 
+-        match self.fs.release(
++        let reply = self.fs.release(
+             Context::from(in_header),
+             in_header.nodeid.into(),
+             flags,
+@@ -686,7 +699,18 @@
+             flush,
+             flock_release,
+             lock_owner,
+-        ) {
++        );
++        trace(
++            "TRIAL_LOCK",
++            format_args!(
++                "release {} {} {fh} {release_flags} {} {}",
++                in_header.unique,
++                in_header.nodeid,
++                lock_owner.unwrap_or(0),
++                errno(&reply)
++            ),
++        );
++        match reply {
+             Ok(()) => reply_ok(None::<u8>, None, in_header.unique, w),
+             Err(e) => reply_error(e, in_header.unique, w),
+         }
+@@ -835,12 +859,22 @@
+     fn flush(&self, in_header: InHeader, mut r: Reader, w: Writer) -> Result<usize> {
+         let FlushIn { fh, lock_owner, .. } = r.read_obj().map_err(Error::DecodeMessage)?;
+ 
+-        match self.fs.flush(
++        let reply = self.fs.flush(
+             Context::from(in_header),
+             in_header.nodeid.into(),
+             fh.into(),
+             lock_owner,
+-        ) {
++        );
++        trace(
++            "TRIAL_LOCK",
++            format_args!(
++                "flush {} {} {fh} {lock_owner} {}",
++                in_header.unique,
++                in_header.nodeid,
++                errno(&reply)
++            ),
++        );
++        match reply {
+             Ok(()) => reply_ok(None::<u8>, None, in_header.unique, w),
+             Err(e) => reply_error(e, in_header.unique, w),
+         }
+@@ -939,6 +973,15 @@
+             Ok(want) => {
+                 let enabled = (capable & (want | supported)).bits();
+                 self.options.store(enabled, Ordering::Relaxed);
++                trace("TRIAL_MODE", format_args!("full"));
++                trace("TRIAL_LOCK", format_args!("init {flags_64} {enabled} {MAX_WRITE}"));
++                trace(
++                    "APPEND",
++                    format_args!(
++                        "init {page_size} {MAX_WRITE} {max_pages} {enabled} {}",
++                        enabled & FsOptions::MAX_PAGES.bits()
++                    ),
++                );
+ 
+                 let out = InitOut {
+                     major: KERNEL_VERSION,
+@@ -947,7 +990,7 @@
+                     flags: enabled as u32,
+                     max_background: u16::MAX,
+                     congestion_threshold: (u16::MAX / 4) * 3,
+-                    max_write: MAX_BUFFER_SIZE,
++                    max_write: MAX_WRITE,
+                     time_gran: 1, // nanoseconds
+                     max_pages: max_pages.try_into().unwrap(),
+                     map_alignment: 0,
+@@ -1087,23 +1130,72 @@
+         }
+     }
+ 
+-    fn getlk(&self, in_header: InHeader, mut _r: Reader, w: Writer) -> Result<usize> {
+-        if let Err(e) = self.fs.getlk() {
+-            reply_error(e, in_header.unique, w)
+-        } else {
+-            Ok(0)
++    fn getlk(&self, in_header: InHeader, mut r: Reader, w: Writer) -> Result<usize> {
++        let req: LkIn = r.read_obj().map_err(Error::DecodeMessage)?;
++        let reply = self.fs.getlk(in_header.nodeid.into(), req);
++        let lk = reply.as_ref().map_or(req.lk, |lk| *lk);
++        trace(
++            "TRIAL_LOCK",
++            format_args!(
++                "get {} {} {} {} {} {} {} {} {} {} {} {} {}",
++                in_header.unique,
++                in_header.nodeid,
++                req.fh,
++                req.owner,
++                req.lk_flags,
++                req.lk.type_,
++                req.lk.start,
++                req.lk.end,
++                lk.type_,
++                lk.start,
++                lk.end,
++                lk.pid,
++                errno(&reply)
++            ),
++        );
++        match reply {
++            Ok(lk) => reply_ok(Some(LkOut { lk }), None, in_header.unique, w),
++            Err(e) => reply_error(e, in_header.unique, w),
+         }
+     }
+ 
+-    fn setlk(&self, in_header: InHeader, mut _r: Reader, w: Writer) -> Result<usize> {
+-        if let Err(e) = self.fs.setlk() {
+-            reply_error(e, in_header.unique, w)
+-        } else {
+-            Ok(0)
++    fn setlk(&self, in_header: InHeader, mut r: Reader, w: Writer) -> Result<usize> {
++        let req: LkIn = r.read_obj().map_err(Error::DecodeMessage)?;
++        self.set_lock(in_header, req, w)
++    }
++
++    fn set_lock(&self, in_header: InHeader, req: LkIn, w: Writer) -> Result<usize> {
++        let reply = self.fs.setlk(in_header.nodeid.into(), req);
++        trace(
++            "TRIAL_LOCK",
++            format_args!(
++                "set {} {} {} {} {} {} {} {} {} {}",
++                in_header.unique,
++                in_header.nodeid,
++                req.fh,
++                req.owner,
++                req.lk_flags,
++                req.lk.type_,
++                req.lk.start,
++                req.lk.end,
++                req.lk.pid,
++                errno(&reply)
++            ),
++        );
++        match reply {
++            Ok(()) => reply_ok(None::<u8>, None, in_header.unique, w),
++            Err(e) => reply_error(e, in_header.unique, w),
+         }
+     }
+ 
+-    fn setlkw(&self, in_header: InHeader, mut _r: Reader, w: Writer) -> Result<usize> {
++    fn setlkw(&self, in_header: InHeader, mut r: Reader, w: Writer) -> Result<usize> {
++        let req: LkIn = r.read_obj().map_err(Error::DecodeMessage)?;
++        // Linux asks this way for every `flock` without LOCK_NB, even to unlock. An unlock never
++        // waits. Waiting here for anything else would hold up the unlock it waits for, so our
++        // guest kernel asks again through `setlk`. 2 is Linux's F_UNLCK.
++        if req.lk.type_ == 2 {
++            return self.set_lock(in_header, req, w);
++        }
+         if let Err(e) = self.fs.setlkw() {
+             reply_error(e, in_header.unique, w)
+         } else {
+--- /dev/null
++++ b/src/devices/src/virtio/fs/trace.rs
+@@ -0,0 +1,21 @@
++// Lines on stderr for the start, lock requests and calls, flush, release and write.
++// Off unless KRUN_FS_TRACE is set. Its value stands in every line.
++
++use std::fmt::Arguments;
++use std::io::{self, Write};
++use std::sync::LazyLock;
++
++static VM: LazyLock<Option<String>> = LazyLock::new(|| std::env::var("KRUN_FS_TRACE").ok());
++
++pub(super) fn trace(kind: &str, event: Arguments<'_>) {
++    if let Some(vm) = &*VM {
++        // One short write, so that the lines of two VMs on one pipe stay whole.
++        let line = format!("{kind} {vm} {} {event}\n", std::process::id());
++        let _ = io::stderr().write_all(line.as_bytes());
++    }
++}
++
++/// The error number of a reply, or zero.
++pub(super) fn errno<T>(reply: &io::Result<T>) -> i32 {
++    reply.as_ref().err().map_or(0, |e| e.raw_os_error().unwrap_or(-1))
++}

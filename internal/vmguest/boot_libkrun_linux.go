@@ -100,6 +100,18 @@ func (m guestMedia) mountShares(mounts []vmapi.Mount) error {
 	if !m.virtio {
 		return mountSSHFSShares(mounts)
 	}
+	var system unix.Utsname
+	if err := unix.Uname(&system); err != nil {
+		return err
+	}
+	if release := unix.ByteSliceToString(system.Release[:]); release != "7.4.0-folder-locks" {
+		return fmt.Errorf("shared folders need the guest kernel 7.4.0-folder-locks, this is %s: build it with assets/vm/libkrun/kernel/build.py without --plain and make the VM image again", release)
+	}
+	// The folder server takes a write of 2 MiB and 17 bytes in one piece. The
+	// kernel reads its own limit, by default 256 pages, at each mount.
+	if err := os.WriteFile("/proc/sys/fs/fuse/max_pages_limit", []byte("514\n"), 0644); err != nil {
+		return fmt.Errorf("raise the request size for shared folders: %w", err)
+	}
 	return mountVirtioFS(mounts, unix.Mount)
 }
 

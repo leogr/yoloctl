@@ -29,6 +29,7 @@ tar --no-same-owner -xf "$source_tar" -C "$out/source"
 cd -- "$out"
 echo '13879613b8b60d04ec7f3776062ab8529a9674b740cfbc88af019fafc82cec01  source/Cargo.lock' |
     sha256sum --check --strict -
+patch -d source -p1 --fuzz=0 < "$here/folder-server.patch"
 mkdir source/src/libkrun/src/bin
 cp "$here/launcher.rs" source/src/libkrun/src/bin/
 cp "$here/../../../../internal/libkrun/testdata/launch.json" source/src/libkrun/src/bin/
@@ -36,6 +37,7 @@ export CARGO_TARGET_DIR="$PWD/target"
 args=(--manifest-path source/src/libkrun/Cargo.toml --locked --offline --release
       --target "$target" --bin launcher --no-default-features --features blk,ffi,serde/derive)
 cargo test "${args[@]}"
+cargo test --manifest-path source/src/devices/Cargo.toml --locked --offline --lib virtio::fs
 cargo build "${args[@]}"
 cp "target/$target/release/launcher" launcher
 sha256sum launcher > SHA256SUMS

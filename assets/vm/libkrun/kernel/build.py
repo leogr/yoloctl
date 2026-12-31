@@ -53,6 +53,10 @@ def options(arch):
     return COMMON + EXTRA[arch].split(), OFF + (["PVH"] if arch == "amd64" else [])
 
 
+def release(plain):
+    return "7.4.0" if plain else "7.4.0-folder-locks"
+
+
 def validate(text, arch):
     config = dict(line.split("=", 1) for line in text.splitlines() if line.startswith("CONFIG_"))
     yes, no = options(arch)
@@ -85,6 +89,8 @@ def main():
     parser.add_argument("base", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("-j", type=int, default=1)
+    parser.add_argument("--plain", action="store_true",
+                        help="leave out fuse.patch, for comparisons only: this engine's shared folders need it")
     args = parser.parse_args()
     if platform.system() != "Linux" or platform.machine() != "aarch64" or os.geteuid() == 0:
         parser.error("build as a regular user on Linux arm64 with the pinned tools")
@@ -105,9 +111,12 @@ def main():
     src, obj = out / "linux-7.4", out / "build"
     obj.mkdir()
     subprocess.run(["tar", "--no-same-owner", "-xf", args.archive, "-C", out], check=True)
+    if not args.plain:
+        subprocess.run(["patch", "-d", src, "-p1", "--fuzz=0", "-i", HERE / "fuse.patch"], check=True)
     config = obj / ".config"
     shutil.copyfile(args.base, config)
-    edit = [src / "scripts/config", "--file", config, "--set-str", "LOCALVERSION", ""]
+    edit = [src / "scripts/config", "--file", config, "--set-str", "LOCALVERSION",
+            release(args.plain).removeprefix("7.4.0")]
     yes, no = options(arch)
     for name in yes:
         edit.extend(["--enable", name])
@@ -125,8 +134,8 @@ def main():
     subprocess.run([*make, "olddefconfig"], env=env, check=True)
     validate(config.read_text(), arch)
     subprocess.run([*make, f"-j{args.j}", "vmlinux" if x86 else "Image"], env=env, check=True)
-    if (obj / "include/config/kernel.release").read_text().strip() != "7.4.0":
-        raise ValueError("use the unmodified Linux 7.4 archive and an empty LOCALVERSION")
+    if (obj / "include/config/kernel.release").read_text().strip() != release(args.plain):
+        raise ValueError(f"expected the release {release(args.plain)}, use the pinned Linux 7.4 archive")
     validate(config.read_text(), arch)
 
     kernel = out / "kernel"

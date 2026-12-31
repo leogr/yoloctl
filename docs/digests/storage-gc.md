@@ -161,7 +161,7 @@ cancellation; the orphan ledger is separate from receipt retention. See
 36. <a id="source-36"></a> [Request regression](../../internal/controller/image_failure_test.go#L30) — known-failure propagation without build or retry advice.
 37. <a id="source-37"></a> [Explicit prune](../../cmd/yoloctl/image.go#L71) — `runImagePrune` logs removed refs at info and reports the total on success.
 38. <a id="source-38"></a> [Worker stderr](../../cmd/yoloctl/controller_internal.go#L794-L810) — `controllerInternalStatus` reports the returned error and retains its classified exit status.
-39. <a id="source-39"></a> [Load marker](../../internal/vmguest/boot_libkrun_linux.go#L152-L196) — `loadImages`, `seedBoxImages` and `seedBoxImagesWithSync`.
+39. <a id="source-39"></a> [Load marker](../../internal/vmguest/boot_libkrun_linux.go#L164-L208) — `loadImages`, `seedBoxImages` and `seedBoxImagesWithSync`.
 40. <a id="source-40"></a> [Seed identities](../../internal/vm/guest/seed_linux.go#L22-L119) — `SeedImageIDs` and `seedImageIDs`.
 41. <a id="source-41"></a> [Other builds](../../internal/vm/guest/seed_other.go#L1-L8) — `SeedImageIDs`.
 42. <a id="source-42"></a> [Image inventory](../../cmd/yoloctl/storage_gc.go#L205-L231) — `automaticImageReferences` and `nativeStorageCollector`.

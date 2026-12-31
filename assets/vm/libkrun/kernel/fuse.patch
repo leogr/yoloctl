@@ -1,0 +1,94 @@
+--- a/fs/fuse/file.c
++++ b/fs/fuse/file.c
+@@ -1825,22 +1825,16 @@
+ 	return res;
+ }
+ 
+-static ssize_t __fuse_direct_IO(struct kiocb *iocb, struct iov_iter *iter,
+-				bool exclusive);
+-
++/*
++ * The file can change on the computer at any time, so the size known here may
++ * be old. Requests of aio and io_uring therefore wait for the server's answer
++ * too, which alone says where the file ends.
++ */
+ static ssize_t fuse_direct_read_iter(struct kiocb *iocb, struct iov_iter *to)
+ {
+-	ssize_t res;
+-
+-	if (!is_sync_kiocb(iocb)) {
+-		res = __fuse_direct_IO(iocb, to, true);
+-	} else {
+-		struct fuse_io_priv io = FUSE_IO_PRIV_SYNC(iocb);
+-
+-		res = __fuse_direct_read(&io, to, &iocb->ki_pos);
+-	}
++	struct fuse_io_priv io = FUSE_IO_PRIV_SYNC(iocb);
+ 
+-	return res;
++	return __fuse_direct_read(&io, to, &iocb->ki_pos);
+ }
+ 
+ static ssize_t fuse_direct_write_iter(struct kiocb *iocb, struct iov_iter *from)
+@@ -1853,18 +1847,12 @@
+ 	fuse_dio_lock(iocb, from, &exclusive);
+ 	res = generic_write_checks(iocb, from);
+ 	if (res > 0) {
++		struct fuse_io_priv io = FUSE_IO_PRIV_SYNC(iocb);
+ 		loff_t pos = iocb->ki_pos;
+ 
+ 		task_io_account_write(res);
+-		if (!is_sync_kiocb(iocb)) {
+-			res = __fuse_direct_IO(iocb, from, exclusive);
+-		} else {
+-			struct fuse_io_priv io = FUSE_IO_PRIV_SYNC(iocb);
+-
+-			res = fuse_do_direct_io(&io, from, &iocb->ki_pos,
+-						  FUSE_DIO_WRITE);
+-			fuse_write_update_attr(inode, iocb->ki_pos, res);
+-		}
++		res = fuse_do_direct_io(&io, from, &iocb->ki_pos, FUSE_DIO_WRITE);
++		fuse_write_update_attr(inode, iocb->ki_pos, res);
+ 		if (res > 0 && mapping->nrpages) {
+ 			/*
+ 			 * As in generic_file_direct_write(), invalidate after
+@@ -2582,6 +2570,30 @@
+ 	return err;
+ }
+ 
++/*
++ * A server that can't wait answers FUSE_SETLKW with ENOSYS. Then the waiting
++ * is done here: ask again at every tick, asleep and interruptible in between.
++ * The server answers each question at once, so no signal can lose a grant.
++ */
++static int fuse_setlk_wait(struct fuse_mount *fm, struct file *file,
++			   struct file_lock *fl, pid_t pid, int flock)
++{
++	for (;;) {
++		FUSE_ARGS(args);
++		struct fuse_lk_in inarg;
++		int err;
++
++		fuse_lk_fill(&args, file, fl, FUSE_SETLK, pid, flock, &inarg);
++		err = fuse_simple_request(fm, &args);
++		if (err != -EAGAIN)
++			return err;
++
++		schedule_timeout_interruptible(1);
++		if (signal_pending(current))
++			return -EINTR;
++	}
++}
++
+ static int fuse_setlk(struct file *file, struct file_lock *fl, int flock)
+ {
+ 	struct inode *inode = file_inode(file);
+@@ -2600,6 +2612,8 @@
+ 
+ 	fuse_lk_fill(&args, file, fl, opcode, pid_nr, flock, &inarg);
+ 	err = fuse_simple_request(fm, &args);
++	if (err == -ENOSYS && opcode == FUSE_SETLKW)
++		err = fuse_setlk_wait(fm, file, fl, pid_nr, flock);
+ 
+ 	/* locking is restartable */
+ 	if (err == -EINTR)
