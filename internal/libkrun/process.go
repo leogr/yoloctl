@@ -97,7 +97,8 @@ func running(dir string) (bool, error) {
 	if live, err := recordedRunning(dir); err != nil || live {
 		return live, err
 	}
-	f, err := openLocked(filepath.Join(dir, "lock"), unix.O_RDONLY)
+	// Other observers can read together. A preparing helper holds LOCK_EX.
+	f, err := openWithLock(filepath.Join(dir, "lock"), unix.O_RDONLY, unix.LOCK_SH)
 	if errors.Is(err, unix.EWOULDBLOCK) {
 		return false, errors.New("VM is busy. Retry when the current operation finishes")
 	}

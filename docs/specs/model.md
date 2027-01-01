@@ -78,8 +78,8 @@ lazy-builder readiness and each SSHFS grant have their own two-minute waits.
 The host inactivity watch continues across serial mounts. [1](#source-1) [3](#source-3) [6](#source-6)
 [18](#source-18) [19](#source-19)
 
-[FACT] A tagged Linux amd64 or arm64 build can also select `libkrun`
-for a new space.
+[FACT] A tagged build for Linux amd64, Linux arm64 or a Mac with Apple
+silicon can also select `libkrun` for a new space.
 The schema-3 host bootstrap records `vm.backend` and the installed
 `vm.image`. The optional `vm.shared_file_memory` choice applies to all
 grants at boot. Omission selects the current default, `allow`. The image

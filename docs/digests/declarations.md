@@ -288,4 +288,4 @@ Model-request fields verified on `e8308768` and accompanying changes.
 51. <a id="source-51"></a> [VM fields and constraints](../../internal/spaceconfig/bootstrap.go#L20-L204) — `VMSettings` and `Bootstrap.Validate`.
 52. <a id="source-52"></a> [Image paths](../../internal/spaceconfig/bootstrap.go#L220-L324) — `checkImagePaths`, `checkLocalImageStore`, load and `Save`.
 53. <a id="source-53"></a> [Space settings](../../cmd/yoloctl/space_resources.go#L226-L313) — `changeSpaceResources`.
-54. <a id="source-54"></a> [Recorded image](../../internal/libkrun/adapter_linux.go#L18-L32) — `CheckSharedFileMemory`.
+54. <a id="source-54"></a> [Recorded image](../../internal/libkrun/preflight.go#L52-L66) — `CheckSharedFileMemory`.

@@ -1,8 +1,9 @@
 # Preparing a Linux guest for the libkrun trial
 
-Use one input directory per target. The output is for a Linux host and guest
-of the same architecture. The packager reads local inputs and prints the
-finished path. It neither downloads media nor installs or selects an image.
+Use one input directory per target. The guest always runs Linux on the
+same architecture as its host. The default host is Linux. The packager
+reads local inputs and prints the finished path. It neither downloads
+media nor installs or selects an image.
 
 Use only disposable files and a disposable project. For example, on a
 Linux arm64 builder with the native build prerequisites, run these steps
@@ -20,6 +21,19 @@ both static init programs. Keep the six outputs together under `bin/libkrun`.
 A plain `make build` keeps the standard bundle. Prepare the
 [kernel](../kernel/README.md) on Linux arm64 and the
 [launcher](../engine/README.md) on the target architecture.
+
+## Apple silicon
+
+To select this trial on Apple silicon, use a build with the `libkrun` tag
+and pass `--backend libkrun --vm-image DIR`. For offline assembly, keep
+the Linux arm64 guest inputs and matching controller.
+Add `"host_os": "darwin"` to `inputs.json`, use the signed arm64 Mach-O
+`launcher` from the [Mac link step](../engine/README-mac.md) and supply its
+**post-signing** SHA-256 from `SHA256SUMS` beside the launcher. Signing
+and entitlement verification happen on the Mac. The packager checks the
+supplied digest and executable format. Rebuild the guest so its recipe
+and image ID include the new host and launcher. Omit `host_os` for Linux.
+The first boot instructions below apply only to Linux hosts.
 
 ## Input directory
 
@@ -39,7 +53,7 @@ receipts in `inputs.json`, replacing all four placeholders.
 | File | Expected contents |
 |---|---|
 | `kernel` | Linux trial kernel, raw Image for `arm64` or ELF for `amd64` |
-| `launcher` | Matching native Linux trial launcher. Its runtime libraries must be present on the target host. |
+| `launcher` | Matching native trial launcher for the selected host. Its runtime libraries must be present on that host. |
 | `ubuntu.tar` | Clean unbooted Ubuntu 24.04 root for that architecture with merged `/usr`, configured packages and dependencies. Include `usr/lib/os-release`, `var/lib/dpkg/status`, standard system users and CA bundle. Omit local users, credentials, host keys, mounted filesystems and runtime data. Use a plain uncompressed tar rooted at `.` with no sparse entries and regular files before their hard links. |
 | `nerdctl.tgz` | `nerdctl-full` 2.4.5 archive for that Linux architecture, checked against the same digests as [Lima](../../../lima/yoloctl.yaml.tmpl) |
 | `airc.tgz` | Matching [pinned Linux release](../../../../internal/aircrelease/manifest.json), including the server, client and license |

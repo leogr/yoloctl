@@ -30,7 +30,12 @@ import (
 
 // Helper runs in the separate private vm-internal process. Linux delivers
 // the parent death signal on exit of the exact thread that started the child.
-func Helper(parent context.Context, name string) error {
+func Helper(parent context.Context, name string) (result error) {
+	if runtime.GOOS == "darwin" {
+		if err := hostReady(); err != nil {
+			return err
+		}
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	ctx, cancel := signal.NotifyContext(parent, syscall.SIGTERM, syscall.SIGINT)
@@ -170,11 +175,11 @@ func Helper(parent context.Context, name string) error {
 	if err = serveNetwork(ctx, sockets.Network, stop); err != nil {
 		return err
 	}
-	w, err := rotatelog.Open(filepath.Join(dir, "vm.log"), logTail)
+	w, finish, err := openHelperLog(filepath.Join(dir, "vm.log"), logTail)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = w.Close() }()
+	defer func() { finish(result) }()
 	log := slog.New(slog.NewTextHandler(w.BestEffort(), nil))
 	slog.SetDefault(log)
 
@@ -316,8 +321,7 @@ func supervise(parent context.Context, dir, private string, starter process, chi
 		state.LaunchPending = false
 		return errors.Join(err, writeState(dir, state))
 	}
-	done := make(chan error, 1)
-	go func() { done <- child.Wait() }()
+	vmProcess, done, vm, identityErr := watchChild(child)
 	// Network EOF can cancel ctx before the launcher exits. Keep the
 	// read-only storage status available through the child wait below.
 	status, closeStatus := context.WithCancel(context.WithoutCancel(ctx))
@@ -326,7 +330,7 @@ func supervise(parent context.Context, dir, private string, starter process, chi
 	defer func() {
 		cancel()
 		if !reaped {
-			_ = child.Process.Kill()
+			_ = vmProcess.Kill()
 			select {
 			case exit := <-done:
 				if child.ProcessState != nil && child.ProcessState.ExitCode() > 0 {
@@ -348,18 +352,23 @@ func supervise(parent context.Context, dir, private string, starter process, chi
 			result = errors.Join(result, writeState(dir, state))
 		}
 	}()
-	state.VM, err = identity(child.Process.Pid)
-	if err != nil {
-		return err
+	if identityErr != nil {
+		return identityErr
 	}
+	state.VM = vm
 	guard := &hostStorageGuard{check: storage.require, signal: func(sig unix.Signal) error {
-		return signalChild(child.Process, state.VM, sig)
+		return signalChild(vmProcess, vm, sig)
 	}, log: log}
 	if err = guard.serve(status, private); err != nil {
 		return err
 	}
 	active := state
 	active.LaunchPending = false
+	step, closeForce, err := active.armForce(ctx, guard)
+	if err != nil {
+		return err
+	}
+	defer closeForce()
 	if err = writeState(dir, active); err != nil {
 		return err
 	}
@@ -394,14 +403,16 @@ func supervise(parent context.Context, dir, private string, starter process, chi
 		return context.Cause(ctx)
 	}
 	watched := make(chan struct{})
-	go func() { defer close(watched); guard.watch(ctx) }()
+	go func() { defer close(watched); guard.watch(ctx, step) }()
 	defer func() { cancel(); <-watched }()
-	forwarded := make(chan struct{})
-	go func() {
-		defer close(forwarded)
-		forwardPorts(ctx, dir, private, func() bool { return guard.snapshot().Paused })
-	}()
-	defer func() { cancel(); <-forwarded }()
+	if runtime.GOOS != "darwin" {
+		forwarded := make(chan struct{})
+		go func() {
+			defer close(forwarded)
+			forwardPorts(ctx, dir, private, func() bool { return guard.snapshot().Paused })
+		}()
+		defer func() { cancel(); <-forwarded }()
+	}
 	select {
 	case err := <-done:
 		reaped = true
@@ -409,6 +420,28 @@ func supervise(parent context.Context, dir, private string, starter process, chi
 	case <-ctx.Done():
 		return context.Cause(ctx)
 	}
+}
+
+func openHelperLog(path string, limit int64) (*rotatelog.Writer, func(error), error) {
+	w, err := rotatelog.Open(path, limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	finish, drained, err := rotatelog.CaptureStdio(w.BestEffort())
+	if err != nil {
+		_ = w.Close()
+		return nil, nil, err
+	}
+	return w, func(result error) {
+		// Only the helper uses this pipe. The VM has separate drains.
+		// Close stderr before vm-internal can print the same error again.
+		finish()
+		<-drained
+		if result != nil {
+			_, _ = fmt.Fprintln(w, "VM:", result)
+		}
+		_ = w.Close()
+	}, nil
 }
 
 // Preserve the launcher exit for diagnostics. Never retry after a reset or panic.

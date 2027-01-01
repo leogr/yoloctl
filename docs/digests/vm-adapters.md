@@ -125,7 +125,7 @@ observations. [5](#source-5)
 16. <a id="source-16"></a> [Destination name](../../internal/controller/chat.go#L89-L98) — `ImportedChatRoom`.
 17. <a id="source-17"></a> [Lima home inventory](../../internal/spaceconfig/lima_home.go#L95-L144) — `LimaHomesStrict` and `limaHomes`.
 18. <a id="source-18"></a> [Shutdown and removal](../../internal/vm/shutdown.go#L11-L86) — `Shutdown.Stop`, `Shutdown.StopLegacy` and `Removal.Remove`.
-    [Destroy](../../cmd/yoloctl/controller_lifecycle.go#L337-L353) checks [other owners](../../internal/vm/vm.go#L353-L366) before removal.
+    [Destroy](../../cmd/yoloctl/controller_lifecycle.go#L355-L364) checks [other owners](../../internal/vm/vm.go#L353-L366) before removal.
 19. <a id="source-19"></a> [Guest connection](../../internal/vm/connect.go#L10-L55) — `Connect`, `GuestTool`, `Controller`, `ControllerService` and `InteractiveShell`.
     [The host](../../cmd/yoloctl/controller_deploy.go#L74-L116) supplies the handshake and mirror. [Older drain](../../cmd/yoloctl/controller_deploy.go#L615-L629) opens its own bridge. [Probe budgets](../../internal/vmapi/probe.go#L5-L13) — `GuestProbeTimeout` and `BinaryInstallProbeTimeout`.
 20. <a id="source-20"></a> [Legacy settings and shell](../../internal/vm/compat.go#L59-L113) — `PrepareLegacy`, `LegacyMachine.Create`, `LegacyInstanceFiles`, `LegacyOrphanCommand` and `LegacyShell`.

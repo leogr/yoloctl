@@ -165,11 +165,11 @@ func (g *hostStorageGuard) step() error {
 	return nil
 }
 
-func (g *hostStorageGuard) watch(ctx context.Context) {
+func (g *hostStorageGuard) watch(ctx context.Context, step func() error) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		if err := g.step(); err != nil {
+		if err := step(); err != nil {
 			g.log.Warn("Host storage guard", "err", err)
 		}
 		select {

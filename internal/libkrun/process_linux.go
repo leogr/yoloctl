@@ -3,6 +3,7 @@
 package libkrun
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -23,6 +24,7 @@ func cloneFile(src *os.File, path string) error {
 }
 
 func launcherCommand(f *os.File, _ string) (*exec.Cmd, error) {
+	raiseOpenFiles()
 	// Resolve the verified file through the helper, not a potentially renumbered
 	// child descriptor. ExtraFiles starts with the kernel in slot three.
 	cmd := exec.Command(fmt.Sprintf("/proc/%d/fd/%d", os.Getpid(), f.Fd()))
@@ -61,6 +63,15 @@ func identity(pid int) (process, error) {
 	return process{pid, fields[19]}, nil
 }
 
+// Keep the Linux waiter and the original cleanup handle. Guard signals
+// and forced stop still use pidfds.
+func watchChild(cmd *exec.Cmd) (*os.Process, <-chan error, process, error) {
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	id, err := identity(cmd.Process.Pid)
+	return cmd.Process, done, id, err
+}
+
 func signalChild(_ *os.Process, p process, sig unix.Signal) error {
 	return p.signal(sig)
 }
@@ -88,4 +99,33 @@ func (p process) signal(sig unix.Signal) error {
 		return nil
 	}
 	return unix.PidfdSendSignal(fd, sig, nil, 0)
+}
+
+func (s runtimeState) forceStop(ctx context.Context) error {
+	if live, e := s.VM.alive(); e != nil {
+		return e
+	} else if live {
+		if e = ctx.Err(); e != nil {
+			return e
+		}
+		if e = s.VM.signal(unix.SIGKILL); e != nil {
+			return e
+		}
+	}
+	if live, e := s.Helper.alive(); e != nil {
+		return e
+	} else if live {
+		if e = ctx.Err(); e != nil {
+			return e
+		}
+		if e = s.Helper.signal(unix.SIGTERM); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+// Linux already signals the owner via pidfd.
+func (runtimeState) armForce(_ context.Context, g *hostStorageGuard) (func() error, func(), error) {
+	return g.step, func() {}, nil
 }

@@ -213,8 +213,10 @@ wait or named client still stops on it.
 probing a VM. Prepared-image arguments complete host directories. These
 callbacks cover both space creation and import. [1](#source-1)
 
-[FACT] Only a tagged Linux amd64 or arm64 build offers the libkrun trial.
-The host needs KVM access. Shared files can be damaged. In this example,
+[FACT] Only a tagged build for Linux amd64, Linux arm64 or a Mac with Apple
+silicon offers the libkrun trial. A Linux host needs KVM access. libkrun on a
+Mac needs macOS 15.3 or later. Older Macs stay with Lima. Shared files can be
+damaged. In this example,
 replace `PROJECT` with a disposable project and `DIR` with the matching
 image directory printed by the packager.
 [65](#source-65) [66](#source-66)
@@ -605,7 +607,8 @@ and VM status with original timestamps; unfamiliar records remain visible.
 port forwarder, audit or the controller) from the running VM; only yoloctl's
 own records are parsed, and child output stays literal text.
 Background logs we own use plain timestamped records and bounded
-current/previous generations;
+current/previous generations. The libkrun helper sends its final error
+to the current VM log even after rotation.
 Lima/vendor and parsed marker formats retain their existing owners and bytes.
 [28](#source-28) [39](#source-39)
 

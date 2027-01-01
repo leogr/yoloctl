@@ -1,4 +1,4 @@
-//go:build libkrun && (amd64 || arm64)
+//go:build libkrun && ((linux && (amd64 || arm64)) || (darwin && arm64))
 
 package main
 

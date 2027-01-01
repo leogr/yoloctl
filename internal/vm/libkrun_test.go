@@ -19,7 +19,17 @@ import (
 
 func TestTrialRegistrationAndSavedImage(t *testing.T) {
 	t.Setenv("YOLOCTL_HOME", t.TempDir())
-	linked := runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")
+	mac := runtime.GOOS == "darwin" && runtime.GOARCH == "arm64"
+	linked := mac || (runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64"))
+	if mac {
+		// Selection checks the socket parent before inspecting the media.
+		tmp, err := os.MkdirTemp("/tmp", "ykr-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(tmp) })
+		t.Setenv("TMPDIR", tmp)
+	}
 	if !vmapi.KnownBackend("libkrun") || slices.Contains(BackendNames(), "libkrun") != linked {
 		t.Fatalf("trial drivers %v", BackendNames())
 	}
@@ -68,6 +78,12 @@ func TestTrialRegistrationAndSavedImage(t *testing.T) {
 		t.Fatal("retained image selected a new build")
 	}
 	if linked {
+		if limit, err := FolderLimit(b.VM.Backend); err != nil || limit == 0 {
+			t.Fatalf("registered trial folder limit %d: %v", limit, err)
+		}
+		if err := CheckSharedFileMemory(b); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("missing VM record: %v", err)
+		}
 		err := CheckRetainedImage(t.Context(), b, b.Bundle)
 		if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), b.VM.Image) || !strings.Contains(err.Error(), "Restore this directory") {
 			t.Errorf("missing retained image: %v", err)

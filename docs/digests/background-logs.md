@@ -1,6 +1,6 @@
 # Background log storage
 
-Verification: `4580b43c30412beb0d7f57e8a4a6ef9833ef82c7`.
+Verification: `892c39e9e4b6f0dc31ffa4b2d3090ef65e33b663` and accompanying changes.
 
 For VM and container log output, see [stored log views](log-views.md).
 
@@ -35,7 +35,7 @@ logs and journald retain their existing owners and retention policies.
 owned by the long-lived helper/supervisor. No CLI-side exec copier prolongs a
 short-lived launcher. Closing the parent's copy does not stop a descendant's
 writer. After confirmed producer retirement the receiver drains to EOF; a
-unit supervisor retains the relay for an unknown surviving producer. The VM
+unit supervisor retains the relay for an unknown surviving producer. The Firecracker
 helper instead exits after its existing bounded retirement wait; its final error
 is queued before that wait, with one early-return fallback and no duplicate
 record. It does not join an unknown producer or force-close the reader. The
@@ -50,6 +50,12 @@ and normal rotation deliberately expires old history. Direct file handlers
 receive write errors; captured helper handlers observe their pipe write
 instead. Logging is synchronous and adds no disk-I/O timeout.
 [4](#source-4) [5](#source-5) [6](#source-6)
+
+[FACT] The libkrun helper replaces the inherited startup log descriptors
+with its own pipe. The VM has separate output streams. On return the helper
+drains its pipe and writes any final error once through the rotating writer.
+This keeps the reason in the current `vm.log` after rotation when writes
+succeed. A failed final write leaves the exit status unchanged. [12](#source-12)
 
 [FACT] Vendor output, `YOLOCTL_VM_READY`, disk-grow confirmation markers and the
 controller supervisor's episode counters retain their raw formats. Disk-grow
@@ -79,7 +85,7 @@ classification, durable evidence or existing admission/cancellation rules.
 2. <a id="source-2"></a> [Controller notices](../../cmd/yoloctl/controller_operator.go#L75) — `restoreOperatorEndpoints`, `serveOperatorEndpoints`; `controller_storage.go` `scheduleStorageGC`; `controller_codex_observe.go` `scheduleCodexObserve`; `internal/session/holder.go` agent launch summary.
 3. <a id="source-3"></a> [Append protocol](../../internal/rotatelog/append.go#L55) — `Append`, `appendLocked`, `rotate`; `internal/lima/diagnostics.go` `hostLogAppender`, `appendHostLog`.
 4. <a id="source-4"></a> [Stream writer](../../internal/rotatelog/writer.go#L37) — `Open`, `Write`, `Err`, `BestEffort`; `pipe.go` `Pipe`.
-5. <a id="source-5"></a> [VM helper](../../internal/firecracker/helper_linux.go#L187) — `Helper`; `helper_log.go` `helperLogFinalizer`; `driver_linux.go` `Start`; `internal/rotatelog/startup.go` `OpenStartupFile`; `stdio_linux.go` `CaptureStdio`.
+5. <a id="source-5"></a> [Firecracker helper](../../internal/firecracker/helper_linux.go#L187) — `Helper`, `helper_log.go` `helperLogFinalizer`, `driver_linux.go` `Start`, `internal/rotatelog/startup.go` `OpenStartupFile`, `stdio.go:22–60` `CaptureStdio`.
 6. <a id="source-6"></a> [Unit supervisor](../../internal/vmguest/units_linux.go#L232) — `managedUnit.start`, `watch`, `cleanGroup`.
 7. <a id="source-7"></a> [Existing preparation log](../../internal/firecracker/prepare_linux.go#L60) — `prepareLocalImage`, `assembleLocalImage` progress callback in `assemble_linux.go`; `host_storage_linux.go` `hostStorageGuard.step`, `watch`; Lima `limaDriver.LogPath` in `internal/vm/lima.go`.
 8. <a id="source-8"></a> [Raw grow settlement](../../internal/firecracker/datadisk_linux.go#L191) — `DataDiskGrowLogged`; `internal/rotatelog/read.go` `ReadTail`; `internal/vmguest/controller_linux.go` supervisor `logf`; `init_linux.go` ready/grow output.
@@ -88,3 +94,4 @@ classification, durable evidence or existing admission/cancellation rules.
 10. <a id="source-10"></a> [View and grow regressions](../../cmd/yoloctl/space_log_render_test.go#L25) — view tests; `internal/firecracker/datadisk_linux_test.go` `TestDataDiskGrowLoggedAcrossRotation`; `internal/firecracker/helper_log_test.go` final-record ordering/early-return/once controls; `controller_storage_test.go` scheduled diagnostics.
 
 11. <a id="source-11"></a> [Initialized diagnostics](../../cmd/yoloctl/controller_audit_linux.go#L478) — `startAuditRetention`; controller_internal.go `recordWorkerCompletion`; internal/controller/image_orphans.go `SaveImageOrphan`; owned_diagnostics_linux_test.go and image_orphan_logging_test.go record/evidence/sink-failure controls.
+12. <a id="source-12"></a> [openHelperLog](../../internal/libkrun/helper.go#L425-L445) — `Helper` at lines 178–197, `cmd/yoloctl/main.go:107–112` vm-internal exit and `internal/libkrun/helper_log_test.go:17–79` `TestHelperLogRotation`.

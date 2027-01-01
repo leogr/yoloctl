@@ -1,4 +1,4 @@
-// One Linux VM per process. Built as a binary of libkrun, see README.md.
+// One VM per process. Built alongside public libkrun, see README.md.
 use krun::{
     BlockDevice, CachePolicy, ConsoleDevice, DeviceManager, DiskFormat, FsDevice, KernelFormat,
     LogLevel, LogOptions, LogStyle, MmioDeviceManager, Payload, PermissionSemantics, RngDevice,
@@ -88,6 +88,8 @@ fn read_launch(mut input: impl BufRead, console: &str) -> Result<Launch, String>
             return Err(format!("invalid {role} disk"));
         }
     }
+    // SAFETY: sockaddr_un contains only integers and a byte array.
+    let address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
     let directions = [(5260, false), (5253, true), (5254, true)];
     for (i, (number, listen)) in directions.into_iter().enumerate() {
         let port = &spec.ports[i];
@@ -97,7 +99,7 @@ fn read_launch(mut input: impl BufRead, console: &str) -> Result<Launch, String>
             || !port.socket.is_absolute()
             || port.socket.components().any(|c| c == Component::ParentDir)
             || bytes.contains(&0)
-            || bytes.len() >= 108 // Linux sockaddr_un.sun_path including its terminator
+            || bytes.len() >= address.sun_path.len() // leave room for NUL
             || spec.ports[..i].iter().any(|p| p.socket == port.socket)
         {
             return Err(format!("invalid private socket for port {number}"));
@@ -114,8 +116,44 @@ fn read_launch(mut input: impl BufRead, console: &str) -> Result<Launch, String>
 // These descriptors belong to the process until it exits. In particular, keep
 // the helper's original locked open file descriptions even after libkrun opens
 // the paths. No second flock and no unlock on a shared description.
+#[cfg(target_os = "linux")]
 fn path(fd: RawFd) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{fd}"))
+}
+
+#[cfg(target_os = "macos")]
+fn path(fd: RawFd) -> PathBuf {
+    PathBuf::from(format!("/dev/fd/{fd}"))
+}
+
+// On Darwin the path itself can describe the descriptor device. Inspect
+// the open file directly without wrapping an inherited fd in an owned File.
+#[cfg(target_os = "macos")]
+fn file_status(fd: RawFd) -> io::Result<libc::stat> {
+    let mut status = std::mem::MaybeUninit::uninit();
+    // SAFETY: fstat fills a complete stat on success.
+    if unsafe { libc::fstat(fd, status.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: fstat succeeded.
+    Ok(unsafe { status.assume_init() })
+}
+
+// libkrun opens a share again after setup. Keep the inherited descriptor
+// open and give the device the volume path of that directory.
+#[cfg(target_os = "macos")]
+fn mac_share_path(fd: RawFd) -> io::Result<PathBuf> {
+    use std::os::fd::AsRawFd;
+    let held = file_status(fd)?;
+    let name = PathBuf::from(format!("/.vol/{}/{}", held.st_dev as u32, held.st_ino));
+    let reopened = std::fs::File::open(&name)?;
+    let actual = file_status(reopened.as_raw_fd())?;
+    if actual.st_mode & libc::S_IFMT != libc::S_IFDIR
+        || (actual.st_dev, actual.st_ino) != (held.st_dev, held.st_ino)
+    {
+        return Err(io::Error::other("shared directory differs from the inherited handle"));
+    }
+    Ok(name)
 }
 
 fn check_file(fd: RawFd, writable: bool) -> io::Result<()> {
@@ -124,9 +162,20 @@ fn check_file(fd: RawFd, writable: bool) -> io::Result<()> {
     if flags < 0 {
         return Err(io::Error::last_os_error());
     }
-    let info = path(fd).metadata()?;
     let access = if writable { libc::O_RDWR } else { libc::O_RDONLY };
-    if !info.is_file() || info.len() == 0 || flags & (libc::O_PATH | libc::O_ACCMODE) != access {
+    #[cfg(target_os = "linux")]
+    let valid = {
+        let info = path(fd).metadata()?;
+        info.is_file() && info.len() != 0 && flags & (libc::O_PATH | libc::O_ACCMODE) == access
+    };
+    #[cfg(target_os = "macos")]
+    let valid = {
+        let info = file_status(fd)?;
+        info.st_mode & libc::S_IFMT == libc::S_IFREG
+            && info.st_size > 0
+            && flags & libc::O_ACCMODE == access
+    };
+    if !valid {
         return Err(io::Error::other(format!("unexpected file or access on fd {fd}")));
     }
     Ok(())
@@ -138,7 +187,11 @@ fn check_files(spec: &Launch) -> io::Result<()> {
         check_file(disk.fd, disk.writable)?;
     }
     for share in &spec.shares {
-        if !path(share.fd).metadata()?.is_dir() {
+        #[cfg(target_os = "linux")]
+        let directory = path(share.fd).metadata()?.is_dir();
+        #[cfg(target_os = "macos")]
+        let directory = file_status(share.fd)?.st_mode & libc::S_IFMT == libc::S_IFDIR;
+        if !directory {
             return Err(io::Error::other(format!("expected a directory for {}", share.tag)));
         }
     }
@@ -170,7 +223,10 @@ fn boot(spec: Launch) -> Result<(), Box<dyn std::error::Error>> {
     for share in spec.shares {
         // The last component must itself be a directory, even if the
         // directory's original name has changed since the helper opened it.
+        #[cfg(target_os = "linux")]
         let directory = path(share.fd).join(".");
+        #[cfg(target_os = "macos")]
+        let directory = mac_share_path(share.fd)?;
         let mut fs = if share.read_only {
             FsDevice::new_read_only(&share.tag, &directory)?
         } else {
@@ -217,6 +273,15 @@ fn stop(code: i32) -> ! {
 fn fail(code: i32, error: impl std::fmt::Display) -> ! {
     let _ = writeln!(io::stderr(), "libkrun launcher: {error}");
     process::exit(code)
+}
+
+// The Mac build links this module from a static archive. The native
+// linker uses the C entry point directly. No Apple SDK is needed on Linux.
+#[cfg(all(target_os = "macos", not(test)))]
+#[unsafe(export_name = "main")]
+pub extern "C" fn mac_entry(_: libc::c_int, _: *mut *mut libc::c_char) -> libc::c_int {
+    main();
+    0
 }
 
 fn main() {
@@ -280,6 +345,58 @@ mod tests {
         assert!(read_launch(LINE.as_bytes(), "hvc0").is_err());
         let arm = LINE.replace("ttyS0", "hvc0");
         assert!(read_launch(arm.as_bytes(), "hvc0").is_ok());
+    }
+
+    #[test]
+    fn socket_limit_includes_terminator_and_counts_bytes() {
+        let capacity = if cfg!(target_os = "macos") { 104 } else { 108 };
+        let path = format!("/é{}", "x".repeat(capacity - 4));
+        assert_eq!(path.len(), capacity - 1);
+        let line = LINE.replace("/tmp/k/forward", &path);
+        assert_ne!(line, LINE);
+        assert!(read_launch(line.as_bytes(), "ttyS0").is_ok());
+        let long = line.replace(&path, &format!("{path}x"));
+        assert!(read_launch(long.as_bytes(), "ttyS0").is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn unlinked_boot_descriptor_opens_as_the_original_file() {
+        use std::os::unix::fs::MetadataExt;
+        let name = std::env::temp_dir().join(format!("boot-{}", process::id()));
+        let mut writer = File::create_new(&name).unwrap();
+        writer.write_all(b"boot").unwrap();
+        drop(writer);
+        let boot = File::open(&name).unwrap();
+        std::fs::remove_file(&name).unwrap();
+        check_file(boot.as_raw_fd(), false).unwrap();
+        let mut reopened = File::open(path(boot.as_raw_fd())).unwrap();
+        let before = boot.metadata().unwrap();
+        let after = reopened.metadata().unwrap();
+        assert_eq!((before.dev(), before.ino()), (after.dev(), after.ino()));
+        check_file(reopened.as_raw_fd(), false).unwrap();
+        let mut bytes = [0; 4];
+        reopened.read_exact(&mut bytes).unwrap();
+        assert_eq!(&bytes, b"boot");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn share_path_follows_the_open_directory_after_rename() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("share-{}", process::id()));
+        fs::create_dir(&root).unwrap();
+        let old = root.join("old");
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("marker"), b"original").unwrap();
+        let held = File::open(&old).unwrap();
+        let path = mac_share_path(held.as_raw_fd()).unwrap();
+        fs::rename(&old, root.join("moved")).unwrap();
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("marker"), b"replacement").unwrap();
+        assert_eq!(fs::read(path.join("marker")).unwrap(), b"original");
+        assert_eq!(mac_share_path(held.as_raw_fd()).unwrap(), path);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

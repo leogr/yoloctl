@@ -73,22 +73,19 @@ func dialGuestSSH(ctx context.Context, dir, runtime string) (*ssh.Client, error)
 func guestClientConfig(dir string) (*ssh.ClientConfig, error) {
 	raw, err := safepath.ReadFile(dir, "id_ed25519", 16384)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("restore access to the VM's original id_ed25519 file (%w)", err)
 	}
 	signer, err := ssh.ParsePrivateKey(raw)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("restore the original %s (invalid VM client identity)", filepath.Join(dir, "id_ed25519"))
 	}
 	raw, err = safepath.ReadFile(dir, "known_hosts", 16384)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("restore access to the VM's original known_hosts file (%w)", err)
 	}
 	marker, hosts, key, _, rest, err := ssh.ParseKnownHosts(raw)
-	if err != nil {
-		return nil, err
-	}
-	if marker != "" || len(hosts) != 1 || hosts[0] != "microvm" || len(strings.TrimSpace(string(rest))) != 0 {
-		return nil, errors.New("invalid VM host identity")
+	if err != nil || marker != "" || len(hosts) != 1 || hosts[0] != "microvm" || len(strings.TrimSpace(string(rest))) != 0 {
+		return nil, fmt.Errorf("restore the original %s (invalid VM host identity)", filepath.Join(dir, "known_hosts"))
 	}
 	return &ssh.ClientConfig{User: "yolo", Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)}, HostKeyCallback: ssh.FixedHostKey(key)}, nil
 }

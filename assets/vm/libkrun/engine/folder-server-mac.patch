@@ -1,0 +1,1708 @@
+--- a/src/devices/src/virtio/fs/macos/file_locks.rs
++++ b/src/devices/src/virtio/fs/macos/file_locks.rs
+@@ -0,0 +1,539 @@
++// All of one VM's locks on the Mac's files: flock, POSIX and OFD, with ranges.
++//
++// Linux keeps flock and range locks apart, Darwin puts them in one list, where
++// they exclude each other even on one open file. Passing both on would refuse a
++// guest program its own second lock. So this table decides inside the VM, by
++// Linux's rules, and the Mac sees one open file description per file. On it lies
++// one cover: for every byte the strongest lock that anybody in the VM has.
++//
++// The cover needs no open of its own. Any handle's description will do, also one
++// of a file that has lost its name, which Darwin can't open again.
++//
++// Some network volumes know no such locks. There the table alone decides, for the
++// programs of this VM.
++//
++// Every call returns at once. A guest that has to wait asks again. Lock types and
++// errors at this module's edge are Linux's, inside `host` they are Darwin's.
++
++use std::collections::{BTreeMap, BTreeSet};
++use std::fs::File;
++use std::io;
++use std::mem;
++use std::os::unix::io::AsRawFd;
++use std::sync::Mutex;
++
++use super::super::trace::{errno, trace};
++
++const LAST: u64 = i64::MAX as u64;
++
++// Linux's numbers. Darwin's read, unlock and write are 1, 2 and 3.
++const READ: i32 = 0;
++const WRITE: i32 = 1;
++const FREE: i32 = 2;
++
++// Linux's errors, ready for the guest. Darwin's 11 is EDEADLK and its EAGAIN 35.
++const EBADF: i32 = 9;
++const EAGAIN: i32 = 11;
++const EINVAL: i32 = 22;
++const ENOLCK: i32 = 37;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) struct Range {
++    pub kind: i32,
++    pub start: u64,
++    pub end: u64, // inclusive, LAST means to the end of any file
++    pub pid: u32,
++}
++
++impl Range {
++    fn whole(kind: i32) -> Self {
++        Range { kind, start: 0, end: LAST, pid: 0 }
++    }
++
++    fn overlaps(&self, other: &Range) -> bool {
++        self.start <= other.end && other.start <= self.end
++    }
++
++    fn excludes(&self, other: &Range) -> bool {
++        self.overlaps(other) && (self.kind == WRITE || other.kind == WRITE)
++    }
++
++    fn valid(&self) -> bool {
++        self.start <= self.end && self.end <= LAST && [READ, WRITE, FREE].contains(&self.kind)
++    }
++}
++
++/// Whose request a call to the host serves, in the guest's numbers.
++#[derive(Clone, Copy, Debug)]
++pub(super) struct By {
++    pub node: u64,
++    pub handle: u64,
++    pub owner: u64,
++}
++
++/// The request and its family, true for flock.
++type Cause = (By, bool);
++
++#[derive(Default)]
++struct Owner {
++    through: BTreeSet<u64>, // handles a lock was taken through
++    held: Vec<Range>,
++}
++
++struct Locked {
++    file: File, // a duplicate of some handle's descriptor, or an open of our own
++    readable: bool,
++    writable: bool,
++    cover: Vec<Range>,          // what the Mac really holds for us, sorted
++    flocks: BTreeMap<u64, (i32, By)>, // by handle
++    owners: BTreeMap<u64, Owner>,
++}
++
++type Key = (u64, u64); // device and inode on the Mac
++
++#[derive(Default)]
++pub(super) struct Ranges {
++    files: Mutex<BTreeMap<Key, Locked>>,
++}
++
++fn linux(code: i32) -> io::Error {
++    io::Error::from_raw_os_error(code)
++}
++
++// Only a conflict may look like one: callers of fcntl read EAGAIN and EACCES as
++// "somebody holds it".
++fn refusal(e: &io::Error) -> io::Error {
++    linux(match e.raw_os_error() {
++        Some(libc::EAGAIN) => EAGAIN,
++        Some(libc::EBADF) => EBADF,
++        Some(libc::EINVAL) => EINVAL,
++        _ => ENOLCK,
++    })
++}
++
++fn identity(file: &File) -> io::Result<Key> {
++    // SAFETY: an all-zero stat is valid and fstat fills it on success.
++    let mut st: libc::stat = unsafe { mem::zeroed() };
++    if unsafe { libc::fstat(file.as_raw_fd(), &mut st) } != 0 {
++        return Err(linux(EBADF));
++    }
++    if st.st_mode & libc::S_IFMT != libc::S_IFREG {
++        return Err(linux(EBADF));
++    }
++    Ok((st.st_dev as u64, st.st_ino as u64))
++}
++
++fn writable(file: &File) -> io::Result<bool> {
++    // SAFETY: F_GETFL takes only the live descriptor.
++    let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
++    if flags < 0 {
++        return Err(linux(EBADF));
++    }
++    Ok(flags & libc::O_ACCMODE != libc::O_RDONLY)
++}
++
++fn readable(file: &File) -> bool {
++    // SAFETY: as above.
++    let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
++    flags >= 0 && flags & libc::O_ACCMODE != libc::O_WRONLY
++}
++
++fn host(file: &File, cmd: libc::c_int, range: &Range) -> io::Result<Range> {
++    // SAFETY: integers only. Fields go by name, Darwin orders them differently.
++    let mut lk: libc::flock = unsafe { mem::zeroed() };
++    lk.l_type = match range.kind {
++        READ => libc::F_RDLCK,
++        WRITE => libc::F_WRLCK,
++        _ => libc::F_UNLCK,
++    } as _;
++    lk.l_whence = libc::SEEK_SET as _;
++    lk.l_start = range.start as _;
++    lk.l_len = if range.end == LAST { 0 } else { (range.end - range.start + 1) as _ };
++    // SAFETY: lk outlives the call and the result is checked.
++    if unsafe { libc::fcntl(file.as_raw_fd(), cmd, &mut lk as *mut libc::flock) } != 0 {
++        let e = io::Error::last_os_error();
++        // This volume has no such locks, so nobody on the Mac is in the way.
++        if [Some(libc::ENOTSUP), Some(libc::EOPNOTSUPP)].contains(&e.raw_os_error()) {
++            return Ok(Range { kind: FREE, ..*range });
++        }
++        return Err(refusal(&e));
++    }
++    let start = lk.l_start as u64;
++    Ok(Range {
++        kind: match lk.l_type as i32 {
++            n if n == libc::F_RDLCK as i32 => READ,
++            n if n == libc::F_WRLCK as i32 => WRITE,
++            _ => FREE,
++        },
++        start,
++        end: if lk.l_len == 0 { LAST } else { start + lk.l_len as u64 - 1 },
++        pid: 0, // a number of the Mac names an innocent process in the guest
++    })
++}
++
++fn set(file: &File, kind: i32, start: u64, end: u64) -> io::Result<()> {
++    host(file, libc::F_OFD_SETLK, &Range { kind, start, end, pid: 0 }).map(|_| ())
++}
++
++// The same with a line in the trace. The numbers are those of the request that
++// changes the cover, and the errno is Linux's. A request that leaves the cover as
++// it is makes no call and has no line.
++fn lock(file: &File, (by, flock): Cause, kind: i32, start: u64, end: u64) -> io::Result<()> {
++    let result = set(file, kind, start, end);
++    let action = match kind {
++        FREE => 0,
++        READ => 2,
++        _ => 1,
++    };
++    trace(
++        "TRIAL_LOCK",
++        format_args!(
++            "host {} {} {} {} {} {action} {} {}",
++            by.node,
++            by.handle,
++            by.owner,
++            file.as_raw_fd(),
++            flock as u8,
++            if result.is_ok() { 0 } else { -1 },
++            errno(&result)
++        ),
++    );
++    result
++}
++
++/// Lay `new` over `held`. Neighbours of one kind become one range, as in Linux.
++fn lay(held: &mut Vec<Range>, mut new: Range) {
++    let mut out = Vec::with_capacity(held.len() + 2);
++    for old in held.drain(..) {
++        if old.kind == new.kind && old.start <= new.end + 1 && new.start <= old.end + 1 {
++            new.start = new.start.min(old.start);
++            new.end = new.end.max(old.end);
++        } else if !old.overlaps(&new) {
++            out.push(old);
++        } else {
++            if old.start < new.start {
++                out.push(Range { end: new.start - 1, ..old });
++            }
++            if old.end > new.end {
++                out.push(Range { start: new.end + 1, ..old });
++            }
++        }
++    }
++    if new.kind != FREE {
++        out.push(new);
++    }
++    out.sort_by_key(|r| r.start);
++    *held = out;
++}
++
++fn kind_at(cover: &[Range], at: u64) -> i32 {
++    cover.iter().find(|r| r.start <= at && at <= r.end).map_or(FREE, |r| r.kind)
++}
++
++fn strength(kind: i32) -> i32 {
++    match kind {
++        WRITE => 2,
++        READ => 1,
++        _ => 0,
++    }
++}
++
++impl Locked {
++    /// What the Mac has to hold: reads first, writes over them.
++    fn wanted(&self) -> Vec<Range> {
++        let mut cover = Vec::new();
++        for kind in [READ, WRITE] {
++            if self.flocks.values().any(|(k, _)| *k == kind) {
++                lay(&mut cover, Range::whole(kind));
++            }
++            for held in self.owners.values().flat_map(|o| &o.held).filter(|r| r.kind == kind) {
++                lay(&mut cover, Range { pid: 0, ..*held });
++            }
++        }
++        cover
++    }
++
++    fn holds(&self, kind: i32) -> bool {
++        self.flocks.values().any(|(k, _)| *k == kind)
++            || self.owners.values().flat_map(|o| &o.held).any(|r| r.kind == kind)
++    }
++
++    /// Bring the Mac from its cover to the wanted one. An error leaves the cover
++    /// as it was. `cover` changes only with the Mac's own answer.
++    fn settle(&mut self, cause: Cause, handle: Option<&File>, reopen: Reopen) -> io::Result<()> {
++        // The description must fit every lock there is, also a read lock under
++        // somebody's write lock. It will have to carry that one alone later.
++        let (read, write) = (self.holds(READ), self.holds(WRITE));
++        if read && !self.readable || write && !self.writable {
++            self.exchange(cause, handle, reopen, read, write)?;
++        }
++        let wanted = self.wanted();
++        // Pieces between two neighbouring edges have one old and one new kind.
++        let mut edges: BTreeSet<u64> = BTreeSet::from([0]);
++        for r in self.cover.iter().chain(&wanted) {
++            edges.insert(r.start);
++            if r.end < LAST {
++                edges.insert(r.end + 1);
++            }
++        }
++        let edges: Vec<u64> = edges.into_iter().collect();
++        let (mut stronger, mut weaker) = (Vec::new(), Vec::new());
++        for (i, &start) in edges.iter().enumerate() {
++            let end = edges.get(i + 1).map_or(LAST, |next| next - 1);
++            let (old, new) = (kind_at(&self.cover, start), kind_at(&wanted, start));
++            if strength(new) > strength(old) {
++                stronger.push((start, end, old, new));
++            } else if new != old {
++                weaker.push((start, end, new));
++            }
++        }
++        // Only these can meet a rival. They go first, so that a refusal needs
++        // nothing back but what was just gained.
++        for (i, &(start, end, _, new)) in stronger.iter().enumerate() {
++            if let Err(e) = self.change(cause, new, start, end) {
++                for &(start, end, old, _) in stronger[..i].iter().rev() {
++                    let _ = self.change(cause, old, start, end);
++                }
++                return Err(e);
++            }
++        }
++        // A piece that can't be made weaker stays too strong. That keeps others
++        // out too long, but lets nobody in. The next change tries again.
++        for (start, end, new) in weaker {
++            let _ = self.change(cause, new, start, end);
++        }
++        Ok(())
++    }
++
++    fn change(&mut self, cause: Cause, kind: i32, start: u64, end: u64) -> io::Result<()> {
++        lock(&self.file, cause, kind, start, end)?;
++        lay(&mut self.cover, Range { kind, start, end, pid: 0 });
++        Ok(())
++    }
++
++    /// To a description that fits these kinds. Read locks can be held on both for
++    /// a moment, so no rival gets between. Write locks can't, so they stay put.
++    /// Copies go only to an open of our own: closing it drops them, whatever else
++    /// fails. A handle stays open in the guest and could keep one for good.
++    fn exchange(
++        &mut self,
++        cause: Cause,
++        handle: Option<&File>,
++        reopen: Reopen,
++        read: bool,
++        write: bool,
++    ) -> io::Result<()> {
++        if self.cover.iter().any(|r| r.kind == WRITE) {
++            return Err(linux(ENOLCK));
++        }
++        let read = read || !self.cover.is_empty();
++        let next = match handle {
++            Some(file) if self.cover.is_empty() && (!write || writable(file)?) && (!read || readable(file)) => {
++                file.try_clone()
++            }
++            _ => reopen(libc::O_RDWR),
++        }
++        .map_err(|_| linux(ENOLCK))?;
++        if identity(&next)? != identity(&self.file)? || write && !writable(&next)? || read && !readable(&next) {
++            return Err(linux(ENOLCK));
++        }
++        let fits = (readable(&next), writable(&next)?);
++        for r in &self.cover {
++            lock(&next, cause, r.kind, r.start, r.end).map_err(|_| linux(ENOLCK))?;
++        }
++        // Refused, the old description still holds all of it, and stays the one on record.
++        if !self.cover.is_empty() {
++            lock(&self.file, cause, FREE, 0, LAST).map_err(|_| linux(ENOLCK))?;
++        }
++        (self.readable, self.writable) = fits;
++        self.file = next;
++        Ok(())
++    }
++
++    /// Nobody in the VM holds anything, and neither does the Mac for us.
++    fn unused(&mut self) -> bool {
++        self.flocks.is_empty()
++            && self.owners.is_empty()
++            && (self.cover.is_empty() || set(&self.file, FREE, 0, LAST).is_ok())
++    }
++}
++
++type Reopen<'a> = &'a dyn Fn(i32) -> io::Result<File>;
++
++/// The record of this file. A new one borrows the asking handle's description,
++/// unless that can only write: a later read lock wouldn't fit on it.
++fn record<'a>(files: &'a mut BTreeMap<Key, Locked>, key: Key, file: &File, reopen: Reopen) -> io::Result<&'a mut Locked> {
++    if !files.contains_key(&key) {
++        let own = if readable(file) { None } else { reopen(libc::O_RDWR).ok() };
++        let own = match own {
++            Some(new) if identity(&new)? == key => new,
++            _ => file.try_clone().map_err(|_| linux(ENOLCK))?,
++        };
++        let new = Locked {
++            readable: readable(&own),
++            writable: writable(&own)?,
++            file: own,
++            cover: Vec::new(),
++            flocks: BTreeMap::new(),
++            owners: BTreeMap::new(),
++        };
++        files.insert(key, new);
++    }
++    files.get_mut(&key).ok_or_else(|| linux(ENOLCK))
++}
++
++fn never(_: i32) -> io::Result<File> {
++    Err(linux(ENOLCK))
++}
++
++impl Ranges {
++    /// Take, change or give back one range lock, without waiting.
++    pub fn set(&self, file: &File, reopen: Reopen, by: By, want: Range) -> io::Result<()> {
++        if !want.valid() {
++            return Err(linux(EINVAL));
++        }
++        let key = identity(file)?;
++        let mut files = self.files.lock().unwrap();
++        if want.kind == FREE && !files.contains_key(&key) {
++            return Ok(());
++        }
++        let locked = record(&mut files, key, file, reopen)?;
++        let rival = want.kind != FREE
++            && locked.owners.iter().any(|(who, o)| *who != by.owner && o.held.iter().any(|r| r.excludes(&want)));
++        let result = if rival {
++            Err(linux(EAGAIN))
++        } else {
++            let mine = locked.owners.entry(by.owner).or_default();
++            let before = mine.held.clone();
++            lay(&mut mine.held, want);
++            let result = locked.settle((by, false), Some(file), reopen);
++            let mine = locked.owners.entry(by.owner).or_default();
++            if result.is_err() && want.kind != FREE {
++                mine.held = before;
++            } else {
++                mine.through.insert(by.handle);
++            }
++            if mine.held.is_empty() {
++                locked.owners.remove(&by.owner);
++            }
++            result
++        };
++        if locked.unused() {
++            files.remove(&key);
++        }
++        result
++    }
++
++    /// Take, change or give back a flock. It belongs to the guest's open file.
++    pub fn flock(&self, file: &File, reopen: Reopen, by: By, kind: i32) -> io::Result<()> {
++        if ![READ, WRITE, FREE].contains(&kind) {
++            return Err(linux(EINVAL));
++        }
++        let key = identity(file)?;
++        let mut files = self.files.lock().unwrap();
++        if kind == FREE && !files.contains_key(&key) {
++            return Ok(());
++        }
++        let locked = record(&mut files, key, file, reopen)?;
++        let old = locked.flocks.remove(&by.handle);
++        let rival = locked.flocks.values().any(|&(k, _)| kind != FREE && (k == WRITE || kind == WRITE));
++        let mut result = if rival { Err(linux(EAGAIN)) } else { Ok(()) };
++        if result.is_ok() {
++            if kind != FREE {
++                locked.flocks.insert(by.handle, (kind, by));
++            }
++            result = locked.settle((by, true), Some(file), reopen);
++        }
++        if result.is_err() {
++            // Linux gives the old lock up before it looks for rivals. Two readers
++            // that both want to write would otherwise refuse each other forever.
++            locked.flocks.remove(&by.handle);
++            if old.is_some() {
++                let _ = locked.settle((by, true), None, &never);
++            }
++        }
++        if locked.unused() {
++            files.remove(&key);
++        }
++        result
++    }
++
++    /// The first range lock in the way, or a range of kind FREE.
++    pub fn test(&self, file: &File, owner: u64, want: Range) -> io::Result<Range> {
++        if !want.valid() || want.kind == FREE {
++            return Err(linux(EINVAL));
++        }
++        let key = identity(file)?;
++        let files = self.files.lock().unwrap();
++        let locked = files.get(&key);
++        let ours = locked.into_iter().flat_map(|l| &l.owners).filter(|(who, _)| **who != owner);
++        if let Some(r) = ours.flat_map(|(_, o)| &o.held).filter(|r| r.excludes(&want)).min_by_key(|r| r.start) {
++            return Ok(*r);
++        }
++        // Our own cover doesn't count when asked through its own description.
++        // Darwin names a Mac program's flock here too, and it would refuse us.
++        let found = host(locked.map_or(file, |l| &l.file), libc::F_OFD_GETLK, &want)?;
++        Ok(if found.kind == FREE { Range { kind: FREE, ..want } } else { found })
++    }
++
++    /// Guest FLUSH: this owner closed a descriptor of this file, any of them.
++    pub fn closed_by(&self, file: &File, by: By) -> io::Result<()> {
++        let mut files = self.files.lock().unwrap();
++        if files.is_empty() {
++            return Ok(());
++        }
++        let Ok(key) = identity(file) else {
++            return Ok(()); // only regular files have a record here
++        };
++        let Some(locked) = files.get_mut(&key) else {
++            return Ok(());
++        };
++        if locked.owners.remove(&by.owner).is_none() {
++            return Ok(());
++        }
++        let result = locked.settle((by, false), None, &never);
++        if locked.unused() {
++            files.remove(&key);
++        }
++        result
++    }
++
++    /// Guest RELEASE: the last descriptor of this open is gone, and with it its
++    /// flock and its OFD locks, for which no FLUSH names the owner.
++    pub fn released(&self, node: u64, handle: u64) -> io::Result<()> {
++        let mut result = Ok(());
++        self.files.lock().unwrap().retain(|_, locked| {
++            let mut causes: Vec<Cause> = Vec::new();
++            causes.extend(locked.flocks.remove(&handle).map(|(_, by)| (by, true)));
++            locked.owners.retain(|&owner, o| {
++                let keep = !o.through.contains(&handle);
++                if !keep {
++                    causes.push((By { node, handle, owner }, false));
++                }
++                keep
++            });
++            for cause in causes {
++                if let Err(e) = locked.settle(cause, None, &never) {
++                    result = Err(e);
++                }
++            }
++            !locked.unused()
++        });
++        result
++    }
++
++    #[cfg(test)]
++    pub fn files(&self) -> usize {
++        self.files.lock().unwrap().len()
++    }
++
++    /// The VM is gone or starts anew. Handles may still share a description with
++    /// us, so closing alone wouldn't free anything.
++    pub fn clear(&self) {
++        let mut files = self.files.lock().unwrap();
++        for locked in files.values() {
++            let _ = set(&locked.file, FREE, 0, LAST);
++        }
++        files.clear();
++    }
++}
+--- a/src/devices/src/virtio/fs/macos/mod.rs
++++ b/src/devices/src/virtio/fs/macos/mod.rs
+@@ -1,2 +1,3 @@
++mod file_locks;
+ pub mod fs_utils;
+ pub mod passthrough;
+--- a/src/devices/src/virtio/fs/macos/passthrough.rs
++++ b/src/devices/src/virtio/fs/macos/passthrough.rs
+@@ -24,7 +24,8 @@
+ use crate::virtio::fs::filesystem::SecContext;
+ 
+ use super::super::super::linux_errno::{
+-    LINUX_EACCES, LINUX_EPERM, LINUX_ERANGE, LINUX_EROFS, LINUX_ETXTBSY, linux_error,
++    LINUX_EACCES, LINUX_ENOENT, LINUX_EPERM, LINUX_ERANGE, LINUX_EROFS, LINUX_ESTALE,
++    LINUX_ETXTBSY, linux_error,
+ };
+ use super::super::bindings;
+ use super::super::filesystem::{
+@@ -34,6 +35,7 @@
+ use super::super::fuse;
+ use super::super::inode_alloc::InodeAllocator;
+ use super::super::multikey::MultikeyBTreeMap;
++use super::file_locks::{By, Range, Ranges};
+ pub use super::super::{CachePolicy, PermissionSemantics};
+ 
+ const XATTR_KEY: &[u8] = b"user.containers.override_stat\0";
+@@ -296,6 +298,18 @@
+     dirstream: Mutex<DirStream>,
+ }
+ 
++impl From<fuse::FileLock> for Range {
++    fn from(lk: fuse::FileLock) -> Self {
++        Range { kind: lk.type_ as i32, start: lk.start, end: lk.end, pid: lk.pid }
++    }
++}
++
++impl From<Range> for fuse::FileLock {
++    fn from(r: Range) -> Self {
++        fuse::FileLock { start: r.start, end: r.end, type_: r.kind as u32, pid: r.pid }
++    }
++}
++
+ fn ebadf() -> io::Error {
+     linux_error(io::Error::from_raw_os_error(libc::EBADF))
+ }
+@@ -304,6 +318,40 @@
+     linux_error(io::Error::from_raw_os_error(libc::EINVAL))
+ }
+ 
++fn access_mode(file: &File) -> io::Result<i32> {
++    // Safe because this doesn't modify any memory and we check the return value.
++    let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
++    if flags < 0 {
++        return Err(linux_error(io::Error::last_os_error()));
++    }
++    Ok(flags & libc::O_ACCMODE)
++}
++
++/// Is this the file behind the number? After a replacement on the Mac it can be another one.
++fn is_inode(file: &File, data: &InodeData) -> io::Result<bool> {
++    let mut st = MaybeUninit::<bindings::stat64>::zeroed();
++    // Safe because the kernel will only write data in `st` and we check the return value.
++    if unsafe { libc::fstat(file.as_raw_fd(), st.as_mut_ptr()) } < 0 {
++        return Err(linux_error(io::Error::last_os_error()));
++    }
++    // Safe because the kernel guarantees that the struct is now fully initialized.
++    let st = unsafe { st.assume_init() };
++    Ok((st.st_dev, st.st_ino) == (data.dev, data.ino))
++}
++
++/// Whether a path by number leads to this file. After an unlink that isn't certain, even if the
++/// file has another name.
++fn leads_to(path: &CStr, data: &InodeData) -> bool {
++    let mut st = MaybeUninit::<bindings::stat64>::zeroed();
++    // Safe because the kernel will only write data in `st` and we check the return value.
++    if unsafe { libc::lstat(path.as_ptr(), st.as_mut_ptr()) } < 0 {
++        return false;
++    }
++    // Safe because the kernel guarantees that the struct is now fully initialized.
++    let st = unsafe { st.assume_init() };
++    (st.st_dev, st.st_ino) == (data.dev, data.ino)
++}
++
+ fn item_to_value(item: &[u8], radix: u32) -> Option<u32> {
+     match std::str::from_utf8(item) {
+         Ok(val) => match u32::from_str_radix(val, radix) {
+@@ -795,6 +843,8 @@
+ 
+     handles: RwLock<BTreeMap<Handle, Arc<HandleData>>>,
+     next_handle: AtomicU64,
++    // Every lock of this guest. The Mac sees one open file per locked file.
++    locks: Ranges,
+ 
+     map_windows: Mutex<HashMap<u64, u64>>,
+ 
+@@ -839,6 +889,7 @@
+ 
+             handles: RwLock::new(BTreeMap::new()),
+             next_handle: AtomicU64::new(1),
++            locks: Ranges::default(),
+ 
+             map_windows: Mutex::new(HashMap::new()),
+ 
+@@ -864,7 +915,9 @@
+ 
+         if supports_fd {
+             let unlinked_fd = data.unlinked_fd.load(Ordering::Acquire);
+-            if unlinked_fd >= 0 {
++            // Only if the number doesn't lead to the file any more. One that lost another of its
++            // names may still open by number, and this descriptor can't write.
++            if unlinked_fd >= 0 && !leads_to(&cstr, &data) {
+                 return Ok(InodeHandle::Fd(unlinked_fd as RawFd));
+             }
+         }
+@@ -918,22 +971,45 @@
+         }
+ 
+         let ihandle = self.inode_to_handle(inode, true)?;
++        let by_number = matches!(ihandle, InodeHandle::Path(_));
+         let fd = match ihandle {
++            // Without O_TRUNC, because it isn't known yet whether this is the right file.
+             InodeHandle::Path(c_path) => unsafe {
+                 libc::open(
+                     c_path.as_ptr(),
+-                    (flags | libc::O_CLOEXEC) & (!libc::O_NOFOLLOW) & (!libc::O_EXLOCK),
++                    (flags | libc::O_CLOEXEC)
++                        & (!libc::O_NOFOLLOW)
++                        & (!libc::O_EXLOCK)
++                        & (!libc::O_TRUNC),
+                 )
+             },
+             // Check if we have recently unlinked the inode and kept open a file descriptor to it.
+             InodeHandle::Fd(fd) => unsafe { libc::dup(fd) },
+         };
+         if fd < 0 {
+-            return Err(linux_error(io::Error::last_os_error()));
++            let err = linux_error(io::Error::last_os_error());
++            // The number leads to no name any more: somebody outside this server removed or
++            // replaced the file. ESTALE makes the guest look the name up again and retry.
++            if err.raw_os_error() == Some(LINUX_ENOENT) {
++                return Err(io::Error::from_raw_os_error(LINUX_ESTALE));
++            }
++            return Err(err);
+         }
+ 
+         // Safe because we just opened this fd.
+-        Ok(unsafe { File::from_raw_fd(fd) })
++        let file = unsafe { File::from_raw_fd(fd) };
++        if by_number {
++            let data = self.inodes.read().unwrap().get(&inode).cloned();
++            let data = data.ok_or_else(ebadf)?;
++            if !is_inode(&file, &data)? {
++                return Err(io::Error::from_raw_os_error(LINUX_ESTALE));
++            }
++            // Safe because this doesn't modify any memory and we check the return value.
++            if flags & libc::O_TRUNC != 0 && unsafe { libc::ftruncate(file.as_raw_fd(), 0) } < 0 {
++                return Err(linux_error(io::Error::last_os_error()));
++            }
++        }
++        Ok(file)
+     }
+ 
+     fn do_readdir<F>(
+@@ -1057,7 +1133,7 @@
+         self.handles.write().unwrap().insert(handle, Arc::new(data));
+ 
+         let opts = match self.cfg.cache_policy {
+-            CachePolicy::Never if !directory => OpenOptions::DIRECT_IO,
++            CachePolicy::Never | CachePolicy::Auto if !directory => OpenOptions::DIRECT_IO,
+             CachePolicy::Always if directory => OpenOptions::CACHE_DIR,
+             CachePolicy::Always => OpenOptions::KEEP_CACHE,
+             _ => OpenOptions::empty(),
+@@ -1095,26 +1171,122 @@
+         Ok(file)
+     }
+ 
++    /// Opens the inode once more, for a lock. Unlike `open_inode` it never duplicates a descriptor,
++    /// because a duplicate shares its locks. `Ranges` checks that it is still the same file, and
++    /// answers every failure here with ENOLCK.
++    fn open_for_lock(&self, inode: Inode, access: i32) -> io::Result<File> {
++        let InodeHandle::Path(c_path) = self.inode_to_handle(inode, false)? else {
++            return Err(ebadf());
++        };
++        // Safe because this doesn't modify any memory and we check the return value.
++        let fd = unsafe { libc::open(c_path.as_ptr(), access | libc::O_CLOEXEC) };
++        if fd < 0 {
++            return Err(io::Error::last_os_error());
++        }
++        // Safe because we just opened this fd.
++        Ok(unsafe { File::from_raw_fd(fd) })
++    }
++
+     fn do_release(&self, inode: Inode, handle: Handle) -> io::Result<()> {
+         let mut handles = self.handles.write().unwrap();
+ 
+         if let btree_map::Entry::Occupied(e) = handles.entry(handle)
+             && e.get().inode == inode
+         {
+-            // We don't need to close the file here because that will happen automatically when
+-            // the last `Arc` is dropped.
++            // This is the guest's last close of the handle. Give its locks back here,
++            // the file itself closes with the last `Arc`.
+             e.remove();
+-            return Ok(());
++            return self.locks.released(inode, handle);
+         }
+ 
+         Err(ebadf())
+     }
+ 
+-    fn do_getattr(&self, ctx: &Context, inode: Inode) -> io::Result<(bindings::stat64, Duration)> {
+-        let ihandle = self.inode_to_handle(inode, true)?;
+-        let st = match ihandle {
+-            InodeHandle::Path(c_path) => lstat(ctx, self.cfg.ownership(), &c_path, false)?,
+-            InodeHandle::Fd(fd) => fstat(ctx, self.cfg.ownership(), fd, false)?,
++    /// A file that the guest has open for this inode, one that can be read and written if there
++    /// is one.
++    fn open_file_of(&self, inode: Inode) -> Option<Arc<RwLock<File>>> {
++        self.handles
++            .read()
++            .unwrap()
++            .values()
++            .filter(|hd| hd.inode == inode)
++            .map(|hd| hd.file.clone())
++            .max_by_key(|file| match access_mode(&file.read().unwrap()) {
++                Ok(libc::O_RDWR) => 2,
++                Ok(libc::O_RDONLY) => 1,
++                _ => 0,
++            })
++    }
++
++    /// Opens the file behind a mapping. The request names only the inode, and macOS can't open a
++    /// file again that has no name. The guest still has it open then, so use that file.
++    fn open_mapping(&self, inode: Inode, access: i32) -> io::Result<File> {
++        let err = match self.open_inode(inode, access) {
++            Ok(file) if access_mode(&file)? == access => return Ok(file),
++            // The descriptor from `grab_unlinked_fd` is read-only.
++            Ok(_) => io::Error::from_raw_os_error(LINUX_EACCES),
++            Err(e) if e.raw_os_error() == Some(LINUX_ESTALE) => e,
++            Err(e) => return Err(e),
++        };
++        let Some(open) = self.open_file_of(inode) else {
++            return Err(err);
++        };
++        let file = open.read().unwrap();
++        let mode = access_mode(&file)?;
++        if mode != access && mode != libc::O_RDWR {
++            return Err(io::Error::from_raw_os_error(LINUX_EACCES));
++        }
++        file.try_clone().map_err(linux_error)
++    }
++
++    /// Attributes by number. None if the number leads nowhere or, after a replacement, to another
++    /// file.
++    fn stat_by_number(
++        &self,
++        ctx: &Context,
++        inode: Inode,
++        path: &CString,
++        host: bool,
++    ) -> io::Result<Option<bindings::stat64>> {
++        let st = match lstat(ctx, self.cfg.ownership(), path, host) {
++            Err(e) if e.raw_os_error() == Some(LINUX_ENOENT) => return Ok(None),
++            st => st?,
++        };
++        let inodes = self.inodes.read().unwrap();
++        let data = inodes.get(&inode).ok_or_else(ebadf)?;
++        Ok(((st.st_dev, st.st_ino) == (data.dev, data.ino)).then_some(st))
++    }
++
++    fn do_getattr(
++        &self,
++        ctx: &Context,
++        inode: Inode,
++        handle: Option<Handle>,
++    ) -> io::Result<(bindings::stat64, Duration)> {
++        let ownership = self.cfg.ownership();
++        let of_file = |file: &RwLock<File>| {
++            fstat(ctx, ownership, file.read().unwrap().as_raw_fd(), false)
++        };
++        let data = handle
++            .and_then(|handle| self.handles.read().unwrap().get(&handle).cloned())
++            .filter(|hd| hd.inode == inode);
++        let st = if let Some(data) = data {
++            of_file(&data.file)?
++        } else {
++            match self.inode_to_handle(inode, true)? {
++                InodeHandle::Fd(fd) => fstat(ctx, ownership, fd, false)?,
++                InodeHandle::Path(c_path) => {
++                    match self.stat_by_number(ctx, inode, &c_path, false)? {
++                        Some(st) => st,
++                        // The name is gone. An open file keeps its attributes. Without one the
++                        // guest has to look the name up again.
++                        None => match self.open_file_of(inode) {
++                            Some(file) => of_file(&file)?,
++                            None => return Err(io::Error::from_raw_os_error(LINUX_ESTALE)),
++                        },
++                    }
++                }
++            }
+         };
+ 
+         Ok((st, self.cfg.attr_timeout))
+@@ -1316,6 +1488,52 @@
+         self.lookup(ctx, parent, name)
+     }
+ 
++    /// The guest's entry for a file with these attributes. Counts one look-up.
++    fn register(&self, st: bindings::stat64, attr_flags: u32) -> Entry {
++        let altkey = InodeAltKey {
++            ino: st.st_ino,
++            dev: st.st_dev,
++        };
++        let data = self.inodes.read().unwrap().get_alt(&altkey).cloned();
++
++        let inode = if let Some(data) = data {
++            // Matches with the release store in `forget`.
++            data.refcount.fetch_add(1, Ordering::Acquire);
++            data.inode
++        } else {
++            // There is a possible race here where 2 threads end up adding the same file
++            // into the inode list.  However, since each of those will get a unique Inode
++            // value and unique file descriptors this shouldn't be that much of a problem.
++            let inode = self.inode_alloc.next();
++            self.inodes.write().unwrap().insert(
++                inode,
++                InodeAltKey {
++                    ino: st.st_ino,
++                    dev: st.st_dev,
++                },
++                Arc::new(InodeData {
++                    inode,
++                    ino: st.st_ino,
++                    dev: st.st_dev,
++                    refcount: AtomicU64::new(1),
++                    unlinked_fd: AtomicI64::new(-1),
++                    read_only_file: Mutex::new(Weak::new()),
++                }),
++            );
++
++            inode
++        };
++
++        Entry {
++            inode,
++            generation: 0,
++            attr: st,
++            attr_flags,
++            attr_timeout: self.cfg.attr_timeout,
++            entry_timeout: self.cfg.entry_timeout,
++        }
++    }
++
+     fn parse_open_flags(&self, flags: i32) -> i32 {
+         let mut mflags: i32 = flags & 0b11;
+ 
+@@ -1565,7 +1783,7 @@
+             }),
+         );
+ 
+-        let mut opts = FsOptions::empty();
++        let mut opts = FsOptions::POSIX_LOCKS | FsOptions::FLOCK_LOCKS;
+         if self.cfg.writeback && capable.contains(FsOptions::WRITEBACK_CACHE) {
+             opts |= FsOptions::WRITEBACK_CACHE;
+             self.writeback.store(true, Ordering::Relaxed);
+@@ -1576,6 +1794,11 @@
+             self.announce_submounts.store(true, Ordering::Relaxed);
+         }
+ 
++        // Auto opens files with direct I/O like Never, but still allows shared mappings.
++        if self.cfg.cache_policy == CachePolicy::Auto {
++            opts |= FsOptions::DIRECT_IO_ALLOW_MMAP;
++        }
++
+         // Every lookup costs a round trip through the VMM, so let the kernel fetch a directory's
+         // attributes along with its entries, and look up names in one directory concurrently.
+         // Neither `readdirplus` nor `lookup` takes a lock on the directory.
+@@ -1589,6 +1812,7 @@
+ 
+     fn destroy(&self) {
+         self.handles.write().unwrap().clear();
++        self.locks.clear();
+         self.inodes.write().unwrap().clear();
+     }
+ 
+@@ -1636,48 +1860,7 @@
+             attr_flags |= fuse::ATTR_SUBMOUNT;
+         }
+ 
+-        let altkey = InodeAltKey {
+-            ino: st.st_ino,
+-            dev: st.st_dev,
+-        };
+-        let data = self.inodes.read().unwrap().get_alt(&altkey).cloned();
+-
+-        let inode = if let Some(data) = data {
+-            // Matches with the release store in `forget`.
+-            data.refcount.fetch_add(1, Ordering::Acquire);
+-            data.inode
+-        } else {
+-            // There is a possible race here where 2 threads end up adding the same file
+-            // into the inode list.  However, since each of those will get a unique Inode
+-            // value and unique file descriptors this shouldn't be that much of a problem.
+-            let inode = self.inode_alloc.next();
+-            self.inodes.write().unwrap().insert(
+-                inode,
+-                InodeAltKey {
+-                    ino: st.st_ino,
+-                    dev: st.st_dev,
+-                },
+-                Arc::new(InodeData {
+-                    inode,
+-                    ino: st.st_ino,
+-                    dev: st.st_dev,
+-                    refcount: AtomicU64::new(1),
+-                    unlinked_fd: AtomicI64::new(-1),
+-                    read_only_file: Mutex::new(Weak::new()),
+-                }),
+-            );
+-
+-            inode
+-        };
+-
+-        Ok(Entry {
+-            inode,
+-            generation: 0,
+-            attr: st,
+-            attr_flags,
+-            attr_timeout: self.cfg.attr_timeout,
+-            entry_timeout: self.cfg.entry_timeout,
+-        })
++        Ok(self.register(st, attr_flags))
+     }
+ 
+     fn forget(&self, _ctx: Context, inode: Inode, count: u64) {
+@@ -1856,15 +2039,20 @@
+ 
+     fn release(
+         &self,
+-        _ctx: Context,
++        ctx: Context,
+         inode: Inode,
+         _flags: u32,
+         handle: Handle,
+-        _flush: bool,
++        flush: bool,
+         _flock_release: bool,
+-        _lock_owner: Option<u64>,
++        lock_owner: Option<u64>,
+     ) -> io::Result<()> {
+-        self.do_release(inode, handle)
++        // With the flag this is the owner's flush as well.
++        let flushed = match lock_owner {
++            Some(owner) if flush => self.flush(ctx, inode, handle, owner),
++            _ => Ok(()),
++        };
++        flushed.and(self.do_release(inode, handle))
+     }
+ 
+     fn create(
+@@ -1938,7 +2126,10 @@
+         // Safe because we just opened this fd.
+         let file = Arc::new(RwLock::new(unsafe { File::from_raw_fd(fd) }));
+ 
+-        let entry = self.lookup(ctx, parent, name)?;
++        // Describe the file that was just opened. Its name can already be gone or belong to
++        // another file.
++        let st = fstat(&ctx, self.cfg.ownership(), fd, false)?;
++        let entry = self.register(st, 0);
+ 
+         let handle = self.next_handle.fetch_add(1, Ordering::Relaxed);
+         let data = HandleData {
+@@ -1951,7 +2142,7 @@
+ 
+         let mut opts = OpenOptions::empty();
+         match self.cfg.cache_policy {
+-            CachePolicy::Never => opts |= OpenOptions::DIRECT_IO,
++            CachePolicy::Never | CachePolicy::Auto => opts |= OpenOptions::DIRECT_IO,
+             CachePolicy::Always => opts |= OpenOptions::KEEP_CACHE,
+             _ => {}
+         };
+@@ -2058,9 +2249,9 @@
+         &self,
+         ctx: Context,
+         inode: Inode,
+-        _handle: Option<Handle>,
++        handle: Option<Handle>,
+     ) -> io::Result<(bindings::stat64, Duration)> {
+-        self.do_getattr(&ctx, inode)
++        self.do_getattr(&ctx, inode, handle)
+     }
+ 
+     fn setattr(
+@@ -2072,6 +2263,7 @@
+         valid: SetattrValid,
+     ) -> io::Result<(bindings::stat64, Duration)> {
+         // If we have a handle then use it otherwise get a new fd from the inode.
++        let open;
+         let ihandle = if let Some(handle) = handle {
+             let hd = self
+                 .handles
+@@ -2085,7 +2277,23 @@
+             let fd = hd.file.write().unwrap().as_raw_fd();
+             InodeHandle::Fd(fd)
+         } else {
+-            self.inode_to_handle(inode, true)?
++            match self.inode_to_handle(inode, true)? {
++                InodeHandle::Path(c_path) => {
++                    // As in `do_getattr`: without a name, use a file the guest has open.
++                    open = match self.stat_by_number(&ctx, inode, &c_path, true) {
++                        Ok(None) => Some(
++                            self.open_file_of(inode)
++                                .ok_or_else(|| io::Error::from_raw_os_error(LINUX_ESTALE))?,
++                        ),
++                        _ => None,
++                    };
++                    match &open {
++                        Some(file) => InodeHandle::Fd(file.read().unwrap().as_raw_fd()),
++                        None => InodeHandle::Path(c_path),
++                    }
++                }
++                ihandle => ihandle,
++            }
+         };
+ 
+         if valid.contains(SetattrValid::MODE) {
+@@ -2228,7 +2436,7 @@
+             }
+         }
+ 
+-        self.do_getattr(&ctx, inode)
++        self.do_getattr(&ctx, inode, handle)
+     }
+ 
+     fn rename(
+@@ -2343,9 +2551,7 @@
+                 }
+             }
+ 
+-            let entry = self.lookup(ctx, newdir, newname)?;
+-            self.forget(ctx, entry.inode, 1);
+-
++            // Don't look the new name up: it can be gone already, and the rename is done.
+             Ok(())
+         } else {
+             if let Some(fd) = doomed_fd {
+@@ -2463,12 +2669,35 @@
+         Ok(buf)
+     }
+ 
++    fn getlk(&self, inode: Inode, req: fuse::LkIn) -> io::Result<fuse::FileLock> {
++        let handles = self.handles.read().unwrap();
++        let data = handles.get(&req.fh).filter(|hd| hd.inode == inode).ok_or_else(ebadf)?;
++        let file = data.file.read().unwrap();
++        self.locks.test(&file, req.owner, req.lk.into()).map(Into::into)
++    }
++
++    fn setlk(&self, inode: Inode, req: fuse::LkIn) -> io::Result<()> {
++        // Keep the table until the answer is noted, so that no release comes in between.
++        let handles = self.handles.read().unwrap();
++        let data = handles.get(&req.fh).filter(|hd| hd.inode == inode).ok_or_else(ebadf)?;
++        let file = data.file.read().unwrap();
++        let by = By { node: inode, handle: req.fh, owner: req.owner };
++        let want = Range::from(req.lk);
++        let reopen = |access: i32| self.open_for_lock(inode, access);
++        // The table's errors are Linux's already.
++        if req.lk_flags & fuse::LK_FLOCK != 0 {
++            self.locks.flock(&file, &reopen, by, want.kind)
++        } else {
++            self.locks.set(&file, &reopen, by, want)
++        }
++    }
++
+     fn flush(
+         &self,
+         _ctx: Context,
+         inode: Inode,
+         handle: Handle,
+-        _lock_owner: u64,
++        lock_owner: u64,
+     ) -> io::Result<()> {
+         let data = self
+             .handles
+@@ -2478,6 +2707,8 @@
+             .filter(|hd| hd.inode == inode)
+             .cloned()
+             .ok_or_else(ebadf)?;
++        let by = By { node: inode, handle, owner: lock_owner };
++        self.locks.closed_by(&data.file.read().unwrap(), by)?;
+ 
+         // Since this method is called whenever an fd is closed in the client, we can emulate that
+         // behavior by doing the same thing (dup-ing the fd and then immediately closing it). Safe
+@@ -3001,16 +3232,16 @@
+         // file the host may not write falls back to a private mapping: HVF maps it, but it
+         // doesn't see later changes to the file.
+         let (file, map_flags) = if writable {
+-            (self.open_inode(inode, libc::O_RDWR)?, libc::MAP_SHARED)
++            (self.open_mapping(inode, libc::O_RDWR)?, libc::MAP_SHARED)
+         } else {
+-            match self.open_inode(inode, libc::O_RDWR) {
++            match self.open_mapping(inode, libc::O_RDWR) {
+                 Ok(file) => (file, libc::MAP_SHARED),
+                 Err(e) if not_writable(&e) => {
+                     warn!(
+                         "setupmapping: ino {inode:?} cannot be opened for writing, mapping it \
+                          privately: the guest won't see later writes to the file"
+                     );
+-                    (self.open_inode(inode, libc::O_RDONLY)?, libc::MAP_PRIVATE)
++                    (self.open_mapping(inode, libc::O_RDONLY)?, libc::MAP_PRIVATE)
+                 }
+                 Err(e) => return Err(e),
+             }
+@@ -3171,6 +3402,10 @@
+         }
+     }
+ 
++    fn errno<T>(result: io::Result<T>) -> i32 {
++        result.err().and_then(|e| e.raw_os_error()).unwrap_or(0)
++    }
++
+     impl Drop for Share {
+         fn drop(&mut self) {
+             let _ = fs::remove_dir_all(&self.dir);
+@@ -3293,6 +3528,12 @@
+     fn cache_policy_applies_file_and_directory_options() {
+         for (name, policy, file_options, directory_options) in [
+             (
++                "default",
++                CachePolicy::Auto,
++                OpenOptions::DIRECT_IO,
++                OpenOptions::empty(),
++            ),
++            (
+                 "uncached",
+                 CachePolicy::Never,
+                 OpenOptions::DIRECT_IO,
+@@ -3310,6 +3551,15 @@
+             let flags = (libc::O_RDONLY | LINUX_ARM64_O_DIRECT) as u32;
+             let (_, options) = share.fs.open(CTX, inode, false, flags).unwrap();
+             assert_eq!(options, file_options, "{policy:?} file");
++            let (_, _, options) = create(&share, c"created");
++            assert_eq!(options, file_options, "{policy:?} new file");
++            let wanted = share.fs.init(FsOptions::empty()).unwrap();
++            assert!(wanted.contains(FsOptions::POSIX_LOCKS | FsOptions::FLOCK_LOCKS));
++            assert_eq!(
++                wanted.contains(FsOptions::DIRECT_IO_ALLOW_MMAP),
++                policy == CachePolicy::Auto,
++                "{policy:?} mapping"
++            );
+ 
+             let (_, options) = share
+                 .fs
+@@ -3335,6 +3585,490 @@
+         assert!(shared.upgrade().is_none());
+     }
+ 
++    // Somebody outside this server puts another file under the name.
++    fn replace_outside(share: &Share, name: &str, contents: &[u8]) {
++        let next = share.dir.join("next");
++        fs::write(&next, contents).unwrap();
++        fs::rename(next, share.dir.join(name)).unwrap();
++    }
++
++    fn create(share: &Share, name: &CStr) -> (Entry, Handle, OpenOptions) {
++        let flags = libc::O_RDWR | bindings::LINUX_O_CREAT | bindings::LINUX_O_EXCL;
++        let (entry, handle, options) = share
++            .fs
++            .create(
++                CTX,
++                fuse::ROOT_ID,
++                name,
++                0o644,
++                false,
++                flags as u32,
++                0o022,
++                Extensions::default(),
++            )
++            .unwrap();
++        (entry, handle.unwrap(), options)
++    }
++
++    #[test]
++    fn create_answers_with_the_file_it_opened() {
++        let share = Share::with_file("first");
++        let (entry, handle, _) = create(&share, c"new");
++
++        let mut st = MaybeUninit::<bindings::stat64>::zeroed();
++        assert_eq!(unsafe { libc::fstat(share.fd(handle), st.as_mut_ptr()) }, 0);
++        let st = unsafe { st.assume_init() };
++        assert_eq!(entry.attr.st_ino, st.st_ino);
++        assert_eq!(u32::from(entry.attr.st_mode) & 0o777, 0o644);
++        // A look-up by name finds the same inode and counts one reference more.
++        assert_eq!(share.inode("new"), entry.inode);
++        share.fs.forget(CTX, entry.inode, 2);
++        assert!(share.fs.inodes.read().unwrap().get(&entry.inode).is_none());
++    }
++
++    #[test]
++    fn an_open_file_keeps_its_attributes_after_a_replacement() {
++        let share = Share::with_file("kept");
++        let inode = share.inode("kept");
++        let handle = share.open(inode, libc::O_RDWR);
++        replace_outside(&share, "kept", b"a longer text");
++
++        for by in [None, Some(handle)] {
++            let (st, _) = share.fs.getattr(CTX, inode, by).unwrap();
++            assert_eq!(st.st_size, 8);
++        }
++        let mut attr = unsafe { MaybeUninit::<bindings::stat64>::zeroed().assume_init() };
++        attr.st_size = 3;
++        let (st, _) = share
++            .fs
++            .setattr(CTX, inode, attr, None, SetattrValid::SIZE)
++            .unwrap();
++        assert_eq!(st.st_size, 3);
++        assert_eq!(fs::read(share.dir.join("kept")).unwrap(), b"a longer text");
++        assert_ne!(share.inode("kept"), inode);
++    }
++
++    #[test]
++    fn a_replaced_file_is_looked_up_again() {
++        let share = Share::with_file("stale");
++        let inode = share.inode("stale");
++        replace_outside(&share, "stale", b"other");
++
++        for flags in [libc::O_RDONLY, libc::O_RDWR | libc::O_TRUNC] {
++            assert_eq!(errno(share.fs.open_inode(inode, flags)), LINUX_ESTALE);
++        }
++        assert_eq!(fs::read(share.dir.join("stale")).unwrap(), b"other");
++        assert_eq!(errno(share.fs.getattr(CTX, inode, None)), LINUX_ESTALE);
++        let attr = unsafe { MaybeUninit::<bindings::stat64>::zeroed().assume_init() };
++        let set = share.fs.setattr(CTX, inode, attr, None, SetattrValid::MODE);
++        assert_eq!(errno(set), LINUX_ESTALE);
++    }
++
++    #[test]
++    fn an_open_that_empties_the_file_still_does() {
++        let share = Share::with_file("emptied");
++        let inode = share.inode("emptied");
++        share.fs.open_inode(inode, libc::O_RDWR | libc::O_TRUNC).unwrap();
++        assert_eq!(fs::read(share.dir.join("emptied")).unwrap(), b"");
++    }
++
++    #[test]
++    fn a_mapping_reaches_an_open_file_without_a_name() {
++        for outside in [true, false] {
++            let share = Share::with_file("mapped");
++            let inode = share.inode("mapped");
++            let reader = share.open(inode, libc::O_RDONLY);
++            if outside {
++                fs::remove_file(share.dir.join("mapped")).unwrap();
++            } else {
++                share.fs.unlink(CTX, fuse::ROOT_ID, c"mapped").unwrap();
++            }
++            // Only a reader: no shared mapping, so `setupmapping` falls back to a private one.
++            assert!(not_writable(
++                &share.fs.open_mapping(inode, libc::O_RDWR).unwrap_err()
++            ));
++            share.fs.open_mapping(inode, libc::O_RDONLY).unwrap();
++            share.fs.do_release(inode, reader).unwrap();
++        }
++
++        let share = Share::with_file("written");
++        let inode = share.inode("written");
++        share.open(inode, libc::O_RDONLY);
++        share.open(inode, libc::O_RDWR);
++        share.fs.unlink(CTX, fuse::ROOT_ID, c"written").unwrap();
++        let file = share.fs.open_mapping(inode, libc::O_RDWR).unwrap();
++        assert_eq!(access_mode(&file).unwrap(), libc::O_RDWR);
++    }
++
++    fn lock(share: &Share, inode: Inode, fh: Handle, owner: u64, flock: bool, type_: u32) -> i32 {
++        let lk = fuse::FileLock {
++            start: 0,
++            end: i64::MAX as u64,
++            type_,
++            pid: 0,
++        };
++        errno(share.fs.setlk(
++            inode,
++            fuse::LkIn {
++                fh,
++                owner,
++                lk,
++                lk_flags: if flock { fuse::LK_FLOCK } else { 0 },
++                padding: 0,
++            },
++        ))
++    }
++
++    const BUSY: i32 = 11; // Linux's EAGAIN
++    const LINUX_F_RDLCK: u32 = 0;
++    const LINUX_F_WRLCK: u32 = 1;
++    const LINUX_F_UNLCK: u32 = 2;
++    const NO_LOCK: i32 = 37; // Linux's ENOLCK
++
++    /// A program outside this server, with an open file of its own.
++    fn outsider(share: &Share, name: &str) -> File {
++        File::options().read(true).write(true).open(share.dir.join(name)).unwrap()
++    }
++
++    /// Its range lock, at once or refused. A length of 0 goes to the end of any file.
++    fn outside(file: &File, type_: i32, start: i64, len: i64) -> i32 {
++        let lk = libc::flock {
++            l_start: start,
++            l_len: len,
++            l_pid: 0,
++            l_type: type_ as _,
++            l_whence: libc::SEEK_SET as _,
++        };
++        unsafe { libc::fcntl(file.as_raw_fd(), libc::F_OFD_SETLK, &lk as *const libc::flock) }
++    }
++
++    #[test]
++    fn flock_belongs_to_one_open_even_for_readers() {
++        for flags in [libc::O_RDONLY, libc::O_RDWR] {
++            let share = Share::with_file("flock");
++            let inode = share.inode("flock");
++            let first = share.open(inode, flags);
++            let second = share.open(inode, flags);
++
++            assert_eq!(lock(&share, inode, first, 1, true, LINUX_F_WRLCK), 0);
++            assert_eq!(lock(&share, inode, first, 1, true, LINUX_F_WRLCK), 0);
++            assert_eq!(lock(&share, inode, second, 1, true, LINUX_F_WRLCK), BUSY);
++            // A close of a duplicate keeps it, the last close ends it.
++            share.fs.flush(CTX, inode, first, 1).unwrap();
++            assert_eq!(lock(&share, inode, second, 1, true, LINUX_F_WRLCK), BUSY);
++            share.fs.do_release(inode, first).unwrap();
++            assert_eq!(lock(&share, inode, second, 1, true, LINUX_F_WRLCK), 0);
++            assert_eq!(lock(&share, inode, second, 1, true, LINUX_F_UNLCK), 0);
++        }
++    }
++
++    #[test]
++    fn posix_locks_belong_to_one_owner_and_end_with_any_close() {
++        let share = Share::with_file("posix");
++        let inode = share.inode("posix");
++        let first = share.open(inode, libc::O_RDWR);
++        let second = share.open(inode, libc::O_WRONLY);
++
++        assert_eq!(lock(&share, inode, first, 1, false, LINUX_F_WRLCK), 0);
++        assert_eq!(lock(&share, inode, second, 1, false, LINUX_F_WRLCK), 0);
++        assert_eq!(lock(&share, inode, first, 2, false, LINUX_F_WRLCK), BUSY);
++        share.fs.flush(CTX, inode, first, 2).unwrap();
++        assert_eq!(lock(&share, inode, second, 2, false, LINUX_F_WRLCK), BUSY);
++        share.fs.flush(CTX, inode, second, 1).unwrap();
++        assert_eq!(lock(&share, inode, second, 2, false, LINUX_F_WRLCK), 0);
++        share.fs.destroy();
++        assert_eq!(share.fs.locks.files(), 0);
++    }
++
++    #[test]
++    fn a_lock_of_an_open_file_ends_with_its_release() {
++        let share = Share::with_file("ofd");
++        let inode = share.inode("ofd");
++        let first = share.open(inode, libc::O_RDWR);
++        let second = share.open(inode, libc::O_RDWR);
++
++        // The guest names the open file as owner. A close names the process, here 9.
++        assert_eq!(lock(&share, inode, first, 1, false, LINUX_F_WRLCK), 0);
++        share.fs.flush(CTX, inode, first, 9).unwrap();
++        assert_eq!(lock(&share, inode, second, 2, false, LINUX_F_WRLCK), BUSY);
++        share.fs.do_release(inode, first).unwrap();
++        assert_eq!(lock(&share, inode, second, 2, false, LINUX_F_WRLCK), 0);
++    }
++
++    #[test]
++    fn a_lock_never_lands_on_the_file_that_took_the_name() {
++        let share = Share::with_file("taken");
++        let inode = share.inode("taken");
++        let writer = share.open(inode, libc::O_RDWR);
++        let reader = share.open(inode, libc::O_RDONLY);
++        fs::write(share.dir.join("next"), b"other").unwrap();
++        fs::rename(share.dir.join("next"), share.dir.join("taken")).unwrap();
++
++        // Exclusive through a read-only handle needs an open for writing.
++        assert_eq!(lock(&share, inode, reader, 1, true, LINUX_F_WRLCK), NO_LOCK);
++        assert_eq!(lock(&share, inode, writer, 1, false, LINUX_F_WRLCK), 0);
++        // It lies on the old file, and the one with the name now is free.
++        let rival = outsider(&share, "taken");
++        assert_eq!(outside(&rival, libc::F_WRLCK as i32, 0, 0), 0);
++    }
++
++    #[test]
++    fn the_guest_and_a_mac_program_see_each_others_locks() {
++        let share = Share::with_file("rival");
++        let inode = share.inode("rival");
++        let handle = share.open(inode, libc::O_RDWR);
++        let rival = File::options()
++            .read(true)
++            .write(true)
++            .open(share.dir.join("rival"))
++            .unwrap();
++        let fd = rival.as_raw_fd();
++        let ofd = |type_: i32| {
++            let lk = libc::flock {
++                l_start: 0,
++                l_len: 0,
++                l_pid: 0,
++                l_type: type_ as _,
++                l_whence: libc::SEEK_SET as _,
++            };
++            unsafe { libc::fcntl(fd, libc::F_OFD_SETLK, &lk as *const libc::flock) }
++        };
++
++        assert_eq!(unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) }, 0);
++        assert_eq!(lock(&share, inode, handle, 1, true, LINUX_F_WRLCK), BUSY);
++        assert_eq!(unsafe { libc::flock(fd, libc::LOCK_UN) }, 0);
++        assert_eq!(lock(&share, inode, handle, 1, true, LINUX_F_WRLCK), 0);
++        assert_eq!(unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) }, -1);
++        assert_eq!(lock(&share, inode, handle, 1, true, LINUX_F_UNLCK), 0);
++
++        assert_eq!(ofd(libc::F_WRLCK as i32), 0);
++        assert_eq!(lock(&share, inode, handle, 1, false, LINUX_F_WRLCK), BUSY);
++        assert_eq!(ofd(libc::F_UNLCK as i32), 0);
++        assert_eq!(lock(&share, inode, handle, 1, false, LINUX_F_WRLCK), 0);
++        assert_eq!(ofd(libc::F_WRLCK as i32), -1);
++    }
++
++    // On macOS these two exclude each other. Inside the guest they must not.
++    #[test]
++    fn a_guest_holds_flock_and_a_range_on_one_file() {
++        let share = Share::with_file("both");
++        let inode = share.inode("both");
++        let handle = share.open(inode, libc::O_RDWR);
++        assert_eq!(lock(&share, inode, handle, 1, true, LINUX_F_WRLCK), 0);
++        assert_eq!(lock(&share, inode, handle, 1, false, LINUX_F_WRLCK), 0);
++        // The range goes, the flock stays, also on the Mac.
++        assert_eq!(lock(&share, inode, handle, 1, false, LINUX_F_UNLCK), 0);
++        let rival = outsider(&share, "both");
++        assert_eq!(outside(&rival, libc::F_RDLCK as i32, 0, 0), -1);
++        assert_eq!(lock(&share, inode, handle, 1, true, LINUX_F_UNLCK), 0);
++        assert_eq!(outside(&rival, libc::F_RDLCK as i32, 0, 0), 0);
++    }
++
++    // The same as two flocks. Only macOS lets a flock from outside meet the cover.
++    #[test]
++    fn a_mac_programs_flock_meets_the_guests_locks() {
++        let share = Share::with_file("shared");
++        let inode = share.inode("shared");
++        let handle = share.open(inode, libc::O_RDONLY);
++        let fd = outsider(&share, "shared");
++        let fd = fd.as_raw_fd();
++        for flock in [true, false] {
++            assert_eq!(lock(&share, inode, handle, 1, flock, LINUX_F_RDLCK), 0);
++            assert_eq!(unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) }, -1);
++            assert_eq!(unsafe { libc::flock(fd, libc::LOCK_SH | libc::LOCK_NB) }, 0);
++            assert_eq!(unsafe { libc::flock(fd, libc::LOCK_UN) }, 0);
++            assert_eq!(lock(&share, inode, handle, 1, flock, LINUX_F_UNLCK), 0);
++            assert_eq!(unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) }, 0);
++            assert_eq!(unsafe { libc::flock(fd, libc::LOCK_UN) }, 0);
++        }
++    }
++
++    #[test]
++    fn two_readers_and_no_writer() {
++        let share = Share::with_file("readers");
++        let inode = share.inode("readers");
++        let first = share.open(inode, libc::O_RDONLY);
++        let second = share.open(inode, libc::O_RDONLY);
++        for flock in [true, false] {
++            assert_eq!(lock(&share, inode, first, 1, flock, LINUX_F_RDLCK), 0);
++            assert_eq!(lock(&share, inode, second, 2, flock, LINUX_F_RDLCK), 0);
++            let rival = outsider(&share, "readers");
++            assert_eq!(outside(&rival, libc::F_WRLCK as i32, 0, 0), -1);
++            assert_eq!(outside(&rival, libc::F_RDLCK as i32, 0, 0), 0);
++            assert_eq!(outside(&rival, libc::F_UNLCK as i32, 0, 0), 0);
++            assert_eq!(lock(&share, inode, first, 1, flock, LINUX_F_UNLCK), 0);
++            assert_eq!(outside(&rival, libc::F_WRLCK as i32, 0, 0), -1);
++            assert_eq!(lock(&share, inode, second, 2, flock, LINUX_F_UNLCK), 0);
++            assert_eq!(outside(&rival, libc::F_WRLCK as i32, 0, 0), 0);
++        }
++    }
++
++    #[test]
++    fn a_range_leaves_the_rest_free_and_a_question_names_its_holder() {
++        let share = Share::with_file("ranges");
++        let inode = share.inode("ranges");
++        let first = share.open(inode, libc::O_RDWR);
++        let second = share.open(inode, libc::O_RDWR);
++        let ask = |fh, owner, start, end, type_, pid| fuse::LkIn {
++            fh,
++            owner,
++            lk: fuse::FileLock { start, end, type_, pid },
++            lk_flags: 0,
++            padding: 0,
++        };
++        let told = |req| {
++            let lk = share.fs.getlk(inode, req).unwrap();
++            (lk.type_, lk.start, lk.end, lk.pid)
++        };
++        share.fs.setlk(inode, ask(first, 1, 10, 19, LINUX_F_WRLCK, 77)).unwrap();
++
++        // Another owner in the guest: number and range of the holder.
++        let all = i64::MAX as u64;
++        assert_eq!(told(ask(second, 2, 0, all, LINUX_F_RDLCK, 78)), (LINUX_F_WRLCK, 10, 19, 77));
++        assert_eq!(told(ask(first, 1, 0, all, LINUX_F_WRLCK, 77)).0, LINUX_F_UNLCK);
++
++        // A program outside meets just these bytes, and is a holder without a number.
++        let rival = outsider(&share, "ranges");
++        assert_eq!(outside(&rival, libc::F_WRLCK as i32, 0, 0), -1);
++        assert_eq!(outside(&rival, libc::F_WRLCK as i32, 20, 10), 0);
++        assert_eq!(told(ask(second, 2, 25, 26, LINUX_F_RDLCK, 78)), (LINUX_F_WRLCK, 20, 29, 0));
++        let refused = share.fs.setlk(inode, ask(first, 1, 0, all, LINUX_F_WRLCK, 77));
++        assert_eq!(errno(refused), BUSY);
++        // The refusal left the old lock alone.
++        assert_eq!(outside(&rival, libc::F_WRLCK as i32, 10, 10), -1);
++        assert_eq!(outside(&rival, libc::F_WRLCK as i32, 0, 10), 0);
++        // The last close ends what no flush named.
++        share.fs.do_release(inode, first).unwrap();
++        assert_eq!(outside(&rival, libc::F_WRLCK as i32, 10, 10), 0);
++    }
++
++    #[test]
++    fn a_read_lock_that_could_not_stay_is_refused() {
++        let share = Share::with_file("one-way");
++        let inode = share.inode("one-way");
++        let writer = share.open(inode, libc::O_WRONLY);
++        let reader = share.open(inode, libc::O_RDONLY);
++        share.fs.unlink(CTX, fuse::ROOT_ID, c"one-way").unwrap();
++
++        assert_eq!(lock(&share, inode, writer, 1, true, LINUX_F_WRLCK), 0);
++        assert_eq!(lock(&share, inode, reader, 2, false, LINUX_F_RDLCK), NO_LOCK);
++        assert_eq!(lock(&share, inode, writer, 1, true, LINUX_F_UNLCK), 0);
++        // Now the reader's own handle can carry it.
++        assert_eq!(lock(&share, inode, reader, 2, false, LINUX_F_RDLCK), 0);
++    }
++
++    // A copy on a guest's handle could outlive a failed unlock for as long as the guest has it open.
++    #[test]
++    fn held_read_locks_move_only_to_an_open_of_our_own() {
++        let share = Share::with_file("moving");
++        let inode = share.inode("moving");
++        let reader = share.open(inode, libc::O_RDONLY);
++        let writer = share.open(inode, libc::O_RDWR);
++        let rival = outsider(&share, "moving");
++        let set = |fh, owner, at, type_| {
++            let lk = fuse::FileLock { start: at, end: at, type_, pid: 0 };
++            let req = fuse::LkIn { fh, owner, lk, lk_flags: 0, padding: 0 };
++            share.fs.setlk(inode, req).map_or_else(|e| e.raw_os_error().unwrap(), |()| 0)
++        };
++        assert_eq!(set(reader, 1, 0, LINUX_F_RDLCK), 0);
++        // With a name there is one, and both locks lie on it.
++        assert_eq!(set(writer, 2, 1, LINUX_F_WRLCK), 0);
++        assert_eq!(outside(&rival, libc::F_WRLCK as i32, 0, 1), -1);
++        assert_eq!(outside(&rival, libc::F_RDLCK as i32, 1, 1), -1);
++        assert_eq!(set(writer, 2, 1, LINUX_F_UNLCK), 0);
++        assert_eq!(set(reader, 1, 0, LINUX_F_UNLCK), 0);
++        assert_eq!(outside(&rival, libc::F_WRLCK as i32, 0, 2), 0);
++        assert_eq!(outside(&rival, libc::F_UNLCK as i32, 0, 2), 0);
++
++        share.fs.unlink(CTX, fuse::ROOT_ID, c"moving").unwrap();
++        assert_eq!(set(reader, 1, 0, LINUX_F_RDLCK), 0);
++        assert_eq!(set(writer, 2, 1, LINUX_F_WRLCK), NO_LOCK);
++        assert_eq!(set(reader, 1, 0, LINUX_F_UNLCK), 0);
++        // Both handles are still open, and nothing is left on either.
++        assert_eq!(outside(&rival, libc::F_WRLCK as i32, 0, 2), 0);
++        assert_eq!(outside(&rival, libc::F_UNLCK as i32, 0, 2), 0);
++        assert_eq!(set(writer, 2, 1, LINUX_F_WRLCK), 0);
++    }
++
++    #[test]
++    fn a_file_without_a_name_is_locked_through_its_handle() {
++        let share = Share::with_file("nameless");
++        let inode = share.inode("nameless");
++        let writer = share.open(inode, libc::O_RDWR);
++        let reader = share.open(inode, libc::O_RDONLY);
++        share.fs.unlink(CTX, fuse::ROOT_ID, c"nameless").unwrap();
++
++        // Exclusive through a read-only handle needs an open for writing.
++        assert_eq!(lock(&share, inode, reader, 1, true, LINUX_F_WRLCK), NO_LOCK);
++        assert_eq!(lock(&share, inode, writer, 1, false, LINUX_F_WRLCK), 0);
++        assert_eq!(lock(&share, inode, writer, 1, true, LINUX_F_WRLCK), 0);
++    }
++
++    #[test]
++    fn a_forbidden_second_open_is_not_a_busy_lock() {
++        use std::os::unix::fs::PermissionsExt;
++        let share = Share::with_file("forbidden");
++        let inode = share.inode("forbidden");
++        let writer = share.open(inode, libc::O_RDWR);
++        let reader = share.open(inode, libc::O_RDONLY);
++        let none = std::fs::Permissions::from_mode(0);
++        std::fs::set_permissions(share.dir.join("forbidden"), none).unwrap();
++
++        // Exclusive through a read-only handle needs an open for writing.
++        assert_eq!(lock(&share, inode, reader, 1, true, LINUX_F_WRLCK), NO_LOCK);
++        assert_eq!(lock(&share, inode, writer, 1, false, LINUX_F_WRLCK), 0);
++        assert_eq!(lock(&share, inode, writer, 1, true, LINUX_F_WRLCK), 0);
++    }
++
++    #[test]
++    fn darwins_own_lock_type_is_not_a_request() {
++        let share = Share::with_file("types");
++        let inode = share.inode("types");
++        let handle = share.open(inode, libc::O_RDWR);
++        assert_eq!(lock(&share, inode, handle, 1, true, libc::F_WRLCK as u32), 22);
++    }
++
++    #[test]
++    fn a_file_that_lost_one_of_two_names_is_still_read() {
++        let share = Share::with_file("first");
++        let inode = share.inode("first");
++        let contents = fs::read(share.dir.join("first")).unwrap();
++        share.fs.link(CTX, inode, fuse::ROOT_ID, c"second").unwrap();
++        share.fs.unlink(CTX, fuse::ROOT_ID, c"first").unwrap();
++
++        assert_eq!(share.inode("second"), inode);
++        let file = share.fs.open_inode(inode, libc::O_RDONLY).unwrap();
++        assert_eq!(io::read_to_string(file).unwrap().as_bytes(), contents);
++        assert_eq!(share.fs.getattr(CTX, inode, None).unwrap().0.st_nlink, 1);
++    }
++
++    #[test]
++    fn a_file_that_lost_one_of_two_names_is_still_written() {
++        for replaced in [false, true] {
++            let share = Share::with_file("one");
++            let inode = share.inode("one");
++            share.fs.link(CTX, inode, fuse::ROOT_ID, c"two").unwrap();
++            if replaced {
++                fs::write(share.dir.join("next"), b"next").unwrap();
++                share.fs.rename(CTX, fuse::ROOT_ID, c"next", fuse::ROOT_ID, c"one", 0).unwrap();
++            } else {
++                share.fs.unlink(CTX, fuse::ROOT_ID, c"one").unwrap();
++            }
++
++            let before = fs::read(share.dir.join("two")).unwrap();
++            let mut end = share.fs.open_inode(inode, libc::O_WRONLY | libc::O_APPEND).unwrap();
++            io::Write::write_all(&mut end, b"+").unwrap();
++            assert_eq!(fs::read(share.dir.join("two")).unwrap(), [&before[..], b"+"].concat());
++            share.fs.open_inode(inode, libc::O_RDWR | libc::O_TRUNC).unwrap();
++            assert_eq!(fs::read(share.dir.join("two")).unwrap(), b"");
++
++            // Without any name the descriptor from the unlink is all there is.
++            share.fs.unlink(CTX, fuse::ROOT_ID, c"two").unwrap();
++            fs::write(share.dir.join("two"), b"another file").unwrap();
++            assert_eq!(share.fs.getattr(CTX, inode, None).unwrap().0.st_nlink, 0);
++        }
++    }
++
+     fn override_of(path: &CString) -> (Option<u32>, Option<u32>, Option<u32>) {
+         let mut st = MaybeUninit::<bindings::stat64>::zeroed();
+         assert_eq!(unsafe { libc::lstat(path.as_ptr(), st.as_mut_ptr()) }, 0);
+--- a/src/devices/src/virtio/fs/read_only.rs
++++ b/src/devices/src/virtio/fs/read_only.rs
+@@ -491,7 +491,7 @@
+     use super::linux_errno;
+     use super::read_only_open_flags;
+ 
+-    #[cfg(target_os = "linux")]
++    #[cfg(any(target_os = "linux", target_os = "macos"))]
+     #[test]
+     fn locks_stay_inside_the_guest() {
+         use super::*;
+--- a/src/devices/src/virtio/fs/server.rs
++++ b/src/devices/src/virtio/fs/server.rs
+@@ -967,7 +967,8 @@
+                 info.dwPageSize
+             }
+         };
+-        let max_pages = ((MAX_BUFFER_SIZE - 1) / page_size) + 1;
++        // The guest counts in its own pages of 4 KiB. A Mac has larger ones.
++        let max_pages = MAX_BUFFER_SIZE / 4096;
+ 
+         match self.fs.init(capable) {
+             Ok(want) => {

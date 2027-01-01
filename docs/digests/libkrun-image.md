@@ -7,9 +7,9 @@ Verification: `46756643c08eb659155d2325d70e7a7b4a9c5590` and accompanying change
 [FACT] `make build-libkrun` puts the tagged host CLI, offline packager,
 two Linux controllers and two Linux init binaries in `bin/libkrun`. The
 packager checks the target companions and takes local inputs. Its
-`inputs.json` supplies `arch` and the Ubuntu, kernel, launcher and box
-archive digests. The recipe also records package versions, companion
-hashes, AIRC and nerdctl inputs. [1](#source-1) [2](#source-2)
+`inputs.json` supplies `arch`, the Ubuntu, kernel, launcher and box
+archive digests and, for a Mac host, `host_os`. The recipe also records
+package versions, companion hashes, AIRC and nerdctl inputs. [1](#source-1) [2](#source-2)
 
 [FACT] The output is a directory named by the image ID. Its four files
 are `image.json`, `kernel`, `rootfs.ext4` and `launcher`. The ID is the
@@ -21,7 +21,7 @@ each exact key once and rejects trailing data. [3](#source-3) [4](#source-4)
 | Fields in order | Contract for the Linux packager |
 |---|---|
 | `schema`, `engine`, `recipe` | Integer 2, string `libkrun`, SHA-256 of the recipe record |
-| `host_os`, `host_arch`, `guest_arch` | `linux`, then the same architecture twice, either `amd64` or `arm64` |
+| `host_os`, `host_arch`, `guest_arch` | `linux`, then the same architecture twice, either `amd64` or `arm64`. For a Mac host `darwin`, then `arm64` twice |
 | `guest_protocol`, `data_disk_grow` | Integers matching the boot protocol (4) and grow capability (1) |
 | `kernel_sha256`, `rootfs_sha256`, `init_sha256`, `launcher_sha256` | Lowercase 64-digit hexadecimal SHA-256 values, as for `recipe` |
 
@@ -66,13 +66,13 @@ room on the selected trial build when it finds no upgrade target. [13](#source-1
 ## Sources
 
 1. <a id="source-1"></a> [Build](../../Makefile#L64-L72) — `build-libkrun`.
-2. <a id="source-2"></a> [Inputs](../../assets/vm/libkrun/guest/main.go#L74-L190) — `companions` and `assemble`.
+2. <a id="source-2"></a> [Inputs](../../assets/vm/libkrun/guest/main.go#L92-L213) — `companions` and `assemble`, also `inputs` and `normalizeHost` at lines 29–51.
 3. <a id="source-3"></a> [Manifest](../../internal/vmapi/libkrun_image.go#L13-L65) — `LibkrunImage`, `ID` and `Validate`.
-4. <a id="source-4"></a> [Publication](../../assets/vm/libkrun/guest/main.go#L258-L279) — `publish`.
+4. <a id="source-4"></a> [Publication](../../assets/vm/libkrun/guest/main.go#L292-L313) — `publish`.
 5. <a id="source-5"></a> [Parser](../../internal/libkrun/media.go#L35-L71) — `decodeImage`.
 6. <a id="source-6"></a> [Read](../../internal/libkrun/media.go#L101-L198) — `openImageReporting` and `openImageFile`.
 7. <a id="source-7"></a> [Boot contract](../../internal/vmwire/boot.go#L11) — `Protocol`.
-8. <a id="source-8"></a> [Registration](../../internal/vm/libkrun_linux.go#L1-L10) — `init`.
+8. <a id="source-8"></a> [Registration](../../internal/vm/libkrun.go#L1-L12) — `init`.
 9. <a id="source-9"></a> [Store](../../internal/libkrun/media.go#L238-L394) — `resolveImage` and `installImage`.
 10. <a id="source-10"></a> [Selection](../../internal/vm/image.go#L19-L100) — `CheckRetainedImage`, `InspectImageUpdate` and `Prepare`.
 11. <a id="source-11"></a> [Replacement](../../cmd/yoloctl/space_image_update.go#L62-L127) — `replaceSpaceImage`.
@@ -84,5 +84,5 @@ room on the selected trial build when it finds no upgrade target. [13](#source-1
 17. <a id="source-17"></a> [Manifest fixture](../../internal/libkrun/media_test.go#L34-L76) — `TestImageFixture` fixes the ID and checks incompatible and malformed input.
 18. <a id="source-18"></a> [Launch record](../../internal/libkrun/launch.go#L22-L38) — `LaunchVersion` and the required field.
 19. <a id="source-19"></a> [Launcher](../../assets/vm/libkrun/engine/launcher.rs#L22-L68) — deserialization and version check.
-20. <a id="source-20"></a> [Stopped-space check](../../internal/libkrun/adapter_linux.go#L18-L32) — `CheckSharedFileMemory`.
+20. <a id="source-20"></a> [Stopped-space check](../../internal/libkrun/preflight.go#L52-L66) — `CheckSharedFileMemory`.
 21. <a id="source-21"></a> [Before save](../../cmd/yoloctl/space_resources.go#L265-L312) — `changeSpaceResources`.

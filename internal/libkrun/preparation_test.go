@@ -15,6 +15,39 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func TestStoppedListsShareProbe(t *testing.T) {
+	dir, _, c := trialInstance(t)
+	d := Driver{}
+	lock, err := lockFile(filepath.Join(dir, "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Close() }()
+
+	// Hold the first reader's lock across a second display and a strict
+	// inventory, without relying on goroutine timing.
+	if err := unix.Flock(int(lock.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := d.ListForDisplay(t.Context())
+	if err != nil || len(rows) != 1 || rows[0].Status != "Stopped" {
+		t.Errorf("display during another read: %+v, %v", rows, err)
+	}
+	if _, err := d.List(t.Context()); err != nil {
+		t.Errorf("strict inventory during another read: %v", err)
+	}
+	if err := d.SetMounts(c.Name, nil); err == nil {
+		t.Fatal("reader allowed an exclusive edit")
+	}
+	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = d.ListForDisplay(t.Context())
+	if err != nil || len(rows) != 1 || rows[0].Status != "Unavailable" || !strings.Contains(rows[0].StatusDetail, "busy") {
+		t.Errorf("display during preparation: %+v, %v", rows, err)
+	}
+}
+
 func TestStopDuringPreparation(t *testing.T) {
 	dir, _, c := trialInstance(t)
 	d, ctx := Driver{}, t.Context()

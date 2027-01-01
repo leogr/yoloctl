@@ -198,6 +198,10 @@ func (d Driver) AccountDiskBlank(ctx context.Context, id string) (bool, error) {
 // Writers share this open file description with the child. Closing a copy
 // must never explicitly unlock the other copies inherited through exec.
 func openLocked(path string, flags int) (*os.File, error) {
+	return openWithLock(path, flags, unix.LOCK_EX)
+}
+
+func openWithLock(path string, flags, lock int) (*os.File, error) {
 	fd, err := unix.Open(path, flags|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0600)
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
@@ -208,7 +212,7 @@ func openLocked(path string, flags int) (*os.File, error) {
 		err = errors.New("expected a singly linked regular file owned by the current user")
 	}
 	if err == nil {
-		err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB)
+		err = unix.Flock(fd, lock|unix.LOCK_NB)
 	}
 	if err != nil {
 		_ = f.Close()

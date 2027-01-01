@@ -5,6 +5,7 @@ package main
 import (
 	"archive/tar"
 	"debug/elf"
+	"debug/macho"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -200,6 +201,67 @@ func TestCheckedCopy(t *testing.T) {
 	}
 }
 
+func TestHostSelectionPreservesLinuxRecipeBytes(t *testing.T) {
+	const original = `{"arch":"arm64","ubuntu_sha256":"u","kernel_sha256":"k","launcher_sha256":"l","box_images_sha256":"b"}`
+	for _, host := range []string{"", "linux", "darwin"} {
+		raw := original
+		if host != "" {
+			raw = strings.TrimSuffix(original, "}") + `,"host_os":"` + host + `"}`
+		}
+		var in inputs
+		if err := json.Unmarshal([]byte(raw), &in); err != nil {
+			t.Fatal(err)
+		}
+		wantHost, wantBytes := "linux", original
+		if host == "darwin" {
+			wantHost, wantBytes = host, raw
+		}
+		if got, err := in.normalizeHost(); err != nil || got != wantHost {
+			t.Fatalf("host %q produced %q, %v", host, got, err)
+		}
+		if got, err := json.Marshal(in); err != nil || string(got) != wantBytes {
+			t.Fatalf("host %q produced %s, %v", host, got, err)
+		}
+	}
+	for _, in := range []inputs{{Arch: "amd64", HostOS: "darwin"}, {Arch: "arm64", HostOS: "other"}} {
+		if _, err := in.normalizeHost(); err == nil {
+			t.Fatalf("accepted %s/%s", in.HostOS, in.Arch)
+		}
+	}
+}
+
+func TestDarwinLauncherWithLinuxArmKernel(t *testing.T) {
+	// Minimal file headers exercise format selection only.
+	launcher := make([]byte, 32)
+	binary.LittleEndian.PutUint32(launcher, macho.Magic64)
+	binary.LittleEndian.PutUint32(launcher[4:], uint32(macho.CpuArm64))
+	binary.LittleEndian.PutUint32(launcher[12:], uint32(macho.TypeExec))
+	kernel := make([]byte, 60)
+	copy(kernel[56:], "ARM\x64")
+	check := func(host string, wantOK bool) {
+		t.Helper()
+		dir := t.TempDir()
+		for name, data := range map[string][]byte{"kernel": kernel, "launcher": launcher} {
+			if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := checkBootFiles(dir, host, "arm64"); (err == nil) != wantOK {
+			t.Fatalf("host %s, want success %t, got %v", host, wantOK, err)
+		}
+	}
+	check("darwin", true)
+	check("linux", false)
+	kernel[56] = 0
+	check("darwin", false)
+	kernel[56] = 'A'
+	binary.LittleEndian.PutUint32(launcher[4:], uint32(macho.CpuAmd64))
+	check("darwin", false)
+	binary.LittleEndian.PutUint32(launcher[4:], uint32(macho.CpuArm64))
+	binary.LittleEndian.PutUint32(launcher[12:], uint32(macho.TypeDylib))
+	check("darwin", false)
+}
+
 func TestRecipeIdentityAndPublication(t *testing.T) {
 	encode := func(r recipe) string {
 		data, err := json.Marshal(r)
@@ -212,6 +274,8 @@ func TestRecipeIdentityAndPublication(t *testing.T) {
 	for _, change := range []func(*recipe){
 		func(r *recipe) { r.Inputs.Ubuntu += "2" },
 		func(r *recipe) { r.Inputs.Images += "2" },
+		func(r *recipe) { r.Inputs.Launcher += "2" },
+		func(r *recipe) { r.Inputs.HostOS = "darwin" },
 		func(r *recipe) { r.Packages = []string{"bash:arm64=2"} },
 		func(r *recipe) { r.Init += "2" },
 		func(r *recipe) { r.Controller += "2" },

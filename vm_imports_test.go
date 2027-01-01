@@ -83,7 +83,7 @@ func ownsVMImplementation(name string) bool {
 	// Only these files wire vmguest.Run and private SSH/helper/proxy
 	// commands into their respective executables.
 	return name == "cmd/yoloctl-vm-guest/main.go" || name == "cmd/yoloctl/vm_internal_linux_amd64.go" ||
-		name == "cmd/yoloctl/vm_internal_libkrun_linux.go"
+		name == "cmd/yoloctl/vm_internal_libkrun.go"
 }
 
 func vmImportViolations(name string, src []byte) ([]string, error) {
@@ -139,7 +139,8 @@ func TestVMImportBoundary(t *testing.T) {
 		{"cmd/yoloctl-vm-guest/main.go", "", internal + "vmguest", 0},
 		{"cmd/yoloctl-vm-guest/other.go", "", internal + "vmguest", 8},
 		{"cmd/yoloctl/vm_internal_linux_amd64.go", "", internal + "firecracker", 0},
-		{"cmd/yoloctl/vm_internal_libkrun_linux.go", "", internal + "libkrun", 0},
+		{"cmd/yoloctl/vm_internal_libkrun.go", "", internal + "libkrun", 0},
+		{"cmd/yoloctl/vm_internal_libkrun_linux.go", "", internal + "libkrun", 8},
 		{caller, "", internal + "libkrun", 8},
 		{caller, "", internal + "firecracker", 8},
 	} {

@@ -174,7 +174,9 @@ image cache identity includes recipe inputs, while existing spaces never silentl
 switch media. Controller-only updates do not replace the kernel/root image.
 [8](#source-8)
 
-[FACT] On libkrun, a cancellable first start can wait through a silent
+[FACT] A stopped libkrun VM needs readable, valid local SSH identity
+files before launch. Restore access to the original file named in the error.
+A cancellable first start can wait through a silent
 image load. Ctrl+C cancels the wait. Init flushes the containerd filesystem
 before writing the load marker. Init skips the load on a subsequent
 boot of the same system disk when the marker exists. A stopped process

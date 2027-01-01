@@ -31,7 +31,8 @@ func TestBackendCompletionOnHostCommandsIsLocalAndPlatformAware(t *testing.T) {
 	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
 		want = []string{"firecracker", "lima"}
 	}
-	if vmapi.KnownBackend("libkrun") && runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
+	if vmapi.KnownBackend("libkrun") && ((runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")) ||
+		(runtime.GOOS == "darwin" && runtime.GOARCH == "arm64")) {
 		want = append(want, "libkrun")
 		slices.Sort(want)
 	}

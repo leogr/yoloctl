@@ -1,4 +1,4 @@
-//go:build libkrun && (amd64 || arm64)
+//go:build libkrun && ((linux && (amd64 || arm64)) || (darwin && arm64))
 
 package main
 
@@ -30,10 +30,13 @@ import (
 func TestTrialCreateRequiresImageBeforeSaving(t *testing.T) {
 	stubOperatorClient(t, nil)
 	shortYoloctlHome(t)
+	if runtime.GOOS == "darwin" {
+		t.Setenv("TMPDIR", shortSocketDir(t))
+	}
 	old := measureSpaceBacking
 	t.Cleanup(func() { measureSpaceBacking = old })
 	measureSpaceBacking = func(string, string) (uint64, string, error) { return 40 * diskGiB, "/host", nil }
-	workdir := filepath.Join(t.TempDir(), "project")
+	workdir := filepath.Join(canonicalTempDir(t), "project")
 	for _, source := range []string{"", t.TempDir()} {
 		args := []string{"space", "create", "lab", "--workdir", workdir, "--account", "tester", "--backend", "libkrun", "--memory", "4GiB", "--cpus", "2"}
 		if source != "" {
@@ -54,6 +57,9 @@ func TestTrialCreateRequiresImageBeforeSaving(t *testing.T) {
 func TestTrialRecreateChecksSavedImageBeforeRemoval(t *testing.T) {
 	stubOperatorClient(t, nil)
 	shortYoloctlHome(t)
+	if runtime.GOOS == "darwin" {
+		t.Setenv("TMPDIR", shortSocketDir(t))
+	}
 	boot := imageUpdateFixture(t)
 	boot.VM.Backend = "libkrun"
 	var err error
@@ -188,11 +194,17 @@ func TestTrialFolderAdmission(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("YOLOCTL_HOME", home)
 	limit, err := vmhost.FolderLimit("libkrun")
-	if err != nil || runtime.GOARCH == "amd64" && limit != 12 || runtime.GOARCH == "arm64" && limit != 56 || len(controllerCatalogues) != 5 {
+	want := 56
+	if runtime.GOOS == "darwin" {
+		want = 120
+	} else if runtime.GOARCH == "amd64" {
+		want = 12
+	}
+	if err != nil || limit != want || len(controllerCatalogues) != 5 {
 		t.Fatalf("limit %d catalogues %v: %v", limit, controllerCatalogues, err)
 	}
 	boot := &spaceconfig.Bootstrap{Name: "lab", VM: spaceconfig.VMSettings{Backend: "libkrun"}}
-	project := t.TempDir()
+	project := canonicalTempDir(t)
 	boot.Mounts = []spaceconfig.Mount{{Source: project, Writable: true}}
 	for i := 1; i <= limit-len(controllerCatalogues); i++ {
 		child := filepath.Join(project, fmt.Sprint(i))

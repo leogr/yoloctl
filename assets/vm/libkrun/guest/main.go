@@ -8,6 +8,8 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"debug/elf"
+	"debug/macho"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -30,6 +32,22 @@ type inputs struct {
 	Kernel   string `json:"kernel_sha256"`
 	Launcher string `json:"launcher_sha256"`
 	Images   string `json:"box_images_sha256"`
+	HostOS   string `json:"host_os,omitempty"`
+}
+
+// The Linux recipe predates host selection. Omit the field for both
+// Linux spellings so the recipe in the root and its digest stay identical.
+func (in *inputs) normalizeHost() (string, error) {
+	switch in.HostOS {
+	case "", "linux":
+		in.HostOS = ""
+		return "linux", nil
+	case "darwin":
+		if in.Arch == "arm64" {
+			return "darwin", nil
+		}
+	}
+	return "", errors.New("set host_os in inputs.json to linux, or to darwin for arm64")
 }
 
 // Same two nerdctl-full release pins as assets/lima/yoloctl.yaml.tmpl.
@@ -106,6 +124,10 @@ func assemble(self, source, parent string) (string, error) {
 	if err = json.Unmarshal(raw, &in); err != nil {
 		return "", err
 	}
+	hostOS, err := in.normalizeHost()
+	if err != nil {
+		return "", err
+	}
 	init, initSum, controller, err := companions(self, in.Arch)
 	if err != nil {
 		return "", err
@@ -138,7 +160,7 @@ func assemble(self, source, parent string) (string, error) {
 			return "", fmt.Errorf("check %s: %w", file.name, err)
 		}
 	}
-	if err = checkBootFiles(out, in.Arch); err != nil {
+	if err = checkBootFiles(out, hostOS, in.Arch); err != nil {
 		return "", err
 	}
 	images := filepath.Join(temp, "box-images.tar")
@@ -179,12 +201,12 @@ func assemble(self, source, parent string) (string, error) {
 	}
 	m := vmapi.LibkrunImage{
 		Schema: vmapi.LibkrunImageVersion, Engine: r.Engine, Recipe: digest(record),
-		HostOS: "linux", HostArch: in.Arch, GuestArch: in.Arch,
+		HostOS: hostOS, HostArch: in.Arch, GuestArch: in.Arch,
 		GuestProtocol: r.GuestProtocol, DataDiskGrow: vmapi.LibkrunDataDiskGrowVersion,
 		KernelSHA256: in.Kernel, LauncherSHA256: in.Launcher,
 		RootfsSHA256: sum, InitSHA256: r.Init,
 	}
-	if err = m.Validate("linux", in.Arch, vmwire.Protocol); err != nil {
+	if err = m.Validate(hostOS, in.Arch, vmwire.Protocol); err != nil {
 		return "", err
 	}
 	return publish(out, parent, m)
@@ -211,12 +233,24 @@ func checkedCopy(src, dir, name, want string, mode os.FileMode) error {
 	return nil
 }
 
-func checkBootFiles(dir, arch string) error {
+func checkBootFiles(dir, hostOS, arch string) error {
 	machine := elf.EM_X86_64
 	if arch == "arm64" {
 		machine = elf.EM_AARCH64
 	}
-	if _, err := guestbinary.LinuxExecutable(filepath.Join(dir, "launcher"), machine, true); err != nil {
+	launcher := filepath.Join(dir, "launcher")
+	if hostOS == "darwin" {
+		// link-mac.sh verifies the signature before issuing the digest
+		// that checkedCopy matched. Here we check the executable format.
+		f, err := macho.Open(launcher)
+		if err != nil {
+			return fmt.Errorf("supply the signed Mac launcher: %w", err)
+		}
+		defer func() { _ = f.Close() }()
+		if f.Magic != macho.Magic64 || f.ByteOrder != binary.LittleEndian || f.Cpu != macho.CpuArm64 || f.Type != macho.TypeExec {
+			return errors.New("supply the signed arm64 Mach-O executable from link-mac.sh")
+		}
+	} else if _, err := guestbinary.LinuxExecutable(launcher, machine, true); err != nil {
 		return fmt.Errorf("launcher: %w", err)
 	}
 	kernel := filepath.Join(dir, "kernel")

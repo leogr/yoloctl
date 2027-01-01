@@ -17,7 +17,6 @@ import (
 
 	"github.com/leogr/yoloctl/internal/rotatelog"
 	"github.com/leogr/yoloctl/internal/vmapi"
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -154,8 +153,16 @@ func (d Driver) Start(ctx context.Context, name string) error {
 		}
 		return nil
 	}
+	return d.startStopped(ctx, name, dir)
+}
+
+func (d Driver) startStopped(ctx context.Context, name, dir string) error {
 	c, e := readConfig(dir)
 	if e != nil {
+		return e
+	}
+	// The readiness loop retries SSH failures. Report local file errors now.
+	if _, e = guestClientConfig(dir); e != nil {
 		return e
 	}
 	dataDir, e := d.AccountDiskDir(c.Spec.DiskID)
@@ -190,11 +197,9 @@ func (d Driver) Start(ctx context.Context, name string) error {
 	if e = helper.Start(); e != nil {
 		return e
 	}
-	done := make(chan error, 1)
-	go func() { done <- helper.Wait() }()
+	helperProcess, done, owner, identityErr := watchChild(helper)
 	ready, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	owner, identityErr := identity(helper.Process.Pid)
 	if identityErr != nil {
 		cancel(fmt.Errorf("observe launched helper: %w", identityErr))
 	}
@@ -237,7 +242,7 @@ func (d Driver) Start(ctx context.Context, name string) error {
 			return fmt.Errorf("VM helper exited (%v); inspect %s: %s", e, filepath.Join(dir, "vm.log"), out)
 		case <-ready.Done():
 			cleanupErr := settleBootFailure(context.WithoutCancel(ctx), dir, owner, published, func() error {
-				return retireBootHelper(done, helper.Process.Signal, helper.Process.Kill)
+				return retireBootHelper(done, helperProcess.Signal, helperProcess.Kill)
 			}, func(cleanup context.Context) error { return d.Stop(cleanup, name, true) })
 			return errors.Join(context.Cause(ready), cleanupErr)
 
@@ -274,25 +279,8 @@ func (d Driver) stop(ctx context.Context, name string, force bool, poweroff func
 	}
 	var shutdownErr error
 	if force {
-		if live, e := s.VM.alive(); e != nil {
+		if e = s.forceStop(ctx); e != nil {
 			return e
-		} else if live {
-			if e = ctx.Err(); e != nil {
-				return e
-			}
-			if e = s.VM.signal(unix.SIGKILL); e != nil {
-				return e
-			}
-		}
-		if live, e := s.Helper.alive(); e != nil {
-			return e
-		} else if live {
-			if e = ctx.Err(); e != nil {
-				return e
-			}
-			if e = s.Helper.signal(unix.SIGTERM); e != nil {
-				return e
-			}
 		}
 	} else {
 		live, e := s.VM.alive()

@@ -8,11 +8,49 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/guestbinary"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
+
+func TestBootHostIdentity(t *testing.T) {
+	dir, data, c := trialInstance(t)
+	if err := createKeys(dir); err != nil {
+		t.Fatal(err)
+	}
+	// A missing disk stops even a successful identity check before launch.
+	if err := os.Rename(data, data+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	start := func() error { return (Driver{}).startStopped(t.Context(), c.Name, dir) }
+	if err := start(); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), data) {
+		t.Fatalf("valid identity did not reach the disk check: %v", err)
+	}
+	path := filepath.Join(dir, "known_hosts")
+	if err := os.Rename(path, path+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		if err := start(); err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "restore") {
+			t.Errorf("missing host identity diagnosis: %v", err)
+		}
+	}
+	check()
+	if err := os.Symlink(path+".saved", path); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if err := os.Rename(path, path+".link"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("damaged\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
 
 func TestInterruptedBootScratch(t *testing.T) {
 	dir := t.TempDir()

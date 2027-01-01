@@ -53,7 +53,11 @@ from the guest and controller handshake.
 VirtioFS mount options. The helper resolves the space's saved choice at
 boot. With `allow` (the default), each device keeps the ordinary library
 policy. With `refuse`, each uses `CachePolicy::Never`. Both writable and
-read-only devices follow this choice.
+read-only devices follow this choice. The folder server keeps files open
+while the guest uses them, for all folders of the VM together. The
+[helper](../../../../internal/libkrun/open_files.go) raises the
+launcher's limit for open files as far as the hard limit (`ulimit -Hn`)
+allows.
 
 [folder-server.patch](folder-server.patch) changes the Linux server for
 shared folders. In writable folders the guest's locks on files reach the
